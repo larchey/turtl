@@ -1,6 +1,6 @@
 [package]
 name = "turtl"
-version = "1.0.0"
+version = "1.0.1"
 edition = "2021"
 authors = ["Charl <charley.hoffm@gmail.com>"]
 description = "Trusted Uniform Rust Toolkit for Lattice-cryptography - Post-Quantum Cryptography Implementation"
@@ -8,7 +8,7 @@ repository = "https://github.com/larchey/turtl"
 license = "MIT OR Apache-2.0"
 readme = "README.md"
 rust-version = "1.88"
-exclude = ["docs/*.pdf", ".github/", "fuzz/", "CLAUDE.md", "rust-toolchain.toml"]
+exclude = ["docs/*.pdf", ".github/", "fuzz/", "CLAUDE.md", "rust-toolchain.toml", "tests/acvp.rs", "tests/data/"]
 keywords = ["cryptography", "post-quantum", "lattice", "kem", "signature"]
 categories = ["cryptography"]
 

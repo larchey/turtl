@@ -21,6 +21,8 @@ for every parameter set:
 
 - **Known-answer tests** (`tests/keygen_kat.rs`, `tests/det_kat.rs`): key generation from seeds,
   deterministic encapsulation and deterministic signing reproduce the reference byte for byte.
+- **NIST ACVP vectors** (`tests/acvp.rs`): key generation, encapsulation, decapsulation, key
+  checks, signing and verification, including HashML-DSA with all four supported hash functions.
 - **Interoperability** (`tests/fips_interop.rs`): each implementation encapsulates to and
   verifies signatures from the other, including SHAKE128 HashML-DSA.
 - **Adversarial differential testing** (`tests/adversarial.rs`, `fuzz/`): attacker-controlled
@@ -30,14 +32,15 @@ for every parameter set:
 ### Dependencies
 
 Runtime dependencies are `sha3`, `rand` (OS RNG) and `zeroize`. CI runs `cargo audit` against the
-RustSec advisory database and builds with `--locked`.
+RustSec advisory database on every change and daily, and checks packaging with `--locked`.
 
 ### Input validation
 
 - `kem::PublicKey::new`: length and the FIPS 203 §7.2 modulus check.
-- `kem::PrivateKey::new`: length and the FIPS 203 §7.3 hash check.
+- `kem::PrivateKey::new`: length, coefficient range and the FIPS 203 §7.3 hash check.
 - `dsa::PrivateKey::new`: length and s1/s2 coefficients within [-η, η].
 - `dsa::verify` / `hash_verify` return `Ok(false)` for any malformed or invalid signature.
+- A failing random number generator returns `Error::RandomnessError`.
 - Context strings longer than 255 bytes are rejected with `Error::ContextTooLong`.
 
 ### Side channels
@@ -48,13 +51,16 @@ RustSec advisory database and builds with `--locked`.
   encoding, implicit-rejection selection, ML-DSA `Decompose`, `Power2Round`, `MakeHint` and
   infinity norms.
 - `tests/timing_leakage.rs` runs dudect-style Welch t-tests on ML-KEM decapsulation (valid vs.
-  invalid ciphertext, fixed vs. random ciphertext) and on `ct_eq`, with a deliberately leaky
+  invalid ciphertext, fixed vs. random ciphertext, different secrets under one public key) and on
+  `ct_eq`, with a deliberately leaky
   control that the harness must detect. The nightly adversarial workflow runs them.
 
 ### Memory hygiene
 
 - Private keys, shared secrets, keygen seeds, expanded seeds (`σ`, `K`, `ρ'`), the decrypted
   message, sampling buffers and every `Polynomial` are zeroized on drop.
+- `tests/heap_hygiene.rs` scans every heap block as it is freed and fails if it still holds a
+  private key, seed, message or shared secret.
 - Secret types print `<redacted>` under `Debug`; `SharedSecret` equality is constant-time.
 - `#![forbid(unsafe_code)]`.
 
@@ -69,9 +75,10 @@ RustSec advisory database and builds with `--locked`.
 - **ML-DSA signing leaks its iteration count**, as the FIPS 204 algorithm and its reference
   implementation do. Rejection sampling (`ExpandS`, `SampleInBall`) runs a data-dependent number
   of times on hash outputs.
-- **SHA3 / SHAKE256 pre-hash interop.** The reference crate implements only the SHAKE128
-  pre-hash, so the other HashML-DSA variants are checked against the FIPS 204 encoding rules
-  (`prehash_message_layout` test) rather than against a second implementation.
+- **Zeroization covers the heap, not everything.** Values moved by the compiler can leave copies on
+  the stack or in registers, and the SHA-3 library's internal state is not wiped.
+- **Pre-hash strength is the caller's choice.** FIPS 204 expects the HashML-DSA hash to be at least
+  as strong as the parameter set; use SHA3-512 or SHAKE256 with ML-DSA-65 and ML-DSA-87.
 - **`std` only.** The crate uses the OS RNG and heap allocation.
 - Byte buffers returned to the caller (for example `PrivateKey::as_bytes` copies the caller
   makes, or keys derived with `Shell`) are the caller's responsibility to zeroize.

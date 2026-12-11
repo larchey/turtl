@@ -12,7 +12,7 @@ A pure-Rust implementation of NIST's post-quantum standards: **ML-KEM** (FIPS 20
 ## Features
 
 - ML-KEM-512 / 768 / 1024 and ML-DSA-44 / 65 / 87
-- Byte-for-byte agreement with the `fips203`/`fips204` reference crates (keygen, deterministic
+- Passes NIST's ACVP vectors; byte-for-byte agreement with the `fips203`/`fips204` reference crates (keygen, deterministic
   encapsulation and signing), plus two-way interoperability tests
 - Pure and pre-hash (HashML-DSA) signing, hedged or deterministic, with context strings
 - FIPS 203 key input checks; ML-DSA private keys are range-checked
