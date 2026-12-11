@@ -63,10 +63,12 @@ pub fn sha3_512(input: &[u8]) -> [u8; 64] {
 }
 
 /// Generate two 32-byte outputs from a single input using SHA3-512
-pub fn g_function(input: &[u8]) -> ([u8; 32], [u8; 32]) {
-    let output = sha3_512(input);
-    let mut a = [0u8; 32];
-    let mut b = [0u8; 32];
+///
+/// Both halves are secret in most uses (K, r, sigma), so they are wiped on drop.
+pub fn g_function(input: &[u8]) -> (Zeroizing<[u8; 32]>, Zeroizing<[u8; 32]>) {
+    let output = Zeroizing::new(sha3_512(input));
+    let mut a = Zeroizing::new([0u8; 32]);
+    let mut b = Zeroizing::new([0u8; 32]);
 
     a.copy_from_slice(&output[0..32]);
     b.copy_from_slice(&output[32..64]);

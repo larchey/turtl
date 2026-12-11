@@ -75,7 +75,8 @@ where
 {
     // Generate a random 32-byte seed
     let mut seed = Zeroizing::new([0u8; 32]);
-    rng.fill_bytes(seed.as_mut());
+    rng.try_fill_bytes(seed.as_mut())
+        .map_err(|_| Error::RandomnessError)?;
 
     // Generate key pair from seed
     seed_to_keypair(&seed, parameter_set)

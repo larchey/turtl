@@ -90,7 +90,6 @@ pub(crate) fn ml_dsa_sign_internal(
 ) -> Result<Vec<u8>> {
     // Extract components from private key
     let (rho, key, tr, s1, s2, t0) = decode_private_key(private_key_bytes, parameter_set)?;
-    let key = Zeroizing::new(key);
 
     // Get parameters
     let (k, l) = parameter_set.dimensions();
@@ -131,7 +130,8 @@ pub(crate) fn ml_dsa_sign_internal(
     let mu = hash::h_function(&[&tr, message].concat(), 64);
 
     // Generate rho' = H(K || rnd || mu)
-    let mut rho_data = Zeroizing::new(Vec::new());
+    // Sized up front: growing the Vec would free old blocks still holding K.
+    let mut rho_data = Zeroizing::new(Vec::with_capacity(key.len() + rnd.len() + mu.len()));
     rho_data.extend_from_slice(&key);
     rho_data.extend_from_slice(rnd);
     rho_data.extend_from_slice(&mu);
@@ -1174,7 +1174,7 @@ fn decode_private_key(
     parameter_set: ParameterSet,
 ) -> Result<(
     Vec<u8>,
-    Vec<u8>,
+    Zeroizing<Vec<u8>>,
     Vec<u8>,
     Vec<Polynomial>,
     Vec<Polynomial>,
@@ -1190,7 +1190,7 @@ fn decode_private_key(
     }
 
     let rho = private_key_bytes[0..32].to_vec();
-    let key = private_key_bytes[32..64].to_vec();
+    let key = Zeroizing::new(private_key_bytes[32..64].to_vec());
     let tr = private_key_bytes[64..128].to_vec();
 
     // Calculate sizes

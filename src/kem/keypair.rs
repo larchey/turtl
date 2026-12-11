@@ -85,8 +85,9 @@ where
     // FIPS 203 KeyGen draws two independent 32-byte seeds d and z.
     let mut d = Zeroizing::new([0u8; 32]);
     let mut z = Zeroizing::new([0u8; 32]);
-    rng.fill_bytes(d.as_mut());
-    rng.fill_bytes(z.as_mut());
+    rng.try_fill_bytes(d.as_mut())
+        .and_then(|()| rng.try_fill_bytes(z.as_mut()))
+        .map_err(|_| Error::RandomnessError)?;
 
     seed_to_keypair(&d, &z, parameter_set)
 }

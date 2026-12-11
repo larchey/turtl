@@ -4,7 +4,7 @@
 
 use super::internal::{ml_dsa_hash_sign_internal, ml_dsa_sign_internal, pure_message};
 use super::{HashFunction, PrivateKey, Signature, SigningMode};
-use crate::error::Result;
+use crate::error::{Error, Result};
 use rand::{rngs::OsRng, RngCore};
 use zeroize::Zeroizing;
 
@@ -15,11 +15,7 @@ pub fn sign(
     context: &[u8],
     mode: SigningMode,
 ) -> Result<Signature> {
-    // Generate randomness for hedged mode or use zeros for deterministic mode
-    let mut rnd = Zeroizing::new([0u8; 32]);
-    if let SigningMode::Hedged = mode {
-        OsRng.fill_bytes(rnd.as_mut());
-    }
+    let rnd = signing_randomness(mode)?;
 
     let formatted_message = pure_message(message, context)?;
 
@@ -43,11 +39,7 @@ pub fn hash_sign(
     hash_function: HashFunction,
     mode: SigningMode,
 ) -> Result<Signature> {
-    // Generate randomness for hedged mode or use zeros for deterministic mode
-    let mut rnd = Zeroizing::new([0u8; 32]);
-    if let SigningMode::Hedged = mode {
-        OsRng.fill_bytes(rnd.as_mut());
-    }
+    let rnd = signing_randomness(mode)?;
 
     // Call internal hash-then-sign function
     let signature_bytes = ml_dsa_hash_sign_internal(
@@ -61,6 +53,17 @@ pub fn hash_sign(
 
     // Create signature object
     Signature::new(signature_bytes, private_key.parameter_set())
+}
+
+/// Fresh randomness for hedged signing, zeros for deterministic signing.
+fn signing_randomness(mode: SigningMode) -> Result<Zeroizing<[u8; 32]>> {
+    let mut rnd = Zeroizing::new([0u8; 32]);
+    if let SigningMode::Hedged = mode {
+        OsRng
+            .try_fill_bytes(rnd.as_mut())
+            .map_err(|_| Error::RandomnessError)?;
+    }
+    Ok(rnd)
 }
 
 #[cfg(test)]

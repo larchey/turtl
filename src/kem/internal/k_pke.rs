@@ -342,7 +342,7 @@ pub(crate) fn encrypt(
     let c1 = byte_encode_vector(&u_compressed, (1 << du) - 1)?;
     let c2 = byte_encode(&v_compressed, (1 << dv) - 1)?;
 
-    let mut ciphertext = Vec::new();
+    let mut ciphertext = Vec::with_capacity(parameter_set.ciphertext_size());
     ciphertext.extend(c1);
     ciphertext.extend(c2);
 
@@ -354,7 +354,7 @@ pub(crate) fn decrypt(
     private_key: &[u8],
     ciphertext: &[u8],
     parameter_set: ParameterSet,
-) -> Result<[u8; 32]> {
+) -> Result<Zeroizing<[u8; 32]>> {
     let k = parameter_set.k();
     let du = parameter_set.du();
     let dv = parameter_set.dv();
@@ -400,7 +400,7 @@ pub(crate) fn decrypt(
     // Compress and encode message
     let m = Zeroizing::new(byte_encode1(compress1(w)?)?);
 
-    let mut result = [0u8; 32];
+    let mut result = Zeroizing::new([0u8; 32]);
     result.copy_from_slice(&m);
 
     Ok(result)

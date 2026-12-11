@@ -58,7 +58,7 @@
 
 use crate::error::{Error, Result};
 // Import only what we need
-use zeroize::{Zeroize, ZeroizeOnDrop};
+use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 pub mod decapsulate;
 pub mod encapsulate;
@@ -265,13 +265,21 @@ impl PrivateKey {
     /// The private key will be automatically zeroized when dropped.
     pub fn new(bytes: Vec<u8>, parameter_set: ParameterSet) -> Result<Self> {
         // Check if the bytes have the correct length for the parameter set
+        // Wiped if the key is rejected below.
+        let mut bytes = Zeroizing::new(bytes);
         let expected_len = parameter_set.private_key_size();
         if bytes.len() != expected_len {
             return Err(Error::InvalidPrivateKey);
         }
 
-        // FIPS 203 Section 7.3 input check: H(dk[384k : 768k+32]) == dk[768k+32 : 768k+64].
+        // Every packed s-hat and t-hat coefficient must be below q; otherwise each
+        // later decapsulate() call would fail. Valid keys never exit this early.
         let k = parameter_set.k();
+        if !internal::k_pke::encoded_coeffs_below_q(&bytes[..768 * k]) {
+            return Err(Error::InvalidPrivateKey);
+        }
+
+        // FIPS 203 Section 7.3 input check: H(dk[384k : 768k+32]) == dk[768k+32 : 768k+64].
         let ek = &bytes[384 * k..768 * k + 32];
         let h = &bytes[768 * k + 32..768 * k + 64];
         if !crate::security::constant_time::ct_eq(&crate::common::hash::sha3_256(ek), h) {
@@ -279,7 +287,7 @@ impl PrivateKey {
         }
 
         Ok(Self {
-            bytes,
+            bytes: core::mem::take(&mut *bytes),
             parameter_set,
         })
     }

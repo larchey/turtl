@@ -71,7 +71,7 @@
 //! enhancements to protect against side-channel and fault attacks.
 
 use crate::error::{Error, Result};
-use zeroize::{Zeroize, ZeroizeOnDrop};
+use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 mod internal;
 pub mod keypair;
@@ -366,6 +366,8 @@ impl PrivateKey {
     /// ```
     pub fn new(bytes: Vec<u8>, parameter_set: ParameterSet) -> Result<Self> {
         // Check if the bytes have the correct length
+        // Wiped if the key is rejected below.
+        let mut bytes = Zeroizing::new(bytes);
         let expected_len = parameter_set.private_key_size();
         if bytes.len() != expected_len {
             return Err(Error::InvalidPrivateKey);
@@ -378,7 +380,7 @@ impl PrivateKey {
         }
 
         Ok(Self {
-            bytes,
+            bytes: core::mem::take(&mut *bytes),
             parameter_set,
         })
     }

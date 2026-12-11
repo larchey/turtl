@@ -434,3 +434,55 @@ fn test_dsa_malformed_private_key() {
         Err(Error::InvalidPrivateKey)
     ));
 }
+
+/// Out-of-range s-hat or t-hat coefficients make a decapsulation key unusable;
+/// it is rejected at construction even when its H(ek) is consistent.
+#[test]
+fn test_kem_private_key_coefficient_range() {
+    let ps = KemParameterSet::MlKem768;
+    let kp = turtl::kem::KeyPair::from_seeds(&TEST_SEED_1, &TEST_SEED_2, ps).unwrap();
+    for offset in [0, 384 * 3] {
+        let mut sk = kp.private_key().as_bytes().to_vec();
+        sk[offset] = 0xFF;
+        sk[offset + 1] |= 0x0F;
+        let h = turtl::common::hash::sha3_256(&sk[384 * 3..768 * 3 + 32]);
+        sk[768 * 3 + 32..768 * 3 + 64].copy_from_slice(&h);
+        assert!(matches!(
+            turtl::kem::PrivateKey::new(sk, ps),
+            Err(Error::InvalidPrivateKey)
+        ));
+    }
+}
+
+/// An RNG that always fails.
+struct BrokenRng;
+
+impl rand::RngCore for BrokenRng {
+    fn next_u32(&mut self) -> u32 {
+        panic!("infallible RNG call")
+    }
+    fn next_u64(&mut self) -> u64 {
+        panic!("infallible RNG call")
+    }
+    fn fill_bytes(&mut self, _: &mut [u8]) {
+        panic!("infallible RNG call")
+    }
+    fn try_fill_bytes(&mut self, _: &mut [u8]) -> Result<(), rand::Error> {
+        Err(rand::Error::new("broken"))
+    }
+}
+
+impl rand::CryptoRng for BrokenRng {}
+
+/// RNG failure is reported as an error, not a panic (FIPS 203/204 return ⊥).
+#[test]
+fn test_rng_failure_is_an_error() {
+    assert!(matches!(
+        turtl::kem::keypair::generate_with_rng(KemParameterSet::MlKem768, &mut BrokenRng),
+        Err(Error::RandomnessError)
+    ));
+    assert!(matches!(
+        dsa::keypair::generate_with_rng(DsaParameterSet::MlDsa65, &mut BrokenRng),
+        Err(Error::RandomnessError)
+    ));
+}

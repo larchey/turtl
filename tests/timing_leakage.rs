@@ -210,3 +210,36 @@ fn decaps_zero_vs_random_ciphertext() {
     });
     check("ML-KEM-768 decaps zero/random ciphertext", t);
 }
+
+/// Secret-key dependence: one ciphertext and one public key, but two different
+/// secrets s (H(ek) covers only ek, so s can be swapped), including the extreme
+/// s = 0. Nothing public differs between the classes.
+#[test]
+#[ignore]
+fn decaps_same_public_key_different_secret() {
+    let ps = kem::ParameterSet::MlKem768;
+    let key = |d: u8| {
+        kem::KeyPair::from_seeds(&[d; 32], &[2; 32], ps)
+            .unwrap()
+            .private_key()
+    };
+    let a = key(1);
+    let s_len = 384 * ps.k();
+    let mut ct = vec![0u8; ps.ciphertext_size()];
+    ChaCha20Rng::seed_from_u64(7).fill(&mut ct[..]);
+    let ct = kem::Ciphertext::new(ct, ps).unwrap();
+
+    for (name, s) in [
+        ("random s", key(9).as_bytes()[..s_len].to_vec()),
+        ("s = 0", vec![0u8; s_len]),
+    ] {
+        let mut b = a.as_bytes().to_vec();
+        b[..s_len].copy_from_slice(&s);
+        let b = kem::PrivateKey::new(b, ps).unwrap();
+        let t = measure(|c| {
+            let sk = if c { &a } else { &b };
+            black_box(kem::decapsulate(black_box(sk), black_box(&ct)).unwrap());
+        });
+        check(&format!("ML-KEM-768 decaps key vs. {name}"), t);
+    }
+}
