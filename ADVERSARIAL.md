@@ -17,11 +17,16 @@ Each oracle reads its first input byte as the parameter-set selector and panics 
   reference's, including the implicit-rejection value.
 - `kem_encaps`: attacker encapsulation keys. turtl must accept exactly the keys the reference
   accepts (FIPS 203 modulus check) and encapsulate identically.
-- `kem_dk`: attacker decapsulation keys. Acceptance (hash check) and decapsulation must match.
+- `kem_dk`: attacker decapsulation keys. The outcome must match the reference's, and a key turtl
+  accepts must always be usable.
 - `dsa_verify`: raw signature bytes, or sparse edits of a genuine signature. The verdict must
   match the reference, and a well-sized signature must never produce `Err`.
 - `dsa_pk`, `dsa_sk`: attacker public/private keys. Behaviour must match the reference.
   turtl deliberately rejects private keys with s1/s2 out of range, which the reference signs with.
+
+Raw fuzzer bytes rarely have the exact length an oracle needs, so the `fuzz_*` entry points reshape
+them into correctly sized variations of genuine keys, ciphertexts and signatures. The
+`fuzz_entry_points_reach_the_algorithms` test fails if a target stops reaching the code under test.
 
 ## Reproducing a finding
 
@@ -49,3 +54,7 @@ Weaknesses this harness found during development, both fixed before release:
 2. **Malformed ML-DSA private keys were accepted** (differential job, `dsa_sk`). Keys with s1/s2
    coefficients outside [-η, η] were accepted by `dsa::PrivateKey::new`, and every `sign` then
    failed. The constructor now validates the encoding.
+
+In 1.0.0, four of the six fuzz targets (`kem_decaps`, `kem_dk`, `dsa_pk`, `dsa_sk`) never got past
+the input-length check, so their passing results meant nothing. Once fixed, `kem_dk` immediately
+found that out-of-range ML-KEM private keys were accepted and then failed on every use.

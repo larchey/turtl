@@ -166,3 +166,37 @@ macro_rules! dsa_suite {
 dsa_suite!(adversarial_dsa_44, fips204::ml_dsa_44, 0u8);
 dsa_suite!(adversarial_dsa_65, fips204::ml_dsa_65, 1u8);
 dsa_suite!(adversarial_dsa_87, fips204::ml_dsa_87, 2u8);
+
+/// Guards against vacuous fuzzing: short random inputs, like those libFuzzer
+/// starts from, must regularly reach the algorithms and not stop at a length or validity check.
+#[test]
+fn fuzz_entry_points_reach_the_algorithms() {
+    type Entry = (&'static str, fn(&[u8]) -> bool);
+    let entries: [Entry; 6] = [
+        ("kem_decaps", oracles::fuzz_kem_decaps),
+        ("kem_encaps", oracles::fuzz_kem_encaps),
+        ("kem_dk", oracles::fuzz_kem_dk),
+        ("dsa_verify", oracles::fuzz_dsa_verify),
+        ("dsa_pk", oracles::fuzz_dsa_pk),
+        ("dsa_sk", oracles::fuzz_dsa_sk),
+    ];
+    let mut rng = rng(0x300);
+    for (name, entry) in entries {
+        let n = iters().max(48) * 4;
+        let mut reached = [0usize; 3];
+        for i in 0..n {
+            let mut data = vec![0u8; rng.gen_range(2..48)];
+            rng.fill_bytes(&mut data);
+            data[0] = (i % 3) as u8;
+            reached[i % 3] += entry(&data) as usize;
+        }
+        println!("{name}: reached {reached:?} of {}", n / 3);
+        for (ps, r) in reached.iter().enumerate() {
+            assert!(
+                *r * 8 > n / 3,
+                "{name} (parameter set {ps}): only {r} of {} inputs reached the algorithm",
+                n / 3
+            );
+        }
+    }
+}
