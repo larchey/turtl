@@ -1,0 +1,150 @@
+//! Scans every heap block at the moment it is freed for known secrets.
+//!
+//! A counting allocator looks for 16-byte secret prefixes in freed memory, which
+//! also catches the stale copies a growing `Vec` leaves behind. Covers the heap
+//! only: copies left on the stack or in registers are not visible to it.
+
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
+use std::sync::Mutex;
+use turtl::{dsa, kem};
+
+const LEN: usize = 16;
+const MAX: usize = 4;
+
+struct Scanner;
+static ON: AtomicBool = AtomicBool::new(false);
+// Needles as atomics, so the allocator takes no locks.
+static NEEDLES: [[AtomicUsize; LEN]; MAX] = [const { [const { AtomicUsize::new(0) }; LEN] }; MAX];
+static COUNT: AtomicUsize = AtomicUsize::new(0);
+static HITS: [AtomicUsize; MAX] = [const { AtomicUsize::new(0) }; MAX];
+static SERIAL: Mutex<()> = Mutex::new(());
+
+unsafe impl GlobalAlloc for Scanner {
+    unsafe fn alloc(&self, l: Layout) -> *mut u8 {
+        // Zeroed, so dealloc never reads uninitialised memory.
+        unsafe { System.alloc_zeroed(l) }
+    }
+    // The default realloc is alloc + copy + dealloc, so growth is scanned too.
+    unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
+        if ON.load(SeqCst) && l.size() >= LEN {
+            let block = unsafe { std::slice::from_raw_parts(p, l.size()) };
+            for n in 0..COUNT.load(SeqCst) {
+                let needle: [u8; LEN] = std::array::from_fn(|i| NEEDLES[n][i].load(SeqCst) as u8);
+                if block.windows(LEN).any(|w| w == needle) {
+                    HITS[n].fetch_add(1, SeqCst);
+                }
+            }
+        }
+        unsafe { System.dealloc(p, l) }
+    }
+}
+
+#[global_allocator]
+static ALLOCATOR: Scanner = Scanner;
+
+/// Number of freed blocks containing each secret while `f` runs.
+fn leaks(secrets: &[&[u8]], f: impl FnOnce()) -> Vec<usize> {
+    for (n, s) in secrets.iter().enumerate() {
+        for i in 0..LEN {
+            NEEDLES[n][i].store(s[i] as usize, SeqCst);
+        }
+        HITS[n].store(0, SeqCst);
+    }
+    COUNT.store(secrets.len(), SeqCst);
+    ON.store(true, SeqCst);
+    f();
+    ON.store(false, SeqCst);
+    (0..secrets.len()).map(|n| HITS[n].load(SeqCst)).collect()
+}
+
+fn pattern(mul: u8, add: u8) -> [u8; 32] {
+    std::array::from_fn(|i| (i as u8).wrapping_mul(mul).wrapping_add(add))
+}
+
+#[test]
+fn kem_leaves_no_secrets_in_freed_memory() {
+    let _guard = SERIAL.lock().unwrap();
+    let (d, z, m) = (pattern(7, 3), pattern(11, 5), pattern(13, 9));
+    for ps in [
+        kem::ParameterSet::MlKem512,
+        kem::ParameterSet::MlKem768,
+        kem::ParameterSet::MlKem1024,
+    ] {
+        let kp = kem::KeyPair::from_seeds(&d, &z, ps).unwrap();
+        let sk = kp.private_key();
+        let (ct, ss) = kem::encapsulate_deterministic(&kp.public_key(), &m).unwrap();
+        let s_hat = sk.as_bytes()[..LEN].to_vec();
+        let key = ss.as_bytes().to_vec();
+
+        // Control: the scanner must see an ordinary copy being freed.
+        let copy = sk.as_bytes().to_vec();
+        assert_eq!(leaks(&[&s_hat], || drop(copy)), [1], "scanner is blind");
+
+        let hits = leaks(&[&s_hat, &d, &z], || {
+            kem::KeyPair::from_seeds(&d, &z, ps).unwrap();
+        });
+        assert_eq!(hits, [0, 0, 0], "{ps:?} keygen [s-hat, d, z]");
+
+        let hits = leaks(&[&s_hat, &z, &m, &key], || {
+            kem::decapsulate(&sk, &ct).unwrap();
+        });
+        assert_eq!(hits, [0, 0, 0, 0], "{ps:?} decapsulate [s-hat, z, m, K]");
+
+        let hits = leaks(&[&m, &key], || {
+            kem::encapsulate_deterministic(&kp.public_key(), &m).unwrap();
+        });
+        assert_eq!(hits, [0, 0], "{ps:?} encapsulate [m, K]");
+
+        let mut bad = sk.as_bytes().to_vec();
+        *bad.last_mut().unwrap() ^= 1; // z: still valid
+        bad[ps.k() * 768 + 32] ^= 1; // H(ek): rejected
+        let hits = leaks(
+            &[&s_hat],
+            || assert!(kem::PrivateKey::new(bad, ps).is_err()),
+        );
+        assert_eq!(hits, [0], "{ps:?} rejected private key [s-hat]");
+
+        let shell = kem::shell::Shell::new(ss.clone());
+        let hits = leaks(&[&key], || {
+            shell.derive_encryption_key();
+            shell.derive_key_for_context(b"app").unwrap();
+        });
+        assert_eq!(hits, [0], "{ps:?} Shell [K]");
+    }
+}
+
+#[test]
+fn dsa_leaves_no_secrets_in_freed_memory() {
+    let _guard = SERIAL.lock().unwrap();
+    let xi = pattern(7, 3);
+    for ps in [
+        dsa::ParameterSet::MlDsa44,
+        dsa::ParameterSet::MlDsa65,
+        dsa::ParameterSet::MlDsa87,
+    ] {
+        let sk = dsa::KeyPair::from_seed(&xi, ps).unwrap().private_key();
+        let b = sk.as_bytes();
+        let k = b[32..32 + LEN].to_vec();
+        let s1 = b[128..128 + LEN].to_vec();
+        let t0 = b[b.len() - 300..][..LEN].to_vec();
+
+        let hits = leaks(&[&k, &s1, &t0, &xi], || {
+            dsa::KeyPair::from_seed(&xi, ps).unwrap();
+        });
+        assert_eq!(hits, [0, 0, 0, 0], "{ps:?} keygen [K, s1, t0, xi]");
+
+        let copy = b.to_vec();
+        let hits = leaks(&[&k, &s1, &t0], || {
+            dsa::PrivateKey::new(copy, ps).unwrap();
+        });
+        assert_eq!(hits, [0, 0, 0], "{ps:?} PrivateKey::new [K, s1, t0]");
+
+        for mode in [dsa::SigningMode::Deterministic, dsa::SigningMode::Hedged] {
+            let hits = leaks(&[&k, &s1, &t0], || {
+                dsa::sign(&sk, b"message", b"ctx", mode).unwrap();
+            });
+            assert_eq!(hits, [0, 0, 0], "{ps:?} sign {mode:?} [K, s1, t0]");
+        }
+    }
+}
