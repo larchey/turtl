@@ -4,6 +4,26 @@ All notable changes to this project are documented in this file. The format foll
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.0.1] - 2026-12-10
+
+### Fixed
+
+- Secrets left in freed memory: the ML-KEM private key after key generation, the ML-DSA signing
+  key `K` after key generation, loading and signing, and rejected private keys.
+- A failing random number generator now returns `Error::RandomnessError`, as documented, instead
+  of panicking.
+- `kem::PrivateKey::new` rejects keys with out-of-range coefficients. They were accepted before,
+  and every `decapsulate` then failed.
+- Four of the six fuzz targets (`kem_decaps`, `kem_dk`, `dsa_pk`, `dsa_sk`) never got past the
+  input-length check. The 1.0.0 release notes wrongly cited them as verification.
+- Dev-dependency advisories in `serde_json` (benchmarks only).
+
+### Added
+
+- NIST ACVP vectors, a scan of freed heap memory for secrets, a same-public-key timing test, and a
+  check that every fuzz target reaches the code it is meant to test.
+- Daily dependency audit in CI.
+
 ## [1.0.0] - 2026-11-25
 
 First release.
