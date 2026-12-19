@@ -11,7 +11,7 @@ cargo-fuzz = true
 libfuzzer-sys = "0.4"
 turtl = { path = ".." }
 fips203 = "0.4"
-fips204 = "0.4"
+fips204 = "0.5.1"
 
 # Not part of the parent workspace.
 [workspace]
