@@ -184,12 +184,17 @@ fn many_iteration_roundtrips() {
 /// shared SHAKE128 pre-hash, in both directions.
 #[test]
 fn dsa_prehash_interop_shake128() {
-    use fips204::ml_dsa_44;
     use fips204::traits::{SerDes as _, Signer as _, Verifier as _};
-    use fips204::Ph;
+    use fips204::{ml_dsa_44, pre_hash};
+    use sha3::digest::{ExtendableOutput, Update, XofReader};
     use turtl::dsa::HashFunction;
 
     let msg = b"prehash interop message";
+    // The reference takes the digest, not the message. FIPS 204 uses 32 bytes of SHAKE128.
+    let mut digest = [0u8; 32];
+    let mut shake = sha3::Shake128::default();
+    shake.update(msg);
+    shake.finalize_xof().read(&mut digest);
 
     // turtl signs (pre-hash) -> reference verifies
     let (pk, sk) = dsa::key_gen(dsa::ParameterSet::MlDsa44).unwrap();
@@ -204,13 +209,15 @@ fn dsa_prehash_interop_shake128() {
     let ref_pk = ml_dsa_44::PublicKey::try_from_bytes(pk.as_bytes().try_into().unwrap()).unwrap();
     let sig_arr: [u8; 2420] = sig.as_bytes().try_into().unwrap();
     assert!(
-        ref_pk.hash_verify(msg, &sig_arr, b"", &Ph::SHAKE128),
+        ref_pk.hash_verify(&digest, &sig_arr, b"", &pre_hash::SHAKE_128),
         "reference must verify turtl's pre-hash signature"
     );
 
     // reference signs (pre-hash) -> turtl verifies
     let (rpk, rsk) = ml_dsa_44::try_keygen().unwrap();
-    let rsig = rsk.try_hash_sign(msg, b"", &Ph::SHAKE128).unwrap();
+    let rsig = rsk
+        .try_hash_sign(&digest, b"", &pre_hash::SHAKE_128)
+        .unwrap();
     let turtl_pk =
         dsa::PublicKey::new(rpk.into_bytes().to_vec(), dsa::ParameterSet::MlDsa44).unwrap();
     let turtl_sig = dsa::Signature::new(rsig.to_vec(), dsa::ParameterSet::MlDsa44).unwrap();

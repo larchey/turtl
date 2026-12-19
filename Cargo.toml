@@ -23,7 +23,7 @@ rand_chacha = "0.3"
 hex = "0.4"
 # Reference FIPS implementations, used ONLY for interoperability cross-checks in tests/examples.
 fips203 = "0.4"
-fips204 = "0.4"
+fips204 = "0.5.1"
 
 [[bench]]
 name = "ntt_benchmark"

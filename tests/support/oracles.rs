@@ -318,9 +318,7 @@ macro_rules! dsa_oracles {
                         "signature under attacker sk differs"
                     );
                 }
-                // turtl deliberately rejects keys with s1/s2 coefficients outside
-                // [-eta, eta] at construction; the reference signs with them.
-                (Ok(_), None) => assert!(matches!(turtl_sk, Err(turtl::Error::InvalidPrivateKey))),
+                (Ok(_), None) => panic!("turtl rejected a private key the reference accepts"),
                 (Ok(_), other) => panic!("turtl accepted this sk but signing gave {other:?}"),
                 (Err(_), Some(Ok(_))) => {
                     panic!("turtl signed with a private key the reference rejects")

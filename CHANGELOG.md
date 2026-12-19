@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file. The format foll
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- Dev-dependency advisory RUSTSEC-2026-0682 in `fips204` (tests and fuzzing only): updated to 0.5.1.
+
 ## [1.0.1] - 2026-12-10
 
 ### Fixed
