@@ -23,6 +23,8 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Added
 
+- Tests that hedged signing, key generation and encapsulation use fresh randomness, and that
+  polynomials and shared secrets are wiped from the heap.
 - The Valgrind check now covers ML-DSA, key generation and key loading, at four optimization
   levels and on 64-bit ARM.
 

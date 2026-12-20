@@ -185,6 +185,7 @@ mod tests {
                 (a as i128).rem_euclid(q as i128)
             );
             let (x, y) = (rng.gen_range(0..Q), rng.gen_range(-Q..Q));
+            assert!(to_montgomery(x, Q).abs() <= Q / 2, "not centred");
             let product = montgomery::<Q>(to_montgomery(x, Q) as i64 * y as i64) as i64;
             assert_eq!(product.rem_euclid(q), (x as i64 * y as i64).rem_euclid(q));
         }

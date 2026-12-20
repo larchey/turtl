@@ -135,7 +135,8 @@ fn test_full_validation(param: ParameterSet, name: &str) {
     );
     eprintln!("[PASS] Deterministic signing is consistent");
 
-    // Test 12: Hedged mode produces different signatures (with high probability)
+    // Test 12: Hedged mode signatures verify (tests/api_contract.rs checks that
+    // they differ)
     let hedge_sig1 = dsa::sign(&sk, msg, b"", SigningMode::Hedged).expect("hedge sign 1 failed");
     let hedge_sig2 = dsa::sign(&sk, msg, b"", SigningMode::Hedged).expect("hedge sign 2 failed");
     // They might rarely be equal, but both must verify
