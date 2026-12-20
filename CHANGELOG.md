@@ -6,6 +6,8 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-19
+
 ### Security
 
 - ML-KEM decapsulation no longer branches on whether the ciphertext was rejected. The optimizer had
