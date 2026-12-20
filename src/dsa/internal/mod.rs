@@ -9,6 +9,7 @@ use crate::common::reduce::{reduce, Q_DSA};
 use crate::common::{hash, ntt::NTTContext, poly::Polynomial};
 use crate::dsa::{HashFunction, ParameterSet, PrivateKey, PublicKey};
 use crate::error::{Error, Result};
+use crate::security::declassify::{declassify, declassify_slice};
 use zeroize::Zeroizing;
 
 /// Generate a keypair from a seed.
@@ -24,7 +25,7 @@ pub(crate) fn seed_to_keypair(
     let private_key = PrivateKey::new(private_key_bytes, parameter_set)?;
 
     // Return the key pair
-    super::KeyPair::from_keys(public_key, private_key)
+    Ok(super::KeyPair::from_matching_keys(public_key, private_key))
 }
 
 /// True if the private key decodes with every s1/s2 coefficient in [-η, η]
@@ -34,6 +35,32 @@ pub(crate) fn private_key_is_well_formed(
     parameter_set: ParameterSet,
 ) -> bool {
     decode_private_key(private_key_bytes, parameter_set).is_ok()
+}
+
+/// True if `public_key_bytes` is the public key of `private_key`.
+pub(crate) fn keys_match(public_key_bytes: &[u8], private_key: &PrivateKey) -> Result<bool> {
+    let parameter_set = private_key.parameter_set();
+    let (rho, _, tr, s1, s2, _) = decode_private_key(private_key.as_bytes(), parameter_set)?;
+    let (expected, _) = derive_public_key(&rho, &s1, &s2, parameter_set)?;
+    Ok(public_key_bytes == expected && hash::h_function(public_key_bytes, 64) == tr)
+}
+
+/// The encoded public key for ρ, s1 and s2, and the low bits t0 of t = As1 + s2.
+fn derive_public_key(
+    rho: &[u8],
+    s1: &[Polynomial],
+    s2: &[Polynomial],
+    parameter_set: ParameterSet,
+) -> Result<(Vec<u8>, Vec<Polynomial>)> {
+    let (k, l) = parameter_set.dimensions();
+    let ntt_ctx = NTTContext::new(NTTType::MLDSA);
+    let matrix_a = expand_a(rho, k, l)?;
+    let t = compute_public_t(&matrix_a, s1, s2, &ntt_ctx)?;
+    let (mut t1, t0) = power2round(&t, parameter_set.d())?;
+    for p in &mut t1 {
+        declassify_slice(&mut p.coeffs); // the public key
+    }
+    Ok((encode_public_key(rho, &t1, parameter_set)?, t0))
 }
 
 /// Implement ML-DSA key generation from seed
@@ -46,7 +73,6 @@ pub(crate) fn ml_dsa_keygen_internal(
     // Get parameter values
     let (k, l) = parameter_set.dimensions();
     let eta = parameter_set.eta();
-    let d = parameter_set.d();
 
     // 1. Expand the seed to get rho, sigma, and K
     let domain_bytes = [k as u8, l as u8];
@@ -60,32 +86,42 @@ pub(crate) fn ml_dsa_keygen_internal(
     let mut key_seed = Zeroizing::new([0u8; 32]);
 
     rho.copy_from_slice(&expanded[0..32]);
+    declassify_slice(&mut rho); // part of the public key
     sigma.copy_from_slice(&expanded[32..96]);
     key_seed.copy_from_slice(&expanded[96..128]);
 
-    // 2-4. Generate matrix A, vectors s1 and s2
-    let ntt_ctx = NTTContext::new(NTTType::MLDSA);
-    let matrix_a = expand_a(&rho, k, l)?;
+    // 2-4. Generate vectors s1 and s2
     let (s1, s2) = expand_s(sigma.as_ref(), l, k, eta)?;
 
-    // 5. Compute t = As1 + s2
-    let t = compute_public_t(&matrix_a, &s1, &s2, &ntt_ctx)?;
+    // 5-8. Generate matrix A, compute t = As1 + s2, round it and encode t1
+    let (public_key_bytes, t0) = derive_public_key(&rho, &s1, &s2, parameter_set)?;
 
-    // 6. Power2Round to get t1 and t0
-    let (t1, t0) = power2round(&t, d)?;
-
-    // 7-10. Encode the keys
-    let public_key_bytes = encode_public_key(&rho, &t1, parameter_set)?;
+    // 9-10. Encode the private key
     let tr = hash::h_function(&public_key_bytes, 64);
     let private_key_bytes = encode_private_key(&rho, &key_seed, &tr, &s1, &s2, &t0, parameter_set)?;
 
     Ok((public_key_bytes, private_key_bytes))
 }
 
+/// μ = H(tr || M', 64), where M' is the concatenation of `message`.
+///
+/// Absorbed piece by piece: the message may be large, and copies of it would
+/// stay behind in freed memory.
+fn message_representative(tr: &[u8], message: &[&[u8]]) -> Zeroizing<Vec<u8>> {
+    let mut ctx = hash::SHAKE256Context::init();
+    ctx.absorb(tr);
+    for part in message {
+        ctx.absorb(part);
+    }
+    ctx.squeeze(64)
+}
+
 /// Internal function for ML-DSA signing
+///
+/// The encoded message M' is given in pieces.
 pub(crate) fn ml_dsa_sign_internal(
     private_key_bytes: &[u8],
-    message: &[u8],
+    message: &[&[u8]],
     rnd: &[u8; 32],
     parameter_set: ParameterSet,
 ) -> Result<Vec<u8>> {
@@ -128,7 +164,7 @@ pub(crate) fn ml_dsa_sign_internal(
     }
 
     // Compute mu = H(tr || message)
-    let mu = hash::h_function(&[&tr, message].concat(), 64);
+    let mu = message_representative(&tr, message);
 
     // Generate rho' = H(K || rnd || mu)
     // Sized up front: growing the Vec would free old blocks still holding K.
@@ -165,7 +201,10 @@ pub(crate) fn ml_dsa_sign_internal(
         let mut c_data = Zeroizing::new(Vec::with_capacity(mu.len() + w1_encoded.len()));
         c_data.extend_from_slice(&mu);
         c_data.extend_from_slice(&w1_encoded);
-        let c_tilde = hash::h_function(&c_data, parameter_set.lambda() / 4);
+        let mut c_tilde = hash::h_function(&c_data, parameter_set.lambda() / 4);
+        // Public for an accepted attempt; for the others the security analysis
+        // allows the challenge, though not the commitment, to be revealed.
+        declassify_slice(&mut c_tilde);
 
         // Sample c from challenge space
         let c = sample_in_ball(&c_tilde, tau)?;
@@ -195,14 +234,12 @@ pub(crate) fn ml_dsa_sign_internal(
         }
 
         // Check if z is small enough (using centered norm)
+        // Which polynomial is too large may be revealed, here and below: the
+        // probability is the same for every coefficient, whatever the key.
         let mut z_ok = true;
-        let mut max_z_norm = 0;
         for i in 0..l {
             let norm = z[i].infinity_norm_centered(ntt_ctx.modulus);
-            if norm > max_z_norm {
-                max_z_norm = norm;
-            }
-            if norm >= (gamma1 - beta) as i32 {
+            if declassify(norm >= (gamma1 - beta) as i32) {
                 z_ok = false;
                 break;
             }
@@ -234,7 +271,8 @@ pub(crate) fn ml_dsa_sign_internal(
         // Check if r0 is small enough (using centered norm)
         let mut r0_ok = true;
         for i in 0..k {
-            if r0[i].infinity_norm_centered(ntt_ctx.modulus) >= (gamma2 - beta) as i32 {
+            let norm = r0[i].infinity_norm_centered(ntt_ctx.modulus);
+            if declassify(norm >= (gamma2 - beta) as i32) {
                 r0_ok = false;
                 break;
             }
@@ -267,9 +305,9 @@ pub(crate) fn ml_dsa_sign_internal(
         // has more than ω ones.
         let ct0_too_big = ct0
             .iter()
-            .any(|p| p.infinity_norm_centered(ntt_ctx.modulus) >= gamma2 as i32);
+            .any(|p| declassify(p.infinity_norm_centered(ntt_ctx.modulus) >= gamma2 as i32));
 
-        if ct0_too_big || count_ones(&h) > omega {
+        if ct0_too_big || declassify(count_ones(&h) > omega) {
             kappa += l as u16;
             continue;
         }
@@ -278,6 +316,11 @@ pub(crate) fn ml_dsa_sign_internal(
         let mut z_centered = z.clone();
         for i in 0..l {
             z_centered[i].to_centered_representation(ntt_ctx.modulus);
+        }
+
+        // Accepted: z and h are the signature.
+        for p in z_centered.iter_mut().chain(&mut h) {
+            declassify_slice(&mut p.coeffs);
         }
 
         // Encode the signature
@@ -291,7 +334,7 @@ pub(crate) fn ml_dsa_sign_internal(
 /// Internal function for ML-DSA verification
 pub(crate) fn ml_dsa_verify_internal(
     public_key_bytes: &[u8],
-    message: &[u8],
+    message: &[&[u8]],
     signature_bytes: &[u8],
     parameter_set: ParameterSet,
 ) -> Result<bool> {
@@ -340,7 +383,7 @@ pub(crate) fn ml_dsa_verify_internal(
     let tr = hash::h_function(public_key_bytes, 64);
 
     // Compute mu = H(tr || message)
-    let mu = hash::h_function(&[&tr, message].concat(), 64);
+    let mu = message_representative(&tr, message);
 
     // Sample c from challenge space
     let c = sample_in_ball(&c_tilde, tau)?;
@@ -395,19 +438,18 @@ pub(crate) fn ml_dsa_verify_internal(
     Ok(c_tilde == c_prime)
 }
 
-/// Build the pure ML-DSA message M' = 0 || |ctx| || ctx || M
+/// What precedes M in the pure ML-DSA message M' = 0 || |ctx| || ctx || M
 /// (FIPS 204 Algorithm 2, line 10 / Algorithm 3, line 5).
-pub(crate) fn pure_message(message: &[u8], context: &[u8]) -> Result<Vec<u8>> {
+pub(crate) fn pure_message_prefix(context: &[u8]) -> Result<Vec<u8>> {
     if context.len() > 255 {
         return Err(Error::ContextTooLong);
     }
 
-    let mut m_prime = Vec::with_capacity(2 + context.len() + message.len());
-    m_prime.push(0u8); // domain separator for pure signing
-    m_prime.push(context.len() as u8);
-    m_prime.extend_from_slice(context);
-    m_prime.extend_from_slice(message);
-    Ok(m_prime)
+    let mut prefix = Vec::with_capacity(2 + context.len());
+    prefix.push(0u8); // domain separator for pure signing
+    prefix.push(context.len() as u8);
+    prefix.extend_from_slice(context);
+    Ok(prefix)
 }
 
 /// Build the HashML-DSA message M' = 1 || |ctx| || ctx || OID(PH) || PH(M)
@@ -445,7 +487,7 @@ pub(crate) fn ml_dsa_hash_sign_internal(
     parameter_set: ParameterSet,
 ) -> Result<Vec<u8>> {
     let m_prime = prehash_message(message, context, hash_function)?;
-    ml_dsa_sign_internal(private_key_bytes, &m_prime, rnd, parameter_set)
+    ml_dsa_sign_internal(private_key_bytes, &[&m_prime], rnd, parameter_set)
 }
 
 /// Internal function for ML-DSA hash-then-verify
@@ -458,7 +500,12 @@ pub(crate) fn ml_dsa_hash_verify_internal(
     parameter_set: ParameterSet,
 ) -> Result<bool> {
     let m_prime = prehash_message(message, context, hash_function)?;
-    ml_dsa_verify_internal(public_key_bytes, &m_prime, signature_bytes, parameter_set)
+    ml_dsa_verify_internal(
+        public_key_bytes,
+        &[&m_prime],
+        signature_bytes,
+        parameter_set,
+    )
 }
 
 // Utility functions
@@ -564,16 +611,17 @@ fn expand_s(
 
 /// Map a half-byte to a coefficient in [-eta, eta] (FIPS 204 CoeffFromHalfByte).
 ///
-/// Returns None when the value must be rejected.
+/// Returns None when the value must be rejected. Rejections may be revealed:
+/// they say nothing about the values that are kept.
 fn coeff_from_half_byte(b: u8, eta: usize) -> Option<i32> {
     match eta {
-        2 if b < 15 => {
+        2 if declassify(b < 15) => {
             // b mod 5 without `%`, which unoptimized or size-optimized builds
             // compile to a variable-time divide on this secret value.
             let b = b as i32;
             Some(2 - (b - ((205 * b) >> 10) * 5))
         }
-        4 if b < 9 => Some(4 - b as i32),
+        4 if declassify(b < 9) => Some(4 - b as i32),
         _ => None,
     }
 }
@@ -895,7 +943,7 @@ fn encode_w1(w1: &[Polynomial], gamma2: usize) -> Result<Vec<u8>> {
         pack(&mut result, coeffs, bits);
     }
 
-    if out_of_range != 0 {
+    if declassify(out_of_range != 0) {
         return Err(Error::EncodingError(
             "Coefficient out of range for w1 encoding".to_string(),
         ));
@@ -946,7 +994,7 @@ fn count_ones(hint: &[Polynomial]) -> usize {
 
 /// Encode the public key
 fn encode_public_key(
-    rho: &[u8; 32],
+    rho: &[u8],
     t1: &[Polynomial],
     parameter_set: ParameterSet,
 ) -> Result<Vec<u8>> {
@@ -1312,7 +1360,7 @@ fn encode_poly_signed(poly: &Polynomial, a: usize, b: usize) -> Result<Vec<u8>> 
     let range = coeffs
         .clone()
         .fold(0, |acc, c| acc | c | ((a + b) as i32 - c));
-    if range < 0 {
+    if declassify(range < 0) {
         return Err(Error::EncodingError(
             "Coefficient out of range for BitPack".to_string(),
         ));
@@ -1344,7 +1392,7 @@ fn decode_poly_signed(bytes: &[u8], a: usize, b: usize) -> Result<Polynomial> {
         *c = b as i32 - v as i32;
     }
 
-    if range < 0 {
+    if declassify(range < 0) {
         return Err(Error::EncodingError(
             "Decoded coefficient out of range".to_string(),
         ));

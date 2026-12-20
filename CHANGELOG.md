@@ -6,6 +6,34 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+### Security
+
+- Loading an ML-KEM private key no longer branches on each secret coefficient. The branch went the
+  same way for every valid key. The same holds for message decompression in unoptimized builds.
+- The Keccak state is wiped after use, through the `zeroize` feature of `sha3`.
+- ML-DSA signing and verification no longer leave copies of the message in freed memory. They also
+  need no extra memory for large messages.
+
+### Changed
+
+- `KeyPair::from_keys` returns `Error::InvalidPublicKey` if the two keys do not belong together, for
+  ML-KEM and ML-DSA.
+
+### Added
+
+- The Valgrind check now covers ML-DSA, key generation and key loading, at a second optimization
+  level and on 64-bit ARM.
+
+### Deprecated
+
+- `kem::ParameterSet::d`: ML-KEM has no such parameter.
+
+### Fixed
+
+- Documentation: verification is not constant-time, there is no protection against fault attacks,
+  and SHA3-256 and SHAKE128 are too weak for HashML-DSA with ML-DSA-65 and ML-DSA-87. The examples
+  now use SHA3-512.
+
 ## [1.1.0] - 2026-12-20
 
 ### Changed

@@ -13,14 +13,14 @@
 /// effort required to break symmetric cryptographic algorithms:
 ///
 /// - Category 2: Comparable to SHA-256/SHA3-256 collision resistance
-/// - Category 3: Comparable to SHA-384/SHA3-384 collision resistance
-/// - Category 5: Comparable to SHA-512/SHA3-512 collision resistance
+/// - Category 3: Comparable to AES-192 key search
+/// - Category 5: Comparable to AES-256 key search
 ///
 /// # Choosing a Parameter Set
 ///
 /// - Use **ML-DSA-44** for applications requiring security equivalent to SHA-256
 /// - Use **ML-DSA-65** for a balance of security and performance (recommended for most applications)
-/// - Use **ML-DSA-87** when you need the highest security level equivalent to SHA-512
+/// - Use **ML-DSA-87** when you need the highest security level
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum ParameterSet {
     /// ML-DSA-44 (Security Category 2, comparable to SHA-256).
@@ -46,7 +46,7 @@ pub enum ParameterSet {
     #[default]
     MlDsa44,
 
-    /// ML-DSA-65 (Security Category 3, comparable to SHA-384).
+    /// ML-DSA-65 (Security Category 3, comparable to AES-192).
     ///
     /// # Specifications
     ///
@@ -60,7 +60,7 @@ pub enum ParameterSet {
     ///
     /// Choose this parameter set when:
     /// - You want a balance between security and performance
-    /// - SHA-384 equivalent security is desired
+    /// - AES-192 equivalent security is desired
     /// - This is the recommended default for most applications
     ///
     /// # Reference
@@ -68,7 +68,7 @@ pub enum ParameterSet {
     /// FIPS 204 Table 1
     MlDsa65,
 
-    /// ML-DSA-87 (Security Category 5, comparable to SHA-512).
+    /// ML-DSA-87 (Security Category 5, comparable to AES-256).
     ///
     /// # Specifications
     ///
@@ -82,7 +82,7 @@ pub enum ParameterSet {
     ///
     /// Choose this parameter set when:
     /// - You need the highest security level
-    /// - SHA-512 equivalent security is required
+    /// - AES-256 equivalent security is required
     /// - You can afford larger keys and signatures
     ///
     /// # Reference
@@ -167,7 +167,7 @@ impl ParameterSet {
     }
 
     /// Get the value of parameter gamma2 (low-order rounding range)
-    /// Defined in FIPS 204 as (q-1)/alpha where alpha=88 for ML-DSA-44 and alpha=32 for ML-DSA-65/87
+    /// (q-1)/88 for ML-DSA-44 and (q-1)/32 for ML-DSA-65 and ML-DSA-87
     pub fn gamma2(&self) -> usize {
         match self {
             Self::MlDsa44 => 95232,  // Exact value: (8380417 - 1) / 88 = 95232
@@ -199,7 +199,7 @@ impl ParameterSet {
         }
     }
 
-    /// Get the size of the commitment challenge hash in bytes
+    /// Get the collision strength λ of the commitment hash c̃ in bits (c̃ has λ/4 bytes)
     pub fn lambda(&self) -> usize {
         match self {
             Self::MlDsa44 => 128,
@@ -240,8 +240,8 @@ impl ParameterSet {
     /// Returns the security category (2, 3, or 5) which indicates the computational
     /// effort required to break the cryptosystem, roughly equivalent to:
     /// - Category 2: SHA-256/SHA3-256 collision resistance
-    /// - Category 3: SHA-384/SHA3-384 collision resistance
-    /// - Category 5: SHA-512/SHA3-512 collision resistance
+    /// - Category 3: AES-192 key search
+    /// - Category 5: AES-256 key search
     pub fn security_category(&self) -> usize {
         match self {
             Self::MlDsa44 => 2,

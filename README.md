@@ -16,7 +16,8 @@ A pure-Rust implementation of NIST's post-quantum standards: **ML-KEM** (FIPS 20
   encapsulation and signing), plus two-way interoperability tests
 - Pure and pre-hash (HashML-DSA) signing, hedged or deterministic, with context strings
 - FIPS 203 key input checks; ML-DSA private keys are range-checked
-- Branch-free, division-free arithmetic on secret data, checked by timing-leakage tests
+- Branch-free, division-free arithmetic on secret data, checked with Valgrind
+  and timing-leakage tests
 - Secrets (keys, shared secrets, seeds, intermediates) are zeroized on drop; secret types
   redact their `Debug` output
 - Continuous adversarial testing: differential fuzzing against the reference implementations

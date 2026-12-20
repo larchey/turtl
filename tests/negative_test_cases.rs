@@ -505,3 +505,35 @@ fn deprecated_kem_from_seed_matches_from_seeds() {
         assert!(KeyPair::from_seed(&TEST_SEED_1[..31], ps).is_err());
     }
 }
+
+/// A key pair must consist of two keys that belong together.
+#[test]
+fn key_pairs_reject_a_foreign_public_key() {
+    for ps in [
+        KemParameterSet::MlKem512,
+        KemParameterSet::MlKem768,
+        KemParameterSet::MlKem1024,
+    ] {
+        use turtl::kem::KeyPair;
+        let a = KeyPair::from_seeds(&TEST_SEED_1, &TEST_SEED_2, ps).unwrap();
+        let b = KeyPair::from_seeds(&TEST_SEED_2, &TEST_SEED_1, ps).unwrap();
+        assert!(KeyPair::from_keys(a.public_key(), a.private_key()).is_ok());
+        assert_eq!(
+            KeyPair::from_keys(b.public_key(), a.private_key()).unwrap_err(),
+            Error::InvalidPublicKey
+        );
+    }
+    for ps in [
+        DsaParameterSet::MlDsa44,
+        DsaParameterSet::MlDsa65,
+        DsaParameterSet::MlDsa87,
+    ] {
+        let a = DsaKeyPair::from_seed(&TEST_SEED_1, ps).unwrap();
+        let b = DsaKeyPair::from_seed(&TEST_SEED_2, ps).unwrap();
+        assert!(DsaKeyPair::from_keys(a.public_key(), a.private_key()).is_ok());
+        assert_eq!(
+            DsaKeyPair::from_keys(b.public_key(), a.private_key()).unwrap_err(),
+            Error::InvalidPublicKey
+        );
+    }
+}

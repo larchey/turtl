@@ -6,6 +6,7 @@
 use crate::common::hash;
 use crate::error::{Error, Result};
 use crate::kem::{Ciphertext, ParameterSet, PrivateKey, PublicKey, SharedSecret};
+use crate::security::declassify::declassify_slice;
 use zeroize::Zeroizing;
 
 pub mod bits;
@@ -22,7 +23,7 @@ pub(crate) fn seed_to_keypair(
     let public_key = PublicKey::new(public_key_bytes, parameter_set)?;
     let private_key = PrivateKey::new(private_key_bytes, parameter_set)?;
 
-    super::KeyPair::from_keys(public_key, private_key)
+    Ok(super::KeyPair::from_matching_keys(public_key, private_key))
 }
 
 /// ML-KEM.KeyGen_internal (FIPS 203): expand d into (rho, sigma) with G, and
@@ -38,13 +39,17 @@ pub(crate) fn ml_kem_keygen_internal(
     let mut g_input = Zeroizing::new(Vec::with_capacity(33));
     g_input.extend_from_slice(d);
     g_input.push(k as u8);
-    let (rho, sigma) = hash::g_function(&g_input);
+    let (mut rho, sigma) = hash::g_function(&g_input);
+    declassify_slice(rho.as_mut_slice()); // part of the public key
 
     // 2-4. Generate matrix A-hat, secret vector s, and error vector e
     let (matrix_a, s, e) = k_pke::generate_key_components(&rho, &sigma, parameter_set)?;
 
     // 5. Compute t-hat = A-hat·s-hat + e-hat (all in the NTT domain, FIPS 203)
-    let (t_hat, s_hat) = k_pke::compute_public_t(&matrix_a, &s, &e)?;
+    let (mut t_hat, s_hat) = k_pke::compute_public_t(&matrix_a, &s, &e)?;
+    for t in &mut t_hat {
+        declassify_slice(&mut t.coeffs); // the public key
+    }
 
     // 6-7. Encode the public key: ek_pke = ByteEncode_12(t-hat) || ρ
     let public_key_bytes = k_pke::encode_public_key(&rho, &t_hat, parameter_set)?;

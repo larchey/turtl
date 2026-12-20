@@ -13,8 +13,8 @@
 //! # Understanding ML-DSA Parameter Sets
 //!
 //! - **ML-DSA-44**: Security Category 2 (SHA-256 equivalent) - smallest keys/signatures
-//! - **ML-DSA-65**: Security Category 3 (SHA-384 equivalent) - recommended default
-//! - **ML-DSA-87**: Security Category 5 (SHA-512 equivalent) - maximum security
+//! - **ML-DSA-65**: Security Category 3 (AES-192 equivalent) - recommended default
+//! - **ML-DSA-87**: Security Category 5 (AES-256 equivalent) - maximum security
 //!
 //! # Signing Modes
 //!
@@ -126,10 +126,10 @@ fn demo_dsa_44() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// Demonstrate ML-DSA-65 (Security Category 3 - comparable to SHA-384)
+/// Demonstrate ML-DSA-65 (Security Category 3 - comparable to AES-192)
 fn demo_dsa_65() -> Result<(), Box<dyn std::error::Error>> {
     println!("═══ ML-DSA-65 (Security Category 3) ═══");
-    println!("Security Level: Comparable to SHA-384/SHA3-384 collision resistance");
+    println!("Security Level: Comparable to AES-192 key search");
     println!("Use Case: Recommended default for most applications\n");
 
     // Step 1: Generate a key pair
@@ -186,10 +186,10 @@ fn demo_dsa_65() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// Demonstrate ML-DSA-87 (Security Category 5 - comparable to SHA-512)
+/// Demonstrate ML-DSA-87 (Security Category 5 - comparable to AES-256)
 fn demo_dsa_87() -> Result<(), Box<dyn std::error::Error>> {
     println!("═══ ML-DSA-87 (Security Category 5) ═══");
-    println!("Security Level: Comparable to SHA-512/SHA3-512 collision resistance");
+    println!("Security Level: Comparable to AES-256 key search");
     println!("Use Case: Maximum security for high-value applications\n");
 
     // Step 1: Generate a key pair

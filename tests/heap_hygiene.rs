@@ -146,5 +146,14 @@ fn dsa_leaves_no_secrets_in_freed_memory() {
             });
             assert_eq!(hits, [0, 0, 0], "{ps:?} sign {mode:?} [K, s1, t0]");
         }
+
+        // A message may be confidential, and large: it must not be copied.
+        let message = pattern(13, 9);
+        let pk = dsa::KeyPair::from_seed(&xi, ps).unwrap().public_key();
+        let hits = leaks(&[&message], || {
+            let sig = dsa::sign(&sk, &message, b"", dsa::SigningMode::Hedged).unwrap();
+            assert!(dsa::verify(&pk, &message, &sig, b"").unwrap());
+        });
+        assert_eq!(hits, [0], "{ps:?} sign and verify [message]");
     }
 }

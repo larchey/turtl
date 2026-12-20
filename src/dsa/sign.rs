@@ -2,7 +2,7 @@
 //!
 //! This module implements the signing algorithms for ML-DSA.
 
-use super::internal::{ml_dsa_hash_sign_internal, ml_dsa_sign_internal, pure_message};
+use super::internal::{ml_dsa_hash_sign_internal, ml_dsa_sign_internal, pure_message_prefix};
 use super::{HashFunction, PrivateKey, Signature, SigningMode};
 use crate::error::{Error, Result};
 use rand::{rngs::OsRng, RngCore};
@@ -17,12 +17,12 @@ pub fn sign(
 ) -> Result<Signature> {
     let rnd = signing_randomness(mode)?;
 
-    let formatted_message = pure_message(message, context)?;
+    let prefix = pure_message_prefix(context)?;
 
     // Call internal signing function
     let signature_bytes = ml_dsa_sign_internal(
         private_key.as_bytes(),
-        &formatted_message,
+        &[&prefix, message],
         &rnd,
         private_key.parameter_set(),
     )?;

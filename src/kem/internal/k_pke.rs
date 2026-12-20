@@ -9,6 +9,7 @@ use crate::common::reduce::{reduce, Q_KEM};
 use crate::common::{hash, ntt::NTTContext, poly::Polynomial};
 use crate::error::{Error, Result};
 use crate::kem::ParameterSet;
+use crate::security::declassify::declassify;
 use zeroize::Zeroizing;
 
 use super::bits;
@@ -146,15 +147,16 @@ pub(crate) fn encode_private_key_pke(s: &[Polynomial]) -> Result<Vec<u8>> {
 /// Returns true if every 12-bit little-endian value packed in `bytes` is below q.
 ///
 /// This is the FIPS 203 encapsulation-key modulus check: it holds exactly when
-/// `ByteEncode_12(ByteDecode_12(bytes)) == bytes`.
+/// `ByteEncode_12(ByteDecode_12(bytes)) == bytes`. It also runs on the secret
+/// s-hat, so only the overall result decides a branch.
 pub(crate) fn encoded_coeffs_below_q(bytes: &[u8]) -> bool {
     let (chunks, rest) = bytes.as_chunks::<3>();
-    rest.is_empty()
-        && chunks.iter().all(|c| {
-            let d1 = (c[0] as u16) | ((c[1] as u16 & 0x0F) << 8);
-            let d2 = ((c[1] as u16) >> 4) | ((c[2] as u16) << 4);
-            d1 < 3329 && d2 < 3329
-        })
+    // Stays negative while every coefficient minus q is negative.
+    let below = chunks.iter().fold(-1i32, |acc, c| {
+        let [b0, b1, b2] = c.map(i32::from);
+        acc & ((b0 | (b1 & 0x0F) << 8) - Q_KEM) & ((b1 >> 4 | b2 << 4) - Q_KEM)
+    });
+    rest.is_empty() && declassify(below < 0)
 }
 
 /// Decode the public key
@@ -496,7 +498,7 @@ fn byte_encode(poly: &Polynomial, bound: u32) -> Result<Vec<u8>> {
         .coeffs
         .iter()
         .fold(0, |acc, &c| acc | c as u32 & !bound);
-    if out_of_range != 0 {
+    if declassify(out_of_range != 0) {
         return Err(Error::EncodingError("Coefficient out of range".to_string()));
     }
 
@@ -583,7 +585,7 @@ fn byte_encode1(poly: Polynomial) -> Result<Vec<u8>> {
         result[i / 8] |= ((coeff & 1) as u8) << (i % 8);
     }
 
-    if out_of_range != 0 {
+    if declassify(out_of_range != 0) {
         return Err(Error::EncodingError(
             "Coefficient out of range for d=1".to_string(),
         ));
@@ -638,20 +640,23 @@ fn decompress(poly: &Polynomial, d: usize) -> Result<Polynomial> {
     let mut result = Polynomial::new();
     let q = 3329;
 
+    // Decapsulation decompresses the secret message m', so the range check is
+    // accumulated and tested once.
+    let mut out_of_range = 0i32;
     for i in 0..256 {
         let value = poly.coeffs[i];
-        if value < 0 || value >= (1 << d) {
-            return Err(Error::EncodingError(format!(
-                "Value out of range for Decompress_{}: {}",
-                d, value
-            )));
-        }
+        out_of_range |= value >> d;
 
         // Decompress_d(y) = ⌈(q/2^d) · y⌋
         let decompressed = ((q as i64 * value as i64) + (1 << (d - 1)) as i64) >> d;
         result.coeffs[i] = decompressed as i32;
     }
 
+    if declassify(out_of_range != 0) {
+        return Err(Error::EncodingError(format!(
+            "Value out of range for Decompress_{d}"
+        )));
+    }
     Ok(result)
 }
 
@@ -681,4 +686,55 @@ fn compress1(poly: Polynomial) -> Result<Polynomial> {
 /// Decompress with d=1 for message decoding
 fn decompress1(poly: Polynomial) -> Result<Polynomial> {
     decompress(&poly, 1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Compress_d(x) = round(2^d·x / q) mod 2^d, and Decompress_d its inverse,
+    /// for every input.
+    #[test]
+    fn compression_matches_the_definition() {
+        let q = Q_KEM as u64;
+        for d in [1, 4, 5, 10, 11] {
+            for start in (0..Q_KEM).step_by(256) {
+                let mut x = Polynomial::new();
+                for (i, c) in x.coeffs.iter_mut().enumerate() {
+                    *c = (start + i as i32) % Q_KEM;
+                }
+                let y = compress(&x, d).unwrap();
+                for (&x, &y) in x.coeffs.iter().zip(&y.coeffs) {
+                    let rounded = (2 * ((x as u64) << d) + q) / (2 * q);
+                    assert_eq!(y as u64, rounded % (1 << d), "d={d} x={x}");
+                }
+                for (&y, &z) in y.coeffs.iter().zip(&decompress(&y, d).unwrap().coeffs) {
+                    let rounded = (2 * q * y as u64 + (1 << d)) >> (d + 1);
+                    assert_eq!(z as u64, rounded, "d={d} y={y}");
+                }
+            }
+            for bad in [-1, 1 << d, i32::MIN, i32::MAX] {
+                let mut y = Polynomial::new();
+                y.coeffs[255] = bad;
+                assert!(decompress(&y, d).is_err(), "d={d} y={bad}");
+            }
+        }
+    }
+
+    #[test]
+    fn modulus_check_finds_any_bad_coefficient() {
+        let encode = |values: &[u32; 256]| {
+            let mut out = Vec::new();
+            pack(&mut out, values.iter().copied(), 12);
+            out
+        };
+        assert!(encoded_coeffs_below_q(&encode(&[3328; 256])));
+        for i in 0..256 {
+            for bad in [3329, 4095] {
+                let mut values = [3328; 256];
+                values[i] = bad;
+                assert!(!encoded_coeffs_below_q(&encode(&values)), "{i} {bad}");
+            }
+        }
+    }
 }

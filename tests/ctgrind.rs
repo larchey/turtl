@@ -5,19 +5,28 @@
 //! `timing_leakage.rs` this involves no measurement, so it has no noise and
 //! looks at the code as the optimizer left it.
 //!
-//! ML-DSA signing cannot be checked this way: it has to branch on whether an
-//! attempt is rejected, and on the signature it outputs. To run it:
+//! Some values computed from secrets are meant to be revealed: the public key,
+//! the signature, and whether ML-DSA rejects a sample or a signing attempt. The
+//! library marks those with `declassify`, which does something only under
+//! `--cfg turtl_ctgrind`. To run it:
 //!
 //! ```text
+//! export RUSTFLAGS="--cfg turtl_ctgrind"
 //! cargo test --release --test ctgrind --no-run   # prints the path of <binary>
 //! valgrind <binary> --ignored --test-threads=1
 //! ```
-#![cfg(all(target_arch = "x86_64", target_os = "linux"))]
+#![cfg(all(
+    turtl_ctgrind,
+    any(target_arch = "x86_64", target_arch = "aarch64"),
+    target_os = "linux"
+))]
 
 use std::hint::black_box;
-use turtl::kem;
+use turtl::security::declassify::HOOK;
+use turtl::{dsa, kem};
 
 /// Valgrind client request (`valgrind.h`). Does nothing outside Valgrind.
+#[cfg(target_arch = "x86_64")]
 fn request(args: [usize; 6]) -> usize {
     let mut result = 0usize;
     // SAFETY: the rotations add up to 128 bits and `xchg rbx, rbx` is a no-op,
@@ -34,6 +43,24 @@ fn request(args: [usize; 6]) -> usize {
     result
 }
 
+/// Valgrind client request (`valgrind.h`). Does nothing outside Valgrind.
+#[cfg(target_arch = "aarch64")]
+fn request(args: [usize; 6]) -> usize {
+    let mut result = 0usize;
+    // SAFETY: the rotations add up to 128 bits and `orr x10, x10, x10` is a
+    // no-op, so on a real CPU this only moves `result` to itself.
+    unsafe {
+        std::arch::asm!(
+            "ror x12, x12, #3", "ror x12, x12, #13", "ror x12, x12, #51", "ror x12, x12, #61",
+            "orr x10, x10, x10",
+            in("x4") args.as_ptr(),
+            inout("x3") result,
+            inout("x12") 0usize => _,
+        );
+    }
+    result
+}
+
 const RUNNING_ON_VALGRIND: usize = 0x1001;
 const MAKE_MEM_UNDEFINED: usize = 0x4d43_0001;
 const MAKE_MEM_DEFINED: usize = 0x4d43_0002;
@@ -44,9 +71,12 @@ fn secret(bytes: &[u8]) {
     request([MAKE_MEM_UNDEFINED, ptr, len, 0, 0, 0]);
 }
 
+fn mark_public(ptr: *const u8, len: usize) {
+    request([MAKE_MEM_DEFINED, ptr as usize, len, 0, 0, 0]);
+}
+
 fn public(bytes: &[u8]) {
-    let (ptr, len) = (bytes.as_ptr() as usize, bytes.len());
-    request([MAKE_MEM_DEFINED, ptr, len, 0, 0, 0]);
+    mark_public(bytes.as_ptr(), bytes.len());
 }
 
 /// Memcheck errors raised while running `f`.
@@ -56,6 +86,7 @@ fn errors(f: impl FnOnce()) -> usize {
         0,
         "run this under valgrind"
     );
+    HOOK.get_or_init(|| mark_public);
     let before = request([COUNT_ERRORS, 0, 0, 0, 0, 0]);
     f();
     request([COUNT_ERRORS, 0, 0, 0, 0, 0]) - before
@@ -69,7 +100,17 @@ fn ml_kem_has_no_secret_dependent_branch_or_index() {
         (kem::ParameterSet::MlKem768, 3),
         (kem::ParameterSet::MlKem1024, 4),
     ] {
-        let kp = kem::KeyPair::from_seeds(&[1; 32], &[2; 32], ps).unwrap();
+        let (d, z) = ([1; 32], [2; 32]);
+        let keygen = errors(|| {
+            secret(&d);
+            secret(&z);
+            black_box(kem::KeyPair::from_seeds(&d, &z, ps).unwrap());
+            public(&d);
+            public(&z);
+        });
+        assert_eq!(keygen, 0, "{ps:?} key generation");
+
+        let kp = kem::KeyPair::from_seeds(&d, &z, ps).unwrap();
         let (pk, sk) = (kp.public_key(), kp.private_key());
         let m = [3; 32];
         let (good, _) = kem::encapsulate_deterministic(&pk, &m).unwrap();
@@ -86,15 +127,66 @@ fn ml_kem_has_no_secret_dependent_branch_or_index() {
 
         // The secret parts of the key: s-hat, and the implicit-rejection value z.
         let key = sk.as_bytes();
+        let mark_key = || {
+            secret(&key[..384 * k]);
+            secret(&key[key.len() - 32..]);
+        };
+        let load = errors(|| {
+            mark_key();
+            black_box(kem::PrivateKey::new(key.to_vec(), ps).unwrap());
+            public(key);
+        });
+        assert_eq!(load, 0, "{ps:?} loading a private key");
         for (name, ct) in [("valid", &good), ("rejected", &bad)] {
             let decaps = errors(|| {
-                secret(&key[..384 * k]);
-                secret(&key[key.len() - 32..]);
+                mark_key();
                 black_box(kem::decapsulate(&sk, ct).unwrap());
                 public(key);
             });
             assert_eq!(decaps, 0, "{ps:?} decapsulation, {name} ciphertext");
         }
+    }
+}
+
+#[test]
+#[ignore = "run under valgrind"]
+fn ml_dsa_has_no_secret_dependent_branch_or_index() {
+    for ps in [
+        dsa::ParameterSet::MlDsa44,
+        dsa::ParameterSet::MlDsa65,
+        dsa::ParameterSet::MlDsa87,
+    ] {
+        let xi = [4; 32];
+        let keygen = errors(|| {
+            secret(&xi);
+            black_box(dsa::KeyPair::from_seed(&xi, ps).unwrap());
+            public(&xi);
+        });
+        assert_eq!(keygen, 0, "{ps:?} key generation");
+
+        let sk = dsa::KeyPair::from_seed(&xi, ps).unwrap().private_key();
+        let key = sk.as_bytes();
+        // The secret parts of the key: K, then s1, s2 and t0.
+        let mark_key = || {
+            secret(&key[32..64]);
+            secret(&key[128..]);
+        };
+        let load = errors(|| {
+            mark_key();
+            black_box(dsa::PrivateKey::new(key.to_vec(), ps).unwrap());
+            public(key);
+        });
+        assert_eq!(load, 0, "{ps:?} loading a private key");
+
+        // Enough messages to go through every kind of rejection.
+        let sign = errors(|| {
+            mark_key();
+            for i in 0..20 {
+                black_box(dsa::sign(&sk, &[i], b"", dsa::SigningMode::Deterministic).unwrap());
+            }
+            public(key);
+        });
+        assert_eq!(sign, 0, "{ps:?} signing");
     }
 }
 
