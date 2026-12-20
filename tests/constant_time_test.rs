@@ -488,3 +488,35 @@ fn test_ct_eq_slice_single_byte() {
 }
 
 // Fault attack simulation test disabled - see note above
+
+/// Every pair of 4-bit patterns, so that the operands share bits in every way.
+#[test]
+fn swap_and_select_with_overlapping_bits() {
+    use turtl::security::constant_time as ct;
+    for (x, y) in (0..16u8).flat_map(|x| (0..16u8).map(move |y| (x * 0x11, y * 0x11))) {
+        for cond in [false, true] {
+            let (first, second) = if cond { (y, x) } else { (x, y) };
+            macro_rules! check {
+                ($t:ty, $swap:path, $select:path, $mov:path) => {
+                    let wide = |v: u8| <$t>::from_le_bytes([v; size_of::<$t>()]);
+                    let (mut a, mut b) = (wide(x), wide(y));
+                    $swap(&mut a, &mut b, cond);
+                    assert_eq!((a, b), (wide(first), wide(second)));
+                    assert_eq!($select(wide(y), wide(x), cond), wide(first));
+                    let mut r = wide(x);
+                    $mov(&mut r, wide(y), cond);
+                    assert_eq!(r, wide(first));
+                };
+            }
+            check!(u8, ct::ct_cswap_byte, ct::ct_select_byte, ct::ct_cmov_byte);
+            check!(u32, ct::ct_cswap, ct::ct_select, ct::ct_cmov);
+            check!(u64, ct::ct_cswap_u64, ct::ct_select_u64, ct::ct_cmov_u64);
+            check!(
+                u128,
+                ct::ct_cswap_u128,
+                ct::ct_select_u128,
+                ct::ct_cmov_u128
+            );
+        }
+    }
+}

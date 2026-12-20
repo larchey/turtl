@@ -1605,3 +1605,40 @@ mod hint_tests {
         assert!(decode_hint(&bytes, k, omega).is_err());
     }
 }
+
+#[cfg(test)]
+mod range_check_tests {
+    use super::*;
+
+    /// One coefficient out of range, on either side and in any position, must
+    /// be an error rather than a silently wrong encoding.
+    #[test]
+    fn encoders_reject_out_of_range_coefficients() {
+        let with = |i: usize, value: i32| {
+            let mut p = Polynomial::new();
+            p.coeffs[i] = value;
+            p
+        };
+        for i in [0, 1, 254, 255] {
+            for (a, b) in [(2, 2), (4, 4), ((1 << 19) - 1, 1 << 19)] {
+                let encode = |value| encode_poly_signed(&with(i, value), a, b);
+                assert!(encode(b as i32).is_ok());
+                assert!(encode(-(a as i32)).is_ok());
+                assert!(encode(b as i32 + 1).is_err(), "{b} + 1 at {i}");
+                assert!(encode(-(a as i32) - 1).is_err(), "-{a} - 1 at {i}");
+            }
+            for (gamma2, limit) in [(95_232, 64), (261_888, 16)] {
+                let encode = |value| encode_w1(&[Polynomial::new(), with(i, value)], gamma2);
+                assert!(encode(limit - 1).is_ok());
+                assert!(encode(limit).is_err());
+                assert!(encode(-1).is_err());
+            }
+        }
+        // Several bad coefficients must not cancel out.
+        let mut p = Polynomial::new();
+        p.coeffs.fill(3);
+        assert!(encode_poly_signed(&p, 2, 2).is_err());
+        p.coeffs.fill(64);
+        assert!(encode_w1(&[p], 95_232).is_err());
+    }
+}
