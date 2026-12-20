@@ -3,7 +3,7 @@
 //! `%` / `rem_euclid` by a modulus that is only known at run time compiles to a
 //! hardware divide, whose latency depends on its operands on many CPUs. Doing
 //! that on secret coefficients leaks them through timing (cf. KyberSlash). The
-//! helpers here use Barrett reduction (a 64x64->128 multiply and shifts) plus
+//! helpers here use Barrett or Montgomery reduction (multiplies and shifts) plus
 //! mask-based corrections, so there is no divide and no secret-dependent branch.
 
 /// ML-KEM modulus.
@@ -57,6 +57,48 @@ pub fn ct_normalize_small(x: i32, q: i32) -> i32 {
     r
 }
 
+/// `x mod Q` in `[0, Q)`, in constant time, for any `x`.
+///
+/// Barrett reduction like [`ct_mod`], but in 64-bit arithmetic with constants
+/// known at compile time. With `M = ⌊2^k/Q⌋ < 2^32` and `k = 32 + ⌊log2 Q⌋` the
+/// estimated quotient is off by at most one in either direction.
+#[inline(always)]
+pub fn reduce<const Q: i32>(x: i32) -> i32 {
+    let k = const { 63 - Q.leading_zeros() };
+    let m = const { (1i64 << (63 - Q.leading_zeros())) / Q as i64 };
+    let quot = ((x as i64 * m) >> k) as i32;
+    ct_normalize_small(x.wrapping_sub(quot.wrapping_mul(Q)), Q)
+}
+
+/// Q^-1 mod 2^32, by Newton iteration (each step doubles the correct bits).
+const fn inverse_mod_2_32(q: i32) -> i32 {
+    let mut inv = q; // correct to 3 bits for any odd q
+    let mut i = 0;
+    while i < 4 {
+        inv = inv.wrapping_mul(2i32.wrapping_sub(q.wrapping_mul(inv)));
+        i += 1;
+    }
+    inv
+}
+
+/// Montgomery reduction: `a · 2^-32 mod Q`, in `(-Q, Q)`, for `|a| < Q · 2^31`.
+#[inline(always)]
+pub fn montgomery<const Q: i32>(a: i64) -> i32 {
+    let t = (a as i32).wrapping_mul(const { inverse_mod_2_32(Q) });
+    ((a - t as i64 * Q as i64) >> 32) as i32
+}
+
+/// `x · 2^32 mod q`, centred: the factor for which [`montgomery`] of a product
+/// with it multiplies by `x`.
+pub const fn to_montgomery(x: i32, q: i32) -> i32 {
+    let r = (((x as i64) << 32) % q as i64) as i32;
+    if r > q / 2 {
+        r - q
+    } else {
+        r
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -103,6 +145,55 @@ mod tests {
                 check(q, rng.gen_range(-qq * qq..qq * qq));
             }
         }
+    }
+
+    fn check_const<const Q: i32>() {
+        let mut rng = rand_chacha::ChaCha20Rng::seed_from_u64(2);
+        let q = Q as i64;
+        let edges = [
+            0,
+            1,
+            -1,
+            Q - 1,
+            Q,
+            Q + 1,
+            -Q,
+            -Q - 1,
+            -Q + 1,
+            i32::MAX,
+            i32::MIN,
+        ];
+        // Multiples of Q at both ends of the range, where the estimate is worst.
+        let (hi, lo) = (i32::MAX / Q * Q, i32::MIN / Q * Q);
+        let ends = [hi - 1, hi, hi + 1, lo - 1, lo, lo + 1];
+        for x in edges.into_iter().chain(ends) {
+            assert_eq!(reduce::<Q>(x) as i64, (x as i64).rem_euclid(q), "x={x}");
+        }
+        let limit = q << 31;
+        for i in 0..400_000 {
+            let x: i32 = rng.gen();
+            assert_eq!(reduce::<Q>(x) as i64, (x as i64).rem_euclid(q), "x={x}");
+            let a = match i {
+                0 => limit - 1,
+                1 => 1 - limit,
+                _ => rng.gen_range(1 - limit..limit),
+            };
+            let r = montgomery::<Q>(a) as i64;
+            assert!(r.abs() < q, "a={a}");
+            assert_eq!(
+                ((r as i128) << 32).rem_euclid(q as i128),
+                (a as i128).rem_euclid(q as i128)
+            );
+            let (x, y) = (rng.gen_range(0..Q), rng.gen_range(-Q..Q));
+            let product = montgomery::<Q>(to_montgomery(x, Q) as i64 * y as i64) as i64;
+            assert_eq!(product.rem_euclid(q), (x as i64 * y as i64).rem_euclid(q));
+        }
+    }
+
+    #[test]
+    fn const_reductions_match_rem_euclid() {
+        check_const::<Q_KEM>();
+        check_const::<Q_DSA>();
     }
 
     #[test]

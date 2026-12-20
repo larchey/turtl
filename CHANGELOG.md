@@ -6,6 +6,12 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+### Changed
+
+- Faster: ML-KEM takes about half the time, and ML-DSA about a third. Modular reductions use
+  constants known at compile time, sums of products are reduced once, random bytes are read in
+  whole blocks, and coefficients are packed by the word instead of by the bit.
+
 ## [1.0.2] - 2026-12-19
 
 ### Security

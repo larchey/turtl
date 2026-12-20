@@ -48,8 +48,8 @@ RustSec advisory database on every change and daily, and checks packaging with `
 
 ### Side channels
 
-- Modular reduction on secret data is a branch-free Barrett reduction (`common/reduce.rs`). There is
-  no hardware divide on secrets.
+- Modular reduction on secret data is a branch-free Barrett or Montgomery reduction
+  (`common/reduce.rs`). There is no hardware divide on secrets.
 - Branch-free on secret data: the NTT, polynomial arithmetic, ML-KEM Compress and message
   encoding, implicit-rejection selection, ML-DSA `Decompose`, `Power2Round`, `MakeHint` and
   infinity norms.

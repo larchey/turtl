@@ -4,8 +4,9 @@
 //! used as a component within ML-KEM, following FIPS 203 Algorithms 12-14.
 
 use crate::common::ntt::NTTType;
-use crate::common::reduce::{barrett_for, ct_mod, Q_KEM};
-use crate::common::{ntt::NTTContext, poly::Polynomial};
+use crate::common::packing::{pack, unpack};
+use crate::common::reduce::{reduce, Q_KEM};
+use crate::common::{hash, ntt::NTTContext, poly::Polynomial};
 use crate::error::{Error, Result};
 use crate::kem::ParameterSet;
 use zeroize::Zeroizing;
@@ -83,13 +84,8 @@ pub(crate) fn compute_public_t(
     // Compute t-hat = A-hat·s-hat + e-hat, staying in the NTT domain
     let mut t_hat = Vec::with_capacity(k);
     for i in 0..k {
-        let mut t_i = Polynomial::new();
-
         // Compute the i-th row of A-hat times s-hat
-        for j in 0..k {
-            let prod = ntt_ctx.multiply_ntt(&matrix_a[i][j], &s_hat[j])?;
-            t_i.add_assign(&prod, ntt_ctx.modulus);
-        }
+        let mut t_i = ntt_ctx.inner_product(matrix_a[i].iter().zip(&s_hat));
 
         // Add e-hat[i] (no inverse NTT: t-hat stays in NTT domain)
         t_i.add_assign(&e_hat[i], ntt_ctx.modulus);
@@ -305,13 +301,8 @@ pub(crate) fn encrypt(
     // Compute u = A^T·r + e1
     let mut u = Vec::with_capacity(k);
     for j in 0..k {
-        let mut u_j = Polynomial::new();
-
         // Compute the j-th column of A times r (A^T)
-        for i in 0..k {
-            let prod = ntt_ctx.multiply_ntt(&matrix_a[i][j], &r_ntt[i])?;
-            u_j.add_assign(&prod, ntt_ctx.modulus);
-        }
+        let mut u_j = ntt_ctx.inner_product(matrix_a.iter().map(|row| &row[j]).zip(&r_ntt));
 
         // Transform back to normal domain
         ntt_ctx.inverse(&mut u_j)?;
@@ -326,12 +317,9 @@ pub(crate) fn encrypt(
     let mu = decompress1(byte_decode1(message)?)?;
 
     // Compute v = t^T·r + e2 + μ
-    let mut v = e2.clone();
-    for i in 0..k {
-        let mut prod = ntt_ctx.multiply_ntt(&t_ntt[i], &r_ntt[i])?;
-        ntt_ctx.inverse(&mut prod)?;
-        v.add_assign(&prod, ntt_ctx.modulus);
-    }
+    let mut v = ntt_ctx.inner_product(t_ntt.iter().zip(&r_ntt));
+    ntt_ctx.inverse(&mut v)?;
+    v.add_assign(&e2, ntt_ctx.modulus);
     v.add_assign(&mu, ntt_ctx.modulus);
 
     // Compress u and v
@@ -391,11 +379,9 @@ pub(crate) fn decrypt(
     }
 
     // Compute s-hat^T·u-hat
-    for i in 0..k {
-        let mut prod = ntt_ctx.multiply_ntt(&s_ntt[i], &u_ntt[i])?;
-        ntt_ctx.inverse(&mut prod)?;
-        w.sub_assign(&prod, ntt_ctx.modulus);
-    }
+    let mut su = ntt_ctx.inner_product(s_ntt.iter().zip(&u_ntt));
+    ntt_ctx.inverse(&mut su)?;
+    w.sub_assign(&su, ntt_ctx.modulus);
 
     // Compress and encode message
     let m = Zeroizing::new(byte_encode1(compress1(w)?)?);
@@ -409,85 +395,50 @@ pub(crate) fn decrypt(
 // Helper functions
 
 /// Rejection sampling in NTT domain (FIPS 203 Algorithm 16)
-fn reject_sample_ntt(seed: &[u8], _ntt_ctx: &NTTContext) -> Result<Polynomial> {
-    use sha3::digest::{ExtendableOutput, Update, XofReader};
-
+fn reject_sample_ntt(seed: &[u8]) -> Result<Polynomial> {
     let mut poly = Polynomial::new();
     let mut j = 0;
 
-    // Create SHAKE128 XOF
-    let mut hasher = sha3::Shake128::default();
-    hasher.update(seed);
-    let mut reader = hasher.finalize_xof();
+    let mut ctx = hash::SHAKE128Context::init();
+    ctx.absorb(seed);
+    let mut block = [0u8; hash::SHAKE128_RATE];
 
-    // Generous cap so an adversarial/degenerate seed cannot hang the process.
-    // ~128 accepting iterations are expected; exhausting this bound is
-    // cryptographically implausible for a well-formed XOF.
-    let mut iterations = 0;
-    while j < 256 {
-        if iterations >= 10_000 {
-            return Err(Error::RandomnessError);
-        }
-        iterations += 1;
-
-        let mut buf = [0u8; 3];
-        reader.read(&mut buf);
-
-        let d1 = (buf[0] as u32) | ((buf[1] as u32 & 0x0F) << 8);
-        let d2 = ((buf[1] as u32 & 0xF0) >> 4) | ((buf[2] as u32) << 4);
-
-        if d1 < 3329 {
-            poly.coeffs[j] = d1 as i32;
-            j += 1;
-        }
-
-        if j < 256 && d2 < 3329 {
-            poly.coeffs[j] = d2 as i32;
-            j += 1;
+    // Three blocks are usually enough. The generous cap keeps a degenerate seed
+    // from hanging the process; exhausting it is cryptographically implausible.
+    for _ in 0..180 {
+        ctx.squeeze_into(&mut block);
+        for b in block.as_chunks::<3>().0 {
+            let [b0, b1, b2] = b.map(i32::from);
+            for d in [b0 | (b1 & 0x0F) << 8, b1 >> 4 | b2 << 4] {
+                if d < Q_KEM {
+                    poly.coeffs[j] = d;
+                    j += 1;
+                    if j == 256 {
+                        return Ok(poly);
+                    }
+                }
+            }
         }
     }
 
-    Ok(poly)
+    Err(Error::RandomnessError)
 }
 
 /// Sample from the centered binomial distribution (FIPS 203 Algorithm 17)
 fn sample_cbd(seed: &[u8], eta: usize) -> Result<Polynomial> {
-    use sha3::digest::{ExtendableOutput, Update, XofReader};
-
     let mut poly = Polynomial::new();
 
-    // Use SHAKE256 to expand the seed (FIPS 203 uses SHAKE256 for CBD sampling)
-    let mut hasher = sha3::Shake256::default();
-    hasher.update(seed);
-    let mut reader = hasher.finalize_xof();
+    // Each coefficient is the difference of two sums of eta bits.
+    let mut ctx = hash::SHAKE256Context::init();
+    ctx.absorb(seed);
+    let mut bytes = Zeroizing::new([0u8; 64 * 3]);
+    let bytes = &mut bytes[..64 * eta];
+    ctx.squeeze_into(bytes);
 
-    // We need 256 coefficients, each requiring 2*eta bits
-    let required_bytes = (256 * 2 * eta).div_ceil(8);
-    let mut expanded_seed = Zeroizing::new(vec![0u8; required_bytes]);
-    reader.read(&mut expanded_seed);
-
-    // Convert to bits
-    let bits = bits::bytes_to_bits(&expanded_seed);
-
-    // Sample each coefficient
-    for i in 0..256 {
-        let mut a = 0;
-        let mut b = 0;
-
+    for (c, &v) in poly.coeffs.iter_mut().zip(unpack(bytes, 2 * eta).iter()) {
         for j in 0..eta {
-            let idx_a = 2 * i * eta + j;
-            let idx_b = 2 * i * eta + eta + j;
-
-            if idx_a < bits.len() {
-                a += bits[idx_a] as i32;
-            }
-
-            if idx_b < bits.len() {
-                b += bits[idx_b] as i32;
-            }
+            *c += ((v >> j) & 1) as i32 - ((v >> (eta + j)) & 1) as i32;
         }
-
-        poly.coeffs[i] = a - b;
     }
 
     Ok(poly)
@@ -495,8 +446,6 @@ fn sample_cbd(seed: &[u8], eta: usize) -> Result<Polynomial> {
 
 /// Expand matrix A (FIPS 203 Algorithm 15)
 fn expand_a(rho: &[u8], k: usize) -> Result<Vec<Vec<Polynomial>>> {
-    let ntt_ctx = NTTContext::new(NTTType::MLKEM);
-
     let mut matrix_a = Vec::with_capacity(k);
     for i in 0..k {
         let mut row = Vec::with_capacity(k);
@@ -505,7 +454,7 @@ fn expand_a(rho: &[u8], k: usize) -> Result<Vec<Vec<Polynomial>>> {
             seed.extend_from_slice(rho);
             seed.push(j as u8);
             seed.push(i as u8);
-            let a_ij = reject_sample_ntt(&seed, &ntt_ctx)?;
+            let a_ij = reject_sample_ntt(&seed)?;
             row.push(a_ij);
         }
         matrix_a.push(row);
@@ -519,33 +468,9 @@ fn expand_a(rho: &[u8], k: usize) -> Result<Vec<Vec<Polynomial>>> {
 /// ByteEncode_12 for ML-KEM (FIPS 203 Algorithm 4)
 /// Encodes a polynomial with coefficients in [0, q-1] using 12 bits per coefficient
 fn byte_encode_12(poly: &Polynomial) -> Result<Vec<u8>> {
-    let mut result = vec![0u8; 384]; // 256 coefficients * 12 bits / 8 = 384 bytes
-
-    let bits_per_coeff = 12;
-    // Encodes the secret s-hat during key generation: wipe the scratch bits,
-    // and reduce without branching.
-    let mut bits = Zeroizing::new(Vec::with_capacity(256 * bits_per_coeff));
-
-    for i in 0..256 {
-        let coeff = ct_mod(poly.coeffs[i] as i64, Q_KEM, barrett_for(Q_KEM));
-
-        // Store coefficient in 12 bits (little-endian)
-        for j in 0..bits_per_coeff {
-            bits.push(((coeff >> j) & 1) as u8);
-        }
-    }
-
-    // Pack bits into bytes
-    for i in 0..384 {
-        let mut byte = 0u8;
-        for j in 0..8 {
-            if i * 8 + j < bits.len() {
-                byte |= bits[i * 8 + j] << j;
-            }
-        }
-        result[i] = byte;
-    }
-
+    let mut result = Vec::with_capacity(384);
+    let coeffs = poly.coeffs.iter().map(|&c| reduce::<Q_KEM>(c) as u32);
+    pack(&mut result, coeffs, 12);
     Ok(result)
 }
 
@@ -556,83 +481,37 @@ fn byte_encode_12(poly: &Polynomial) -> Result<Vec<u8>> {
 /// coefficients of q or more. The range is not checked again here, as that
 /// would branch on the secret s-hat in every decapsulation.
 fn byte_decode_12(bytes: &[u8]) -> Result<Polynomial> {
-    if bytes.len() < 384 {
-        return Err(Error::EncodingError(format!(
-            "Input too short: expected 384 bytes, got {}",
-            bytes.len()
-        )));
-    }
-
-    // Convert bytes to bits
-    let bits = bits::bytes_to_bits(&bytes[0..384]);
-
-    let mut poly = Polynomial::new();
-    let bits_per_coeff = 12;
-
-    for i in 0..256 {
-        let start = i * bits_per_coeff;
-
-        if start + bits_per_coeff > bits.len() {
-            return Err(Error::EncodingError(
-                "Not enough bits for polynomial".to_string(),
-            ));
-        }
-
-        let mut coeff = 0i32;
-        for j in 0..bits_per_coeff {
-            coeff |= (bits[start + j] as i32) << j;
-        }
-
-        debug_assert!(coeff < Q_KEM);
-        poly.coeffs[i] = coeff;
-    }
-
-    Ok(poly)
+    byte_decode(bytes, (1 << 12) - 1)
 }
 
 /// Generic byte encoding (FIPS 203 Algorithm 4)
 fn byte_encode(poly: &Polynomial, bound: u32) -> Result<Vec<u8>> {
-    let bits_per_coeff = bits::ceil_log2(bound + 1);
-    let bytes_needed = (256 * bits_per_coeff as usize).div_ceil(8);
-    let mut result = vec![0u8; bytes_needed];
-
-    let mut bits = Vec::with_capacity(256 * bits_per_coeff as usize);
+    let bits_per_coeff = bits::ceil_log2(bound + 1) as usize;
+    let mut result = Vec::with_capacity(32 * bits_per_coeff);
 
     // Decapsulation re-encrypts a secret message, so the range check is
     // accumulated and tested once. `bound` is always 2^d - 1.
     debug_assert!((bound + 1).is_power_of_two());
-    let mut out_of_range = 0u32;
-
-    for i in 0..256 {
-        let coeff = poly.coeffs[i] as u32;
-        out_of_range |= coeff & !bound;
-
-        for j in 0..bits_per_coeff {
-            bits.push(((coeff >> j) & 1) as u8);
-        }
-    }
-
+    let out_of_range = poly
+        .coeffs
+        .iter()
+        .fold(0, |acc, &c| acc | c as u32 & !bound);
     if out_of_range != 0 {
         return Err(Error::EncodingError("Coefficient out of range".to_string()));
     }
 
-    for i in 0..bytes_needed {
-        let mut byte = 0u8;
-        for j in 0..8 {
-            if i * 8 + j < bits.len() {
-                byte |= bits[i * 8 + j] << j;
-            }
-        }
-        result[i] = byte;
-    }
-
+    pack(
+        &mut result,
+        poly.coeffs.iter().map(|&c| c as u32),
+        bits_per_coeff,
+    );
     Ok(result)
 }
 
 /// Generic byte decoding (FIPS 203 Algorithm 5)
 fn byte_decode(bytes: &[u8], bound: u32) -> Result<Polynomial> {
-    let bits_per_coeff = bits::ceil_log2(bound + 1);
-    let bytes_needed = (256 * bits_per_coeff as usize).div_ceil(8);
+    let bits_per_coeff = bits::ceil_log2(bound + 1) as usize;
+    let bytes_needed = 32 * bits_per_coeff;
 
     if bytes.len() < bytes_needed {
         return Err(Error::EncodingError(format!(
@@ -642,31 +521,14 @@ fn byte_decode(bytes: &[u8], bound: u32) -> Result<Polynomial> {
         )));
     }
 
-    let bits = bits::bytes_to_bits(&bytes[0..bytes_needed]);
+    debug_assert!((bound + 1).is_power_of_two());
     let mut poly = Polynomial::new();
-
-    for i in 0..256 {
-        let start = i * bits_per_coeff as usize;
-
-        if start + bits_per_coeff as usize > bits.len() {
-            return Err(Error::EncodingError(
-                "Not enough bits for polynomial".to_string(),
-            ));
-        }
-
-        let mut coeff = 0u32;
-        for j in 0..bits_per_coeff as usize {
-            coeff |= (bits[start + j] as u32) << j;
-        }
-
-        if coeff > bound {
-            return Err(Error::EncodingError(format!(
-                "Decoded coefficient out of range: {}",
-                coeff
-            )));
-        }
-
-        poly.coeffs[i] = coeff as i32;
+    for (c, &v) in poly
+        .coeffs
+        .iter_mut()
+        .zip(unpack(bytes, bits_per_coeff).iter())
+    {
+        *c = v as i32;
     }
 
     Ok(poly)
@@ -756,7 +618,7 @@ fn compress(poly: &Polynomial, d: usize) -> Result<Polynomial> {
     for i in 0..256 {
         let value = poly.coeffs[i];
         // Ensure value is in [0, q)
-        let normalized = ct_mod(value as i64, q, barrett_for(q));
+        let normalized = reduce::<Q_KEM>(value);
 
         // Compress_d(x) = ⌈(2^d/q) · x⌋ mod 2^d.
         // The division by q is done as a multiply-and-shift so no variable-time
