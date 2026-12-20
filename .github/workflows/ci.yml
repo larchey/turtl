@@ -64,6 +64,11 @@ jobs:
           - os: ubuntu-24.04
             target: s390x-unknown-linux-gnu
             packages: gcc-s390x-linux-gnu libc6-dev-s390x-cross qemu-user
+            # QEMU 8.2 (Ubuntu 24.04) itself crashes, with "QEMU internal SIGSEGV",
+            # in about one run in six of the multi-threaded test harness on recent
+            # runner CPUs. Never with one thread, nor with QEMU 10. turtl starts no
+            # threads.
+            test_args: --test-threads=1
     runs-on: ${{ matrix.os }}
     env:
       CARGO_TARGET_S390X_UNKNOWN_LINUX_GNU_LINKER: s390x-linux-gnu-gcc
@@ -77,7 +82,7 @@ jobs:
         if: matrix.packages
         run: sudo apt-get update && sudo apt-get install -y ${{ matrix.packages }}
       - name: Tests on ${{ matrix.target }}
-        run: cargo test --release --target ${{ matrix.target }}
+        run: cargo test --release --target ${{ matrix.target }} -- ${{ matrix.test_args }}
       - name: Secret-independence (Valgrind)
         if: matrix.target == 'aarch64-unknown-linux-gnu'
         run: .github/ctgrind.sh 1 3
