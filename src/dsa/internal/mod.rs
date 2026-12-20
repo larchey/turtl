@@ -895,38 +895,16 @@ fn make_hint(r: &Polynomial, high: &Polynomial, gamma2: usize) -> Result<Polynom
 /// Use hint to recover high bits
 fn use_hint(h: &Polynomial, r: &Polynomial, gamma2: usize) -> Result<Polynomial> {
     let mut w1 = Polynomial::new();
-    let q = 8380417; // ML-DSA modulus (q)
-    let mod_value = (q - 1) / (2 * gamma2 as i32);
+    let m = (Q_DSA - 1) / (2 * gamma2 as i32);
 
     for i in 0..256 {
-        // Decompose coefficient
         let (r1, r0) = decompose_coefficient(r.coeffs[i], gamma2);
-
-        // Use hint to adjust high bits
-        if h.coeffs[i] == 1 {
-            // Safe computation of d
-            let d = if r0 > 0 { 1 } else { -1 };
-
-            // Safe computation of r1 + d with overflow checking
-            let adjusted = match r1.checked_add(d) {
-                Some(val) => val,
-                None => {
-                    // If we'd overflow, saturate to max/min value
-                    if d > 0 {
-                        i32::MAX
-                    } else {
-                        i32::MIN
-                    }
-                }
-            };
-
-            // Safe modulo with overflow checking
-            w1.coeffs[i] = ((adjusted % mod_value) + mod_value) % mod_value;
-        } else {
-            // FIPS 204 Algorithm 40 line 6: return r1 mod m (not just r1!)
-            // This ensures w1 is always in the correct range [0, m-1]
-            w1.coeffs[i] = ((r1 % mod_value) + mod_value) % mod_value;
-        }
+        let d = match h.coeffs[i] {
+            0 => 0,
+            _ if r0 > 0 => 1,
+            _ => -1,
+        };
+        w1.coeffs[i] = (r1 + d).rem_euclid(m);
     }
 
     Ok(w1)
@@ -1593,6 +1571,26 @@ mod decompose_tests {
 #[cfg(test)]
 mod hint_tests {
     use super::*;
+
+    /// FIPS 204 Algorithm 40 around every multiple of 2γ2, where r0 is 0.
+    #[test]
+    fn use_hint_matches_definition() {
+        for gamma2 in [95_232, 261_888] {
+            let m = (Q_DSA - 1) / (2 * gamma2 as i32);
+            for centre in 0..m {
+                for (offset, hinted) in [(-1, centre - 1), (0, centre - 1), (1, centre + 1)] {
+                    let mut r = Polynomial::new();
+                    r.coeffs[0] = (centre * 2 * gamma2 as i32 + offset).rem_euclid(Q_DSA);
+                    let mut h = Polynomial::new();
+                    let w1 = use_hint(&h, &r, gamma2).unwrap().coeffs[0];
+                    assert_eq!(w1, centre, "no hint, offset {offset}");
+                    h.coeffs[0] = 1;
+                    let w1 = use_hint(&h, &r, gamma2).unwrap().coeffs[0];
+                    assert_eq!(w1, hinted.rem_euclid(m), "hint, offset {offset}");
+                }
+            }
+        }
+    }
 
     /// A count below the previous one decodes to an empty polynomial unless it
     /// is rejected, which would give the hint a second encoding.

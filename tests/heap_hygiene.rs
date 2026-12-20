@@ -62,6 +62,16 @@ fn pattern(mul: u8, add: u8) -> [u8; 32] {
     std::array::from_fn(|i| (i as u8).wrapping_mul(mul).wrapping_add(add))
 }
 
+/// The first four of the packed `bits`-bit values, mapped by `f`, as they lie
+/// in memory in a `Polynomial`.
+fn coefficients(packed: &[u8], bits: u32, f: impl Fn(i32) -> i32) -> Vec<u8> {
+    let word = u64::from_le_bytes(packed[..8].try_into().unwrap());
+    (0..4)
+        .map(|i| (word >> (i * bits)) as i32 & ((1 << bits) - 1))
+        .flat_map(|v| f(v).to_le_bytes())
+        .collect()
+}
+
 #[test]
 fn kem_leaves_no_secrets_in_freed_memory() {
     let _guard = SERIAL.lock().unwrap();
@@ -76,15 +86,23 @@ fn kem_leaves_no_secrets_in_freed_memory() {
         let (ct, ss) = kem::encapsulate_deterministic(&kp.public_key(), &m).unwrap();
         let s_hat = sk.as_bytes()[..LEN].to_vec();
         let key = ss.as_bytes().to_vec();
+        let s_poly = coefficients(sk.as_bytes(), 12, |v| v);
+
+        let boxed = Box::new(ss.clone());
+        assert_eq!(leaks(&[&key], || drop(boxed)), [0], "SharedSecret [K]");
 
         // Control: the scanner must see an ordinary copy being freed.
         let copy = sk.as_bytes().to_vec();
         assert_eq!(leaks(&[&s_hat], || drop(copy)), [1], "scanner is blind");
 
-        let hits = leaks(&[&s_hat, &d, &z], || {
+        let hits = leaks(&[&s_hat, &d, &z, &s_poly], || {
             kem::KeyPair::from_seeds(&d, &z, ps).unwrap();
         });
-        assert_eq!(hits, [0, 0, 0], "{ps:?} keygen [s-hat, d, z]");
+        assert_eq!(hits, [0; 4], "{ps:?} keygen [s-hat, d, z, s-hat poly]");
+        let hits = leaks(&[&s_poly], || {
+            kem::decapsulate(&sk, &ct).unwrap();
+        });
+        assert_eq!(hits, [0], "{ps:?} decapsulate [s-hat poly]");
 
         let hits = leaks(&[&s_hat, &z, &m, &key], || {
             kem::decapsulate(&sk, &ct).unwrap();
@@ -128,6 +146,8 @@ fn dsa_leaves_no_secrets_in_freed_memory() {
         let k = b[32..32 + LEN].to_vec();
         let s1 = b[128..128 + LEN].to_vec();
         let t0 = b[b.len() - 300..][..LEN].to_vec();
+        let t0_start = b.len() - ps.dimensions().0 * 416;
+        let t0_poly = coefficients(&b[t0_start..], 13, |v| 4096 - v);
 
         let hits = leaks(&[&k, &s1, &t0, &xi], || {
             dsa::KeyPair::from_seed(&xi, ps).unwrap();
@@ -141,10 +161,10 @@ fn dsa_leaves_no_secrets_in_freed_memory() {
         assert_eq!(hits, [0, 0, 0], "{ps:?} PrivateKey::new [K, s1, t0]");
 
         for mode in [dsa::SigningMode::Deterministic, dsa::SigningMode::Hedged] {
-            let hits = leaks(&[&k, &s1, &t0], || {
+            let hits = leaks(&[&k, &s1, &t0, &t0_poly], || {
                 dsa::sign(&sk, b"message", b"ctx", mode).unwrap();
             });
-            assert_eq!(hits, [0, 0, 0], "{ps:?} sign {mode:?} [K, s1, t0]");
+            assert_eq!(hits, [0; 4], "{ps:?} sign {mode:?} [K, s1, t0, t0 poly]");
         }
 
         // A message may be confidential, and large: it must not be copied.

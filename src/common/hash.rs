@@ -238,4 +238,14 @@ mod tests {
         // These outputs should definitely be different
         assert_ne!(output1, output2);
     }
+
+    #[test]
+    fn shake128_context_matches_one_shot() {
+        let mut ctx = SHAKE128Context::init();
+        ctx.absorb(b"TURTL ");
+        ctx.absorb(b"test input");
+        let mut output = ctx.squeeze(200).to_vec();
+        output.extend_from_slice(&ctx.squeeze(40));
+        assert_eq!(output, shake128(b"TURTL test input", 240));
+    }
 }

@@ -61,7 +61,7 @@ RustSec advisory database on every change and daily, and checks packaging with `
   ML-DSA-65: loading a private key, and signing with different secrets.
 - `tests/ctgrind.rs` runs key generation, key loading, encapsulation and decapsulation under Valgrind with the secrets
   marked as undefined, and the same for ML-DSA. CI fails if the compiled code has a branch or a
-  memory index that depends on them, on x86-64 at two optimization levels and on 64-bit ARM.
+  memory index that depends on them, on x86-64 at four optimization levels and on 64-bit ARM at two.
   Values that the algorithms reveal are marked in the source with `declassify`.
 
 ### Memory hygiene
