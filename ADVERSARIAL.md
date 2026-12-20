@@ -1,11 +1,11 @@
 # Adversarial testing
 
 `.github/workflows/adversarial.yml` attacks turtl nightly, on demand, and on PRs that touch
-`src/`. Any finding fails the run.
+the library, its dependencies or the harness. Any finding fails the run.
 
 | Job          | What it does                                                                                      | Code                       |
 |--------------|---------------------------------------------------------------------------------------------------|----------------------------|
-| differential | Seeded, structure-aware mutations of genuine keys/ciphertexts/signatures, checked against `fips203`/`fips204` | `tests/adversarial.rs`     |
+| differential | Seeded, structure-aware mutations of genuine keys/ciphertexts/signatures, checked against `fips203`/`fips204`/`fips205` | `tests/adversarial.rs`     |
 | fuzz         | Coverage-guided libFuzzer on the same oracles, one job per target                                 | `fuzz/fuzz_targets/*`      |
 | timing       | dudect-style Welch t-tests on decapsulation, ML-DSA signing and `ct_eq`, plus a known-leaky control                | `tests/timing_leakage.rs`  |
 
@@ -23,6 +23,9 @@ Each oracle reads its first input byte as the parameter-set selector and panics 
   match the reference, and a well-sized signature must never produce `Err`.
 - `dsa_pk`, `dsa_sk`: attacker public/private keys. Behaviour must match the reference,
   which like turtl rejects private keys with s1/s2 out of range.
+- `slh_verify`: edits of the signature, public key, message or context of a genuine SLH-DSA
+  signature, for every SHAKE set. The verdict must match the reference, and only the genuine input
+  may verify.
 
 Raw fuzzer bytes rarely have the exact length an oracle needs, so the `fuzz_*` entry points reshape
 them into correctly sized variations of genuine keys, ciphertexts and signatures. The

@@ -12,6 +12,8 @@ libfuzzer-sys = "0.4"
 turtl = { path = ".." }
 fips203 = "0.4"
 fips204 = "0.5.1"
+fips205 = "0.5.0"
+rand = "0.8.6"
 
 # Not part of the parent workspace.
 [workspace]
@@ -58,6 +60,13 @@ bench = false
 [[bin]]
 name = "dsa_sk"
 path = "fuzz_targets/dsa_sk.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "slh_verify"
+path = "fuzz_targets/slh_verify.rs"
 test = false
 doc = false
 bench = false
