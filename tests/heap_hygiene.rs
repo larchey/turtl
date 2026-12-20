@@ -210,3 +210,56 @@ fn slh_dsa_leaves_no_secrets_in_freed_memory() {
         assert_eq!(hits, [0], "{ps:?} rejected private key [SK.prf]");
     }
 }
+
+#[cfg(feature = "xwing")]
+#[test]
+fn xwing_leaves_no_secrets_in_freed_memory() {
+    use sha3::digest::{ExtendableOutput, Update, XofReader};
+    use turtl::xwing;
+    let _guard = SERIAL.lock().unwrap();
+    let seed = pattern(19, 7);
+    // d, z and the X25519 scalar, as the key derives them.
+    let mut expanded = [0u8; 96];
+    let mut shake = sha3::Shake256::default();
+    shake.update(&seed);
+    shake.finalize_xof().read(&mut expanded);
+    let (d, z, sk_x) = (&expanded[..32], &expanded[32..64], &expanded[64..]);
+
+    let hits = leaks(&[&seed, d, z, sk_x], || {
+        xwing::KeyPair::from_seed(&seed).unwrap();
+    });
+    assert_eq!(hits, [0, 0, 0, 0], "keygen [seed, d, z, X25519 scalar]");
+    let kp = xwing::KeyPair::from_seed(&seed).unwrap();
+    let (pk, sk) = (kp.public_key(), kp.private_key());
+
+    let mut eseed = [0u8; 64];
+    eseed[..32].copy_from_slice(&pattern(23, 3));
+    eseed[32..].copy_from_slice(&pattern(29, 1));
+    let (ct, ss) = xwing::encapsulate_deterministic(&pk, &eseed).unwrap();
+    let secret = *ss.as_bytes();
+    let hits = leaks(&[&eseed[..32], &eseed[32..], &secret], || {
+        xwing::encapsulate_deterministic(&pk, &eseed).unwrap();
+    });
+    assert_eq!(
+        hits,
+        [0, 0, 0],
+        "encapsulate [m, X25519 scalar, shared secret]"
+    );
+    // At most four secrets per scan.
+    let hits = leaks(&[&seed, d, z, sk_x], || {
+        xwing::decapsulate(&sk, &ct).unwrap();
+    });
+    assert_eq!(
+        hits,
+        [0, 0, 0, 0],
+        "decapsulate [seed, d, z, X25519 scalar]"
+    );
+    let hits = leaks(&[&secret], || {
+        xwing::decapsulate(&sk, &ct).unwrap();
+    });
+    assert_eq!(hits, [0], "decapsulate [shared secret]");
+    let hits = leaks(&[&seed, d, z, sk_x], || {
+        xwing::PrivateKey::new(&seed).unwrap();
+    });
+    assert_eq!(hits, [0, 0, 0, 0], "loading a private key");
+}

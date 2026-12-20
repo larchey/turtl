@@ -64,6 +64,20 @@ For the SHA-2 sets, PK.seed padded to a full block is absorbed once into a SHA-2
 state (`Sha2Prefix`), and every F, H and T call clones the state it needs. F and PRF always use
 SHA-256; H, T, H_msg and PRF_msg use SHA-512 at security categories 3 and 5.
 
+## X-Wing (draft-connolly-cfrg-xwing-kem-11)
+
+| Draft                                  | Code                                                   |
+|----------------------------------------|--------------------------------------------------------|
+| expandDecapsulationKey                 | `xwing.rs::PrivateKey::expand`                         |
+| GenerateKeyPairDerand                  | `KeyPair::from_seed`                                   |
+| EncapsulateDerand                      | `encapsulate_deterministic`                            |
+| Decapsulate                            | `decapsulate`                                          |
+| Combiner                               | `combiner`                                             |
+
+ML-KEM-768 is turtl's own; X25519 is `x25519-dalek`. The private key keeps the ML-KEM and X25519
+keys it derives from the seed, so decapsulation does not run key generation again. The ML-KEM
+public key check of FIPS 203 §7.2 runs in `PublicKey::new`.
+
 ## Shared
 
 - `common/reduce.rs`: branch-free Barrett and Montgomery reduction, used for all arithmetic on

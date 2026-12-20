@@ -13,7 +13,7 @@
 //! ```text
 //! export RUSTFLAGS="--cfg turtl_ctgrind"
 //! cargo test --release --test ctgrind --no-run   # prints the path of <binary>
-//! valgrind <binary> --ignored --test-threads=1
+//! valgrind --expensive-definedness-checks=yes <binary> --ignored --test-threads=1
 //! ```
 #![cfg(all(
     turtl_ctgrind,
@@ -237,4 +237,45 @@ fn harness_detects_a_secret_branch() {
         public(&key);
     });
     assert!(n > 0, "harness failed to detect a known leak");
+}
+
+#[cfg(feature = "xwing")]
+#[test]
+#[ignore = "run under valgrind"]
+fn xwing_has_no_secret_dependent_branch_or_index() {
+    use turtl::xwing;
+    let seed = [4; 32];
+    let keygen = errors(|| {
+        secret(&seed);
+        black_box(xwing::KeyPair::from_seed(&seed).unwrap());
+        public(&seed);
+    });
+    assert_eq!(keygen, 0, "X-Wing key generation");
+
+    let kp = xwing::KeyPair::from_seed(&seed).unwrap();
+    let (pk, sk) = (kp.public_key(), kp.private_key());
+    let eseed = [5; 64];
+    let encaps = errors(|| {
+        secret(&eseed);
+        black_box(xwing::encapsulate_deterministic(&pk, &eseed).unwrap());
+        public(&eseed);
+    });
+    assert_eq!(encaps, 0, "X-Wing encapsulation");
+
+    let (good, _) = xwing::encapsulate_deterministic(&pk, &eseed).unwrap();
+    let mut bad = good.as_bytes().to_vec();
+    bad[0] ^= 1;
+    let bad = xwing::Ciphertext::new(bad).unwrap();
+    for (name, ct) in [("valid", &good), ("rejected", &bad)] {
+        let decaps = errors(|| {
+            // Only the seed can be marked from outside: mark it and derive
+            // the key again, so that every derived secret is marked too.
+            let seed = *sk.as_bytes();
+            secret(&seed);
+            let key = xwing::PrivateKey::new(&seed).unwrap();
+            black_box(xwing::decapsulate(&key, ct).unwrap());
+            public(&seed);
+        });
+        assert_eq!(decaps, 0, "X-Wing decapsulation, {name} ciphertext");
+    }
 }

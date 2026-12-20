@@ -11,6 +11,15 @@ All notable changes to this project are documented in this file. The format foll
 - The six SLH-DSA SHA-2 parameter sets (FIPS 205 §11.2), `SlhDsaSha2_128s` to `SlhDsaSha2_256f`.
   They have the sizes of the matching SHAKE sets and sign about four times faster on processors
   with SHA instructions. This adds `sha2` as a runtime dependency.
+- X-Wing, the ML-KEM-768 + X25519 hybrid KEM of draft-connolly-cfrg-xwing-kem-11, in the module
+  `xwing` behind the new `xwing` feature, which adds `x25519-dalek`. It passes the draft's test
+  vectors and matches X-Wing assembled from the `fips203` reference crate.
+
+### Changed
+
+- The Valgrind check runs with `--expensive-definedness-checks=yes`, which tracks single bits
+  exactly. The default approximation reports a branch in `x25519-dalek` that goes the same way for
+  every secret.
 
 ## [1.2.0] - 2026-12-20
 

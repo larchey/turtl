@@ -26,12 +26,16 @@ jobs:
       - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
       - name: Formatting
         run: cargo fmt -- --check
+      # Optional features (X-Wing) are tested too; clippy also checks the
+      # default build on its own.
       - name: Clippy
-        run: cargo clippy --all-targets -- -D warnings
+        run: |
+          cargo clippy --all-targets -- -D warnings
+          cargo clippy --all-targets --all-features -- -D warnings
       - name: Tests (unit, integration, doc, adversarial smoke)
-        run: cargo test --release
+        run: cargo test --release --all-features
       - name: Docs
-        run: cargo doc --no-deps
+        run: cargo doc --no-deps --all-features
         env:
           RUSTDOCFLAGS: -D warnings
       - name: Package
@@ -82,7 +86,7 @@ jobs:
         if: matrix.packages
         run: sudo apt-get update && sudo apt-get install -y ${{ matrix.packages }}
       - name: Tests on ${{ matrix.target }}
-        run: cargo test --release --target ${{ matrix.target }} -- ${{ matrix.test_args }}
+        run: cargo test --release --all-features --target ${{ matrix.target }} -- ${{ matrix.test_args }}
       - name: Secret-independence (Valgrind)
         if: matrix.target == 'aarch64-unknown-linux-gnu'
         run: .github/ctgrind.sh 1 3
@@ -95,7 +99,7 @@ jobs:
         with:
           toolchain: "1.88"
       - name: Build and test on the minimum supported Rust version
-        run: cargo +1.88 test --release
+        run: cargo +1.88 test --release --all-features
 
   audit:
     runs-on: ubuntu-latest

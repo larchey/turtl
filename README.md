@@ -12,6 +12,8 @@ A pure-Rust implementation of NIST's post-quantum standards: **ML-KEM** (FIPS 20
 ## Features
 
 - ML-KEM-512 / 768 / 1024, ML-DSA-44 / 65 / 87 and all twelve SLH-DSA sets (SHAKE and SHA-2)
+- Optional X-Wing hybrid KEM (ML-KEM-768 + X25519, draft-connolly-cfrg-xwing-kem-11) behind the
+  `xwing` feature
 - Passes NIST's ACVP vectors; byte-for-byte agreement with the `fips203`/`fips204`/`fips205`
   reference crates (keygen, deterministic encapsulation and signing), plus two-way interoperability
   tests
@@ -126,6 +128,19 @@ More complete programs live in [`examples/`](examples/README.md).
 SLH-DSA (`turtl::slh_dsa`) relies only on a hash function, not on lattices. Signing is much slower
 than with ML-DSA, above all with the `s` sets. The SHA-2 sets are the faster choice on processors
 with SHA instructions; each SHA-2 set has the same sizes as the SHAKE set of the same name.
+
+### X-Wing (`xwing` feature)
+
+| Scheme | Security Category | Public Key | Private Key | Ciphertext | Shared Secret |
+|--------|-------------------|------------|-------------|------------|---------------|
+| X-Wing | 3                 | 1216 B     | 32 B        | 1120 B     | 32 B          |
+
+X-Wing (`turtl::xwing`) is a hybrid: its shared secret holds as long as ML-KEM-768 or X25519 does.
+It follows draft-connolly-cfrg-xwing-kem-11, which is not yet an RFC, so it is off by default:
+
+```toml
+turtl = { git = "https://github.com/larchey/turtl", features = ["xwing"] }
+```
 
 ## Project Layout
 
