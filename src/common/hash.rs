@@ -9,6 +9,11 @@ use sha3::{
 };
 use zeroize::Zeroizing;
 
+/// Bytes that SHAKE128 produces per permutation
+pub const SHAKE128_RATE: usize = 168;
+/// Bytes that SHAKE256 produces per permutation
+pub const SHAKE256_RATE: usize = 136;
+
 /// Hash/XOF function type
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HashFunction {
@@ -105,16 +110,18 @@ impl SHAKE256Context {
     ///
     /// The output is wiped on drop, since callers sample secrets from it.
     pub fn squeeze(&mut self, output_len: usize) -> Zeroizing<Vec<u8>> {
-        // Finalize on first squeeze, then reuse reader to advance state
-        if self.reader.is_none() {
-            // Move inner out and finalize it (can't clone - need to consume)
-            let hasher = core::mem::take(&mut self.inner);
-            self.reader = Some(hasher.finalize_xof());
-        }
-
         let mut output = Zeroizing::new(vec![0u8; output_len]);
-        self.reader.as_mut().unwrap().read(&mut output);
+        self.squeeze_into(&mut output);
         output
+    }
+
+    /// Fill `output` with the next output bytes
+    pub fn squeeze_into(&mut self, output: &mut [u8]) {
+        // Finalize on first squeeze, then reuse reader to advance state
+        let inner = &mut self.inner;
+        self.reader
+            .get_or_insert_with(|| core::mem::take(inner).finalize_xof())
+            .read(output);
     }
 }
 
@@ -142,16 +149,18 @@ impl SHAKE128Context {
     ///
     /// The output is wiped on drop, since callers sample secrets from it.
     pub fn squeeze(&mut self, output_len: usize) -> Zeroizing<Vec<u8>> {
-        // Finalize on first squeeze, then reuse reader to advance state
-        if self.reader.is_none() {
-            // Move inner out and finalize it (can't clone - need to consume)
-            let hasher = core::mem::take(&mut self.inner);
-            self.reader = Some(hasher.finalize_xof());
-        }
-
         let mut output = Zeroizing::new(vec![0u8; output_len]);
-        self.reader.as_mut().unwrap().read(&mut output);
+        self.squeeze_into(&mut output);
         output
+    }
+
+    /// Fill `output` with the next output bytes
+    pub fn squeeze_into(&mut self, output: &mut [u8]) {
+        // Finalize on first squeeze, then reuse reader to advance state
+        let inner = &mut self.inner;
+        self.reader
+            .get_or_insert_with(|| core::mem::take(inner).finalize_xof())
+            .read(output);
     }
 }
 

@@ -40,7 +40,9 @@ Pure signing builds `M' = 0 || |ctx| || ctx || M` in `dsa/sign.rs` / `dsa/verify
 
 ## Shared
 
-- `common/reduce.rs`: branch-free Barrett reduction used for all arithmetic on secret data.
+- `common/reduce.rs`: branch-free Barrett and Montgomery reduction, used for all arithmetic on
+  secret data.
+- `common/packing.rs`: packing and unpacking of fixed-width coefficients.
 - `common/poly.rs`: `Polynomial` (256 `i32` coefficients, zeroized on drop).
 - `common/hash.rs`: SHA3-256/512 and SHAKE128/256 wrappers, plus incremental SHAKE contexts.
 - `security/constant_time.rs`: branchless select/move/swap and slice equality.

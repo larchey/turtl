@@ -4,7 +4,8 @@
 //! signing, and verification as specified in NIST FIPS 204.
 
 use crate::common::ntt::NTTType;
-use crate::common::reduce::{barrett_for, ct_mod, Q_DSA};
+use crate::common::packing::{pack, unpack};
+use crate::common::reduce::{reduce, Q_DSA};
 use crate::common::{hash, ntt::NTTContext, poly::Polynomial};
 use crate::dsa::{HashFunction, ParameterSet, PrivateKey, PublicKey};
 use crate::error::{Error, Result};
@@ -148,23 +149,13 @@ pub(crate) fn ml_dsa_sign_internal(
         // Generate y (in centered representation)
         let y = expand_mask(&rho_prime, kappa, l, gamma1)?;
 
-        // For w = Ay, we need y in [0, q-1] representation for NTT
-        let mut y_reduced = y.clone();
-        for i in 0..l {
-            y_reduced[i].reduce_modulo(ntt_ctx.modulus);
-        }
-
-        // Compute w = Ay using reduced y
-        let w = compute_w(&matrix_a, &y_reduced, &ntt_ctx)?;
+        // Compute w = Ay
+        let w = compute_w(&matrix_a, &y, &ntt_ctx)?;
 
         // Decompose w and compute w1
         let mut w1 = Vec::with_capacity(k);
-        let mut w0 = Vec::with_capacity(k);
-
         for i in 0..k {
-            let (w1_i, w0_i) = decompose(&w[i], gamma2)?;
-            w1.push(w1_i);
-            w0.push(w0_i);
+            w1.push(decompose(&w[i], gamma2)?.0);
         }
 
         // Compute c = H(mu || w1)
@@ -224,18 +215,20 @@ pub(crate) fn ml_dsa_sign_internal(
 
         // Compute r0 = LowBits(w - c*s2, gamma2)
         let mut r0 = Vec::with_capacity(k);
-        let mut cs2 = Vec::with_capacity(k);
+        let mut r1 = Vec::with_capacity(k);
+        let mut w_cs2 = Vec::with_capacity(k);
 
         for i in 0..k {
             let mut cs2_i = ntt_ctx.multiply_ntt(&c_hat, &s2_hat[i])?;
             ntt_ctx.inverse(&mut cs2_i)?;
-            cs2.push(cs2_i.clone());
 
             let mut w_prime = w[i].clone();
             w_prime.sub_assign(&cs2_i, ntt_ctx.modulus);
 
-            let (_, r0_i) = decompose(&w_prime, gamma2)?;
+            let (r1_i, r0_i) = decompose(&w_prime, gamma2)?;
             r0.push(r0_i);
+            r1.push(r1_i);
+            w_cs2.push(w_prime);
         }
 
         // Check if r0 is small enough (using centered norm)
@@ -263,14 +256,11 @@ pub(crate) fn ml_dsa_sign_internal(
         // Create hints
         let mut h = Vec::with_capacity(k);
         for i in 0..k {
-            let mut w_prime = w[i].clone();
-            w_prime.sub_assign(&cs2[i], ntt_ctx.modulus);
-
-            // Add ct0 to w'
+            // Add ct0 to w - c*s2
+            let w_prime = &mut w_cs2[i];
             w_prime.add_assign(&ct0[i], ntt_ctx.modulus);
 
-            let h_i = make_hint(&w_prime, &ct0[i], gamma2)?;
-            h.push(h_i);
+            h.push(make_hint(w_prime, &r1[i], gamma2)?);
         }
 
         // FIPS 204 Algorithm 7, line 28: reject if ||ct0||∞ >= γ2 or the hint
@@ -359,47 +349,29 @@ pub(crate) fn ml_dsa_verify_internal(
     let mut c_hat = c.clone();
     ntt_ctx.forward(&mut c_hat)?;
 
-    // Compute Az (z must be in [0, q-1] representation for NTT)
-    let mut z_reduced = z.clone();
-    for i in 0..l {
-        z_reduced[i].reduce_modulo(ntt_ctx.modulus);
-    }
-    let az = compute_w(&matrix_a, &z_reduced, &ntt_ctx)?;
-
-    // Compute c*t1*2^d
-    // FIPS 204 Algorithm 2, Line 7: w' ← NTT^{-1}(A ◦ NTT(z) - c_hat ◦ NTT(t1·2^d))
-    // Must compute t1*2^d FIRST, then multiply by c in NTT domain
-    let mut ct1 = Vec::with_capacity(k);
+    // FIPS 204 Algorithm 8, line 9:
+    // w' = NTT^{-1}(A ◦ NTT(z) - NTT(c) ◦ NTT(t1·2^d))
     let d = parameter_set.d();
-
-    for i in 0..k {
-        // Step 1: Compute t1*2^d in coefficient domain
-        let mut t1_2d = Polynomial::new();
-        for j in 0..256 {
-            // Multiply by 2^d (left shift)
-            t1_2d.coeffs[j] = t1[i].coeffs[j] << d;
-        }
-
-        // Step 2: Reduce modulo q (coefficients should be in [0, q-1])
-        t1_2d.reduce_modulo(ntt_ctx.modulus);
-
-        // Step 3: Transform to NTT domain
-        ntt_ctx.forward(&mut t1_2d)?;
-
-        // Step 4: Multiply by c in NTT domain (c_hat ◦ NTT(t1·2^d))
-        let mut ct1_i = ntt_ctx.multiply_ntt(&c_hat, &t1_2d)?;
-
-        // Step 5: Transform back to coefficient domain
-        ntt_ctx.inverse(&mut ct1_i)?;
-
-        ct1.push(ct1_i);
+    let mut z_hat = z;
+    for z_i in &mut z_hat {
+        ntt_ctx.forward(z_i)?;
+    }
+    let mut minus_c_hat = c_hat;
+    for x in &mut minus_c_hat.coeffs {
+        *x = -*x;
     }
 
-    // Compute w' = Az - c*t1*2^d
     let mut w_prime = Vec::with_capacity(k);
     for i in 0..k {
-        let mut w_i = az[i].clone();
-        w_i.sub_assign(&ct1[i], ntt_ctx.modulus);
+        let mut t1_2d = Polynomial::new();
+        for j in 0..256 {
+            t1_2d.coeffs[j] = t1[i].coeffs[j] << d;
+        }
+        ntt_ctx.forward(&mut t1_2d)?;
+
+        let az = matrix_a[i].iter().zip(&z_hat);
+        let mut w_i = ntt_ctx.inner_product(az.chain([(&minus_c_hat, &t1_2d)]));
+        ntt_ctx.inverse(&mut w_i)?;
         w_prime.push(w_i);
     }
 
@@ -516,7 +488,6 @@ fn get_hash_function_oid(hash_function: HashFunction) -> Vec<u8> {
 /// Generate matrix A from seed
 fn expand_a(rho: &[u8], k: usize, l: usize) -> Result<Vec<Vec<Polynomial>>> {
     let mut matrix_a = Vec::with_capacity(k);
-    let ntt_ctx = NTTContext::new(NTTType::MLDSA);
 
     for i in 0..k {
         let mut row = Vec::with_capacity(l);
@@ -525,7 +496,7 @@ fn expand_a(rho: &[u8], k: usize, l: usize) -> Result<Vec<Vec<Polynomial>>> {
             seed.extend_from_slice(rho);
             seed.push(j as u8);
             seed.push(i as u8);
-            let a_ij = reject_sample_ntt(&seed, &ntt_ctx)?;
+            let a_ij = reject_sample_ntt(&seed)?;
             row.push(a_ij);
         }
         matrix_a.push(row);
@@ -538,36 +509,33 @@ fn expand_a(rho: &[u8], k: usize, l: usize) -> Result<Vec<Vec<Polynomial>>> {
 ///
 /// ML-DSA coefficients are ~23 bits (q = 8380417), so each candidate is built
 /// from 3 bytes via CoeffFromThreeBytes (mask the top bit, reject if >= q).
-fn reject_sample_ntt(seed: &[u8], ntt_ctx: &NTTContext) -> Result<Polynomial> {
+fn reject_sample_ntt(seed: &[u8]) -> Result<Polynomial> {
     let mut poly = Polynomial::new();
     let mut j = 0;
 
     let mut ctx = hash::SHAKE128Context::init();
     ctx.absorb(seed);
+    let mut block = [0u8; hash::SHAKE128_RATE];
 
-    // Generous cap so an adversarial/degenerate seed cannot hang the process.
-    let mut iterations = 0;
-    while j < 256 {
-        if iterations >= 10_000 {
-            return Err(Error::RandomnessError);
-        }
-        iterations += 1;
-
-        let bytes = ctx.squeeze(3);
-
-        // CoeffFromThreeBytes: 23-bit little-endian value (top bit of b2 cleared)
-        let coeff =
-            (bytes[0] as u32) | ((bytes[1] as u32) << 8) | (((bytes[2] as u32) & 0x7F) << 16);
-
-        // Reject values that are not in [0, q-1]
-        if (coeff as i32) < ntt_ctx.modulus {
-            poly.coeffs[j] = coeff as i32;
-            j += 1;
+    // Five blocks are usually enough. The generous cap keeps a degenerate seed
+    // from hanging the process.
+    for _ in 0..180 {
+        ctx.squeeze_into(&mut block);
+        for b in block.as_chunks::<3>().0 {
+            // CoeffFromThreeBytes: 23-bit little-endian value (top bit of b2 cleared)
+            let [b0, b1, b2] = b.map(i32::from);
+            let coeff = b0 | b1 << 8 | (b2 & 0x7F) << 16;
+            if coeff < Q_DSA {
+                poly.coeffs[j] = coeff;
+                j += 1;
+                if j == 256 {
+                    return Ok(poly);
+                }
+            }
         }
     }
 
-    // Already in NTT domain
-    Ok(poly)
+    Err(Error::RandomnessError)
 }
 
 /// Sample secret vectors s1 and s2
@@ -613,34 +581,30 @@ fn coeff_from_half_byte(b: u8, eta: usize) -> Option<i32> {
 /// Sample a polynomial with coefficients in [-eta, eta] (FIPS 204 RejBoundedPoly).
 fn sample_bounded_poly(seed: &[u8], eta: usize) -> Result<Polynomial> {
     let mut poly = Polynomial::new();
+    let mut j = 0;
 
     let mut ctx = hash::SHAKE256Context::init();
     ctx.absorb(seed);
+    let mut block = Zeroizing::new([0u8; hash::SHAKE256_RATE]);
 
-    let mut j = 0;
-    let mut iterations = 0;
-    while j < 256 {
-        if iterations >= 10_000 {
-            return Err(Error::RandomnessError);
-        }
-        iterations += 1;
-
-        let byte = ctx.squeeze(1)[0];
-
-        // Low nibble first, then high nibble.
-        if let Some(c) = coeff_from_half_byte(byte & 0x0F, eta) {
-            poly.coeffs[j] = c;
-            j += 1;
-        }
-        if j < 256 {
-            if let Some(c) = coeff_from_half_byte(byte >> 4, eta) {
-                poly.coeffs[j] = c;
-                j += 1;
+    // Two blocks are usually enough; the cap is as in `reject_sample_ntt`.
+    for _ in 0..80 {
+        ctx.squeeze_into(block.as_mut());
+        for &byte in block.iter() {
+            // Low nibble first, then high nibble.
+            for nibble in [byte & 0x0F, byte >> 4] {
+                if let Some(c) = coeff_from_half_byte(nibble, eta) {
+                    poly.coeffs[j] = c;
+                    j += 1;
+                    if j == 256 {
+                        return Ok(poly);
+                    }
+                }
             }
         }
     }
 
-    Ok(poly)
+    Err(Error::RandomnessError)
 }
 
 /// Compute t = As1 + s2
@@ -665,13 +629,8 @@ fn compute_public_t(
     let mut t = Vec::with_capacity(k);
 
     for i in 0..k {
-        let mut t_i = Polynomial::new();
-
         // Compute A[i] * s1
-        for j in 0..l {
-            let prod = ntt_ctx.multiply_ntt(&matrix_a[i][j], &s1_hat[j])?;
-            t_i.add_assign(&prod, ntt_ctx.modulus);
-        }
+        let mut t_i = ntt_ctx.inner_product(matrix_a[i].iter().zip(&s1_hat));
 
         // Inverse NTT
         ntt_ctx.inverse(&mut t_i)?;
@@ -692,7 +651,6 @@ fn power2round(t: &[Polynomial], d: usize) -> Result<(Vec<Polynomial>, Vec<Polyn
     let mut t1 = Vec::with_capacity(k);
     let mut t0 = Vec::with_capacity(k);
 
-    let q: i32 = 8380417;
     let two_d = 1i32 << d;
     for i in 0..k {
         let mut t1_i = Polynomial::new();
@@ -701,7 +659,7 @@ fn power2round(t: &[Polynomial], d: usize) -> Result<(Vec<Polynomial>, Vec<Polyn
         for j in 0..256 {
             // FIPS 204 Power2Round: r0 is the centered remainder mod 2^d, so
             // t1 = round(r / 2^d) rather than floor.
-            let r = ct_mod(t[i].coeffs[j] as i64, q, barrett_for(q));
+            let r = reduce::<Q_DSA>(t[i].coeffs[j]);
             let mut r0 = r & (two_d - 1);
             r0 -= two_d & ((two_d / 2 - r0) >> 31); // if r0 > 2^(d-1)
             t1_i.coeffs[j] = (r - r0) >> d;
@@ -731,14 +689,22 @@ fn sample_in_ball(seed: &[u8], tau: usize) -> Result<Polynomial> {
     let mut ctx = hash::SHAKE256Context::init();
     ctx.absorb(seed);
 
+    let mut block = Zeroizing::new([0u8; hash::SHAKE256_RATE]);
+    ctx.squeeze_into(block.as_mut());
+
     // First 8 bytes = 64 sign bits, consumed LSB-first as they are used.
-    let sign_bytes = ctx.squeeze(8);
-    let signs = u64::from_le_bytes(sign_bytes.as_slice().try_into().unwrap());
+    let signs = u64::from_le_bytes(*block.first_chunk().unwrap());
+    let mut next = 8;
 
     for (sign_idx, i) in ((256 - tau)..256).enumerate() {
         // Rejection-sample j in [0, i] one byte at a time.
         let j = loop {
-            let b = ctx.squeeze(1)[0] as usize;
+            if next == block.len() {
+                ctx.squeeze_into(block.as_mut());
+                next = 0;
+            }
+            let b = block[next] as usize;
+            next += 1;
             if b <= i {
                 break b;
             }
@@ -776,14 +742,9 @@ fn sample_uniform_poly(seed: &[u8], gamma1: usize) -> Result<Polynomial> {
     let mut ctx = hash::SHAKE256Context::init();
     ctx.absorb(seed);
     let v = ctx.squeeze(32 * c); // 256 coefficients * c bits / 8
-    let bits = bytes_to_bits(&v);
 
-    for i in 0..256 {
-        let mut value = 0i32;
-        for j in 0..c {
-            value |= (bits[i * c + j] as i32) << j;
-        }
-        poly.coeffs[i] = gamma1 as i32 - value;
+    for (coeff, &value) in poly.coeffs.iter_mut().zip(unpack(&v, c).iter()) {
+        *coeff = gamma1 as i32 - value as i32;
     }
 
     Ok(poly)
@@ -810,13 +771,8 @@ fn compute_w(
     let mut w = Vec::with_capacity(k);
 
     for i in 0..k {
-        let mut w_i = Polynomial::new();
-
         // Compute A[i] * z
-        for j in 0..l {
-            let prod = ntt_ctx.multiply_ntt(&matrix_a[i][j], &z_hat[j])?;
-            w_i.add_assign(&prod, ntt_ctx.modulus);
-        }
+        let mut w_i = ntt_ctx.inner_product(matrix_a[i].iter().zip(&z_hat));
 
         // Inverse NTT
         ntt_ctx.inverse(&mut w_i)?;
@@ -854,7 +810,7 @@ fn decompose_coefficient(r: i32, alpha: usize) -> (i32, i32) {
     // quotient by 2γ2 is a fixed-point multiply, and the q-1 wrap-around case
     // and the centring of r0 are applied with masks.
     const Q: i32 = Q_DSA;
-    let a = ct_mod(r as i64, Q, barrett_for(Q)); // [0, q)
+    let a = reduce::<Q_DSA>(r); // [0, q)
 
     let mut a1 = (a + 127) >> 7;
     if alpha == ((Q - 1) / 32) as usize {
@@ -871,32 +827,15 @@ fn decompose_coefficient(r: i32, alpha: usize) -> (i32, i32) {
     (a1, a0)
 }
 
-/// Make hint for high bits
-/// Implements MakeHint from FIPS 204 Algorithm 39
-/// Called as MakeHint(z=-ct₀, r=w-cs₂+ct₀, α=2γ₂)
-/// Returns 1 if HighBits(r, α) ≠ HighBits(r + z, α)
-fn make_hint(w_prime: &Polynomial, ct0: &Polynomial, gamma2: usize) -> Result<Polynomial> {
+/// MakeHint (FIPS 204 Algorithm 39) for z = -ct₀ and r = w - cs₂ + ct₀.
+///
+/// `high` is HighBits(r + z) = HighBits(w - cs₂), which the caller already has.
+fn make_hint(r: &Polynomial, high: &Polynomial, gamma2: usize) -> Result<Polynomial> {
     let mut h = Polynomial::new();
-    let q = Q_DSA;
-
     for i in 0..256 {
-        // FIPS 204: MakeHint(z, r, α) checks if HighBits(r) ≠ HighBits(r + z)
-        // where: z = -ct₀, r = w - cs₂ + ct₀
-        // So: r + z = (w - cs₂ + ct₀) + (-ct₀) = w - cs₂
-        //
-        // Since we're passed ct₀ (not -ct₀), we compute:
-        // r + z = w_prime + (-ct0) = w_prime - ct0
-        let diff = w_prime.coeffs[i] as i64 - ct0.coeffs[i] as i64;
-        let r_plus_z = ct_mod(diff, q, barrett_for(q));
-
-        // Decompose r and r + z to get high bits
-        let (r1, _) = decompose_coefficient(w_prime.coeffs[i], gamma2);
-        let (v1, _) = decompose_coefficient(r_plus_z, gamma2);
-
-        // Set hint to 1 if high bits differ
-        h.coeffs[i] = (r1 != v1) as i32;
+        let (r1, _) = decompose_coefficient(r.coeffs[i], gamma2);
+        h.coeffs[i] = (r1 != high.coeffs[i]) as i32;
     }
-
     Ok(h)
 }
 
@@ -942,46 +881,18 @@ fn use_hint(h: &Polynomial, r: &Polynomial, gamma2: usize) -> Result<Polynomial>
 
 /// Encode the w1 component for challenge hash
 fn encode_w1(w1: &[Polynomial], gamma2: usize) -> Result<Vec<u8>> {
-    let k = w1.len();
-    let q = 8380417; // ML-DSA modulus
-
-    // FIPS 204 Algorithm 23: w1Encode
-    // Compute m = (q-1)/(2*gamma2) and use bitlen(m-1) bits per coefficient
-    let m = (q - 1) / (2 * gamma2 as i32);
-    let bits_per_coeff = bitlen((m - 1) as u32);
-
-    // Calculate number of bytes needed per polynomial
-    let bytes_per_poly = (256_usize * bits_per_coeff).div_ceil(8);
-    let mut result = Vec::with_capacity(k * bytes_per_poly);
+    // FIPS 204 Algorithm 28: bitlen(m-1) bits per coefficient, m = (q-1)/(2*gamma2)
+    let m = (Q_DSA - 1) / (2 * gamma2 as i32);
+    let bits = bitlen((m - 1) as u32);
+    let mut result = Vec::with_capacity(w1.len() * 32 * bits);
 
     // w1 is secret until the attempt is accepted, so the range check is
     // accumulated and tested once. A negative value has high bits set too.
     let mut out_of_range = 0u32;
-
-    for i in 0..k {
-        // Convert polynomial coefficients to bits
-        let mut bits = Zeroizing::new(Vec::with_capacity(256 * bits_per_coeff));
-
-        for j in 0..256 {
-            let coeff = w1[i].coeffs[j] as u32;
-            out_of_range |= coeff >> bits_per_coeff;
-
-            // Store coefficient in bits_per_coeff bits
-            for b in 0..bits_per_coeff {
-                bits.push(((coeff >> b) & 1) as u8);
-            }
-        }
-
-        // Pack bits into bytes
-        for b in 0..bits.len().div_ceil(8) {
-            let mut byte = 0u8;
-            for j in 0..8 {
-                if b * 8 + j < bits.len() {
-                    byte |= bits[b * 8 + j] << j;
-                }
-            }
-            result.push(byte);
-        }
+    for poly in w1 {
+        let coeffs = poly.coeffs.iter().map(|&c| c as u32);
+        out_of_range |= coeffs.clone().fold(0, |acc, c| acc | c >> bits);
+        pack(&mut result, coeffs, bits);
     }
 
     if out_of_range != 0 {
@@ -1020,18 +931,6 @@ fn encode_hint(h: &[Polynomial], omega: usize) -> Result<Vec<u8>> {
     }
 
     Ok(result)
-}
-
-/// Convert a byte array to a bit array
-/// The buffer is wiped on drop: it often holds bits of secret coefficients.
-fn bytes_to_bits(bytes: &[u8]) -> Zeroizing<Vec<u8>> {
-    let mut bits = Zeroizing::new(Vec::with_capacity(bytes.len() * 8));
-    for &byte in bytes {
-        for j in 0..8 {
-            bits.push((byte >> j) & 1);
-        }
-    }
-    bits
 }
 
 /// Count the number of 1's in a hint polynomial vector
@@ -1365,41 +1264,19 @@ fn decode_hint(bytes: &[u8], k: usize, omega: usize) -> Result<Vec<Polynomial>> 
 
 /// Encode a polynomial with coefficients in [0, bound]
 fn encode_poly(poly: &Polynomial, bits: usize, bound: u32) -> Result<Vec<u8>> {
-    let mut bits_array = Vec::with_capacity(256 * bits);
-
-    for i in 0..256 {
-        let coeff = poly.coeffs[i] as u32;
-        if coeff > bound {
-            return Err(Error::EncodingError(format!(
-                "Coefficient out of range: {}",
-                coeff
-            )));
-        }
-
-        for j in 0..bits {
-            bits_array.push(((coeff >> j) & 1) as u8);
-        }
+    let coeffs = poly.coeffs.iter().map(|&c| c as u32);
+    if coeffs.clone().any(|c| c > bound) {
+        return Err(Error::EncodingError("Coefficient out of range".to_string()));
     }
 
-    let bytes_needed = bits_array.len().div_ceil(8);
-    let mut result = vec![0u8; bytes_needed];
-
-    for i in 0..bytes_needed {
-        let mut byte = 0u8;
-        for j in 0..8 {
-            if i * 8 + j < bits_array.len() {
-                byte |= bits_array[i * 8 + j] << j;
-            }
-        }
-        result[i] = byte;
-    }
-
+    let mut result = Vec::with_capacity(32 * bits);
+    pack(&mut result, coeffs, bits);
     Ok(result)
 }
 
 /// Decode a polynomial with coefficients in [0, bound]
 fn decode_poly(bytes: &[u8], bits: usize, bound: u32) -> Result<Polynomial> {
-    let bytes_needed = (256 * bits).div_ceil(8);
+    let bytes_needed = 32 * bits;
     if bytes.len() < bytes_needed {
         return Err(Error::EncodingError(format!(
             "Not enough bytes for polynomial: have {}, need {}",
@@ -1408,33 +1285,17 @@ fn decode_poly(bytes: &[u8], bits: usize, bound: u32) -> Result<Polynomial> {
         )));
     }
 
-    let bit_array = bytes_to_bits(&bytes[0..bytes_needed]);
-
-    let mut poly = Polynomial::new();
-    for i in 0..256 {
-        let start = i * bits;
-
-        if start + bits > bit_array.len() {
-            return Err(Error::EncodingError(
-                "Not enough bits for polynomial".to_string(),
-            ));
-        }
-
-        let mut coeff = 0u32;
-        for j in 0..bits {
-            coeff |= (bit_array[start + j] as u32) << j;
-        }
-
-        if coeff > bound {
-            return Err(Error::EncodingError(format!(
-                "Decoded coefficient out of range: {}",
-                coeff
-            )));
-        }
-
-        poly.coeffs[i] = coeff as i32;
+    let values = unpack(bytes, bits);
+    if values.iter().any(|&v| v > bound) {
+        return Err(Error::EncodingError(
+            "Decoded coefficient out of range".to_string(),
+        ));
     }
 
+    let mut poly = Polynomial::new();
+    for (c, &v) in poly.coeffs.iter_mut().zip(values.iter()) {
+        *c = v as i32;
+    }
     Ok(poly)
 }
 
@@ -1443,52 +1304,29 @@ fn decode_poly(bytes: &[u8], bits: usize, bound: u32) -> Result<Polynomial> {
 /// BitPack(w, a, b) stores (b - w_i) in bitlen(a+b) bits per coefficient.
 fn encode_poly_signed(poly: &Polynomial, a: usize, b: usize) -> Result<Vec<u8>> {
     let bits = bitlen((a + b) as u32);
-    // Packs s1/s2/t0 during key generation: wipe the scratch bits.
-    let mut bits_array = Zeroizing::new(Vec::with_capacity(256 * bits));
-    // Negative if any coefficient is out of range. Tested once, at the end, so
-    // that no branch depends on a single secret coefficient.
-    let mut range = 0i32;
+    // FIPS 204 BitPack stores b - w_i, which lies in [0, a+b] for w in [-a, b].
+    let coeffs = poly.coeffs.iter().map(|&c| b as i32 - c);
 
-    for i in 0..256 {
-        // FIPS 204 BitPack stores b - w_i, which lies in [0, a+b] for w in [-a, b].
-        let coeff = (b as i32) - poly.coeffs[i];
-        range |= coeff | ((a + b) as i32 - coeff);
-
-        let coeff_u32 = coeff as u32;
-
-        // Encode each bit of the coefficient (LSB first)
-        for j in 0..bits {
-            bits_array.push(((coeff_u32 >> j) & 1) as u8);
-        }
-    }
-
+    // Negative if any coefficient is out of range. Tested once, so that no
+    // branch depends on a single secret coefficient.
+    let range = coeffs
+        .clone()
+        .fold(0, |acc, c| acc | c | ((a + b) as i32 - c));
     if range < 0 {
         return Err(Error::EncodingError(
             "Coefficient out of range for BitPack".to_string(),
         ));
     }
 
-    let bytes_needed = bits_array.len().div_ceil(8);
-    let mut result = vec![0u8; bytes_needed];
-
-    for i in 0..bytes_needed {
-        let mut byte = 0u8;
-        for j in 0..8 {
-            if i * 8 + j < bits_array.len() {
-                byte |= bits_array[i * 8 + j] << j;
-            }
-        }
-        result[i] = byte;
-    }
-
+    let mut result = Vec::with_capacity(32 * bits);
+    pack(&mut result, coeffs.map(|c| c as u32), bits);
     Ok(result)
 }
 
 /// Decode a polynomial with coefficients in [-a, b]
 fn decode_poly_signed(bytes: &[u8], a: usize, b: usize) -> Result<Polynomial> {
     let bits = bitlen((a + b) as u32);
-    let bytes_needed = (256 * bits).div_ceil(8);
-
+    let bytes_needed = 32 * bits;
     if bytes.len() < bytes_needed {
         return Err(Error::EncodingError(format!(
             "Not enough bytes for polynomial: have {}, need {}",
@@ -1497,29 +1335,13 @@ fn decode_poly_signed(bytes: &[u8], a: usize, b: usize) -> Result<Polynomial> {
         )));
     }
 
-    let bit_array = bytes_to_bits(&bytes[0..bytes_needed]);
-
     let mut poly = Polynomial::new();
     // As in `encode_poly_signed`: this decodes s1, s2 and t0.
     let mut range = 0i32;
-    for i in 0..256 {
-        let start = i * bits;
-
-        if start + bits > bit_array.len() {
-            return Err(Error::EncodingError(
-                "Not enough bits for polynomial".to_string(),
-            ));
-        }
-
-        let mut coeff = 0u32;
-        for j in 0..bits {
-            coeff |= (bit_array[start + j] as u32) << j;
-        }
-
-        range |= (a + b) as i32 - coeff as i32;
-
+    for (c, &v) in poly.coeffs.iter_mut().zip(unpack(bytes, bits).iter()) {
+        range |= (a + b) as i32 - v as i32;
         // FIPS 204 BitUnpack: w_i = b - (stored value)
-        poly.coeffs[i] = (b as i32) - (coeff as i32);
+        *c = b as i32 - v as i32;
     }
 
     if range < 0 {

@@ -279,29 +279,31 @@ fn dsa_load_different_secret() {
 #[test]
 #[ignore]
 fn dsa_sign_different_secret() {
-    const POOL: usize = 24;
+    const POOL: usize = 40;
     let ps = dsa::ParameterSet::MlDsa65;
     let keys = dsa_keys_with_same_public_part(ps);
     let sign = |k: usize, m: u32| {
         let mode = dsa::SigningMode::Deterministic;
         black_box(dsa::sign(black_box(&keys[k]), &m.to_le_bytes(), b"", mode).unwrap());
     };
-    // The best of a few runs tells the number of attempts: a second attempt
-    // adds far more than the 10% allowed here.
-    let cost = |k: usize, m: u32| {
-        let time = |_| {
-            let start = Instant::now();
-            sign(k, m);
-            start.elapsed().as_nanos()
-        };
-        (0..9).map(time).min().unwrap()
-    };
-    let costs = [0, 1].map(|k| (0..400).map(|m| (m, cost(k, m))).collect::<Vec<_>>());
-    let fastest = costs.iter().flatten().map(|c| c.1).min().unwrap();
-    let pools = costs.map(|c| {
-        let first = c.into_iter().filter(|c| c.1 * 10 < fastest * 11);
-        let pool: Vec<u32> = first.map(|c| c.0).take(POOL).collect();
-        assert_eq!(pool.len(), POOL, "the keys differ by over 10%");
+    // The best of many runs tells the number of attempts: a second attempt adds
+    // about a third. Going over all messages again and again, rather than
+    // repeating each one, keeps a busy moment from spoiling any of them.
+    let mut costs = [[u128::MAX; 400]; 2];
+    for _ in 0..30 {
+        for (k, costs) in costs.iter_mut().enumerate() {
+            for (m, best) in costs.iter_mut().enumerate() {
+                let start = Instant::now();
+                sign(k, m as u32);
+                *best = start.elapsed().as_nanos().min(*best);
+            }
+        }
+    }
+    let fastest = *costs.iter().flatten().min().unwrap();
+    let pools = costs.map(|costs| {
+        let first = (0..400).filter(|&m| costs[m as usize] * 5 < fastest * 6);
+        let pool: Vec<u32> = first.take(POOL).collect();
+        assert_eq!(pool.len(), POOL, "too few messages of similar cost");
         pool
     });
 

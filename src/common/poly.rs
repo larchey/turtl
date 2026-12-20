@@ -3,7 +3,7 @@
 //! This module implements basic polynomial arithmetic in the ring
 //! ℤq\[X\]/(X^256 + 1) used by both ML-KEM and ML-DSA.
 
-use super::reduce::{barrett_for, ct_mod};
+use super::reduce::{barrett_for, ct_mod, reduce, Q_DSA, Q_KEM};
 use zeroize::{Zeroize, ZeroizeOnDrop};
 
 /// A polynomial in the ring ℤq\[X\]/(X^256 + 1)
@@ -36,6 +36,20 @@ impl Default for Polynomial {
     }
 }
 
+/// `*x = f(x, y) mod modulus` for each pair, where `f` adds or subtracts.
+#[inline(always)]
+fn combine(a: &mut [i32; 256], b: &[i32; 256], modulus: i32, f: impl Fn(i32, i32) -> i32) {
+    let pairs = a.iter_mut().zip(b);
+    match modulus {
+        Q_KEM => pairs.for_each(|(x, &y)| *x = reduce::<Q_KEM>(f(*x, y))),
+        Q_DSA => pairs.for_each(|(x, &y)| *x = reduce::<Q_DSA>(f(*x, y))),
+        _ => {
+            let m = barrett_for(modulus);
+            pairs.for_each(|(x, &y)| *x = ct_mod(f(*x, y) as i64, modulus, m))
+        }
+    }
+}
+
 impl Polynomial {
     /// Create a new zero polynomial
     pub fn new() -> Self {
@@ -44,18 +58,12 @@ impl Polynomial {
 
     /// Add another polynomial to this one (modulo q)
     pub fn add_assign(&mut self, other: &Self, modulus: i32) {
-        let m = barrett_for(modulus);
-        for i in 0..256 {
-            self.coeffs[i] = ct_mod(self.coeffs[i] as i64 + other.coeffs[i] as i64, modulus, m);
-        }
+        combine(&mut self.coeffs, &other.coeffs, modulus, |x, y| x + y);
     }
 
     /// Subtract another polynomial from this one (modulo q)
     pub fn sub_assign(&mut self, other: &Self, modulus: i32) {
-        let m = barrett_for(modulus);
-        for i in 0..256 {
-            self.coeffs[i] = ct_mod(self.coeffs[i] as i64 - other.coeffs[i] as i64, modulus, m);
-        }
+        combine(&mut self.coeffs, &other.coeffs, modulus, |x, y| x - y);
     }
 
     /// Compute the infinity norm of this polynomial
@@ -101,10 +109,7 @@ impl Polynomial {
 
     /// Reduce all coefficients modulo q
     pub fn reduce_modulo(&mut self, modulus: i32) {
-        let m = barrett_for(modulus);
-        for c in self.coeffs.iter_mut() {
-            *c = ct_mod(*c as i64, modulus, m);
-        }
+        combine(&mut self.coeffs, &[0; 256], modulus, |x, _| x);
     }
 }
 

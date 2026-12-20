@@ -3,5 +3,6 @@
 
 pub mod hash;
 pub mod ntt;
+pub(crate) mod packing;
 pub mod poly;
 pub mod reduce;
