@@ -11,7 +11,7 @@ A pure-Rust implementation of NIST's post-quantum standards: **ML-KEM** (FIPS 20
 
 ## Features
 
-- ML-KEM-512 / 768 / 1024, ML-DSA-44 / 65 / 87 and the six SLH-DSA-SHAKE sets
+- ML-KEM-512 / 768 / 1024, ML-DSA-44 / 65 / 87 and all twelve SLH-DSA sets (SHAKE and SHA-2)
 - Passes NIST's ACVP vectors; byte-for-byte agreement with the `fips203`/`fips204`/`fips205`
   reference crates (keygen, deterministic encapsulation and signing), plus two-way interoperability
   tests
@@ -116,9 +116,16 @@ More complete programs live in [`examples/`](examples/README.md).
 | SLH-DSA-SHAKE-192f | 3                 | 48 B       | 96 B        | 35664 B   |
 | SLH-DSA-SHAKE-256s | 5                 | 64 B       | 128 B       | 29792 B   |
 | SLH-DSA-SHAKE-256f | 5                 | 64 B       | 128 B       | 49856 B   |
+| SLH-DSA-SHA2-128s  | 1                 | 32 B       | 64 B        | 7856 B    |
+| SLH-DSA-SHA2-128f  | 1                 | 32 B       | 64 B        | 17088 B   |
+| SLH-DSA-SHA2-192s  | 3                 | 48 B       | 96 B        | 16224 B   |
+| SLH-DSA-SHA2-192f  | 3                 | 48 B       | 96 B        | 35664 B   |
+| SLH-DSA-SHA2-256s  | 5                 | 64 B       | 128 B       | 29792 B   |
+| SLH-DSA-SHA2-256f  | 5                 | 64 B       | 128 B       | 49856 B   |
 
 SLH-DSA (`turtl::slh_dsa`) relies only on a hash function, not on lattices. Signing is much slower
-than with ML-DSA, above all with the `s` sets.
+than with ML-DSA, above all with the `s` sets. The SHA-2 sets are the faster choice on processors
+with SHA instructions; each SHA-2 set has the same sizes as the SHAKE set of the same name.
 
 ## Project Layout
 

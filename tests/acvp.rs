@@ -52,6 +52,12 @@ fn slh_set(s: &str) -> slh_dsa::ParameterSet {
         "SHAKE-192f" => slh_dsa::ParameterSet::SlhDsaShake192f,
         "SHAKE-256s" => slh_dsa::ParameterSet::SlhDsaShake256s,
         "SHAKE-256f" => slh_dsa::ParameterSet::SlhDsaShake256f,
+        "SHA2-128s" => slh_dsa::ParameterSet::SlhDsaSha2_128s,
+        "SHA2-128f" => slh_dsa::ParameterSet::SlhDsaSha2_128f,
+        "SHA2-192s" => slh_dsa::ParameterSet::SlhDsaSha2_192s,
+        "SHA2-192f" => slh_dsa::ParameterSet::SlhDsaSha2_192f,
+        "SHA2-256s" => slh_dsa::ParameterSet::SlhDsaSha2_256s,
+        "SHA2-256f" => slh_dsa::ParameterSet::SlhDsaSha2_256f,
         _ => panic!("unknown SLH-DSA set {s}"),
     }
 }

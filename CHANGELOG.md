@@ -6,6 +6,12 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+### Added
+
+- The six SLH-DSA SHA-2 parameter sets (FIPS 205 §11.2), `SlhDsaSha2_128s` to `SlhDsaSha2_256f`.
+  They have the sizes of the matching SHAKE sets and sign about four times faster on processors
+  with SHA instructions. This adds `sha2` as a runtime dependency.
+
 ## [1.2.0] - 2026-12-20
 
 ### Security

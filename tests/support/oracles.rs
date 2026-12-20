@@ -483,7 +483,39 @@ slh_oracle!(
     slh_verify_256s
 );
 
-/// The selector counts the `f` sets first, then the `s` sets.
+slh_oracle!(
+    fips205::slh_dsa_sha2_128f,
+    slh_dsa::ParameterSet::SlhDsaSha2_128f,
+    slh_verify_sha2_128f
+);
+slh_oracle!(
+    fips205::slh_dsa_sha2_192f,
+    slh_dsa::ParameterSet::SlhDsaSha2_192f,
+    slh_verify_sha2_192f
+);
+slh_oracle!(
+    fips205::slh_dsa_sha2_256f,
+    slh_dsa::ParameterSet::SlhDsaSha2_256f,
+    slh_verify_sha2_256f
+);
+slh_oracle!(
+    fips205::slh_dsa_sha2_128s,
+    slh_dsa::ParameterSet::SlhDsaSha2_128s,
+    slh_verify_sha2_128s
+);
+slh_oracle!(
+    fips205::slh_dsa_sha2_192s,
+    slh_dsa::ParameterSet::SlhDsaSha2_192s,
+    slh_verify_sha2_192s
+);
+slh_oracle!(
+    fips205::slh_dsa_sha2_256s,
+    slh_dsa::ParameterSet::SlhDsaSha2_256s,
+    slh_verify_sha2_256s
+);
+
+/// The selector counts the SHAKE sets, `f` then `s`, then the SHA-2 sets in
+/// the same order.
 pub fn slh_verify(data: &[u8]) -> bool {
     let Some((sel, rest)) = data.split_first() else {
         return false;
@@ -495,7 +527,13 @@ pub fn slh_verify(data: &[u8]) -> bool {
         slh_verify_128s,
         slh_verify_192s,
         slh_verify_256s,
-    ][*sel as usize % 6](rest)
+        slh_verify_sha2_128f,
+        slh_verify_sha2_192f,
+        slh_verify_sha2_256f,
+        slh_verify_sha2_128s,
+        slh_verify_sha2_192s,
+        slh_verify_sha2_256s,
+    ][*sel as usize % 12](rest)
 }
 
 // ------------------------------------------------------- libFuzzer entry ----
@@ -650,7 +688,7 @@ pub fn fuzz_slh_verify(data: &[u8]) -> bool {
     // Every mode but 0 already yields a signature of the right length.
     match data {
         [sel, mode, payload @ ..] if mode % 8 == 0 => {
-            let len = [17088, 35664, 49856, 7856, 16224, 29792][*sel as usize % 6];
+            let len = [17088, 35664, 49856, 7856, 16224, 29792][*sel as usize % 12 % 6];
             let sig = reshape(mode >> 3, payload, &vec![0u8; len]);
             slh_verify(&[&[*sel, *mode], &sig[..]].concat())
         }

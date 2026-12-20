@@ -37,7 +37,7 @@ turtl is checked against the `fips203`, `fips204` and `fips205` reference implem
 
 ### Dependencies
 
-Runtime dependencies are `sha3`, `rand` (OS RNG) and `zeroize`. CI runs `cargo audit` against the
+Runtime dependencies are `sha3`, `sha2` (SLH-DSA SHA-2 sets), `rand` (OS RNG) and `zeroize`. CI runs `cargo audit` against the
 RustSec advisory database on every change and daily, and checks packaging with `--locked`.
 
 ### Input validation
@@ -92,8 +92,8 @@ RustSec advisory database on every change and daily, and checks packaging with `
   implementation do. Rejection sampling (`ExpandS`, `SampleInBall`) runs a data-dependent number
   of times on hash outputs.
 - **Zeroization covers the heap, not everything.** Values moved by the compiler can leave copies on
-  the stack or in registers. The Keccak state is wiped, but the SHA-3 library's input and output
-  buffers are not.
+  the stack or in registers. The Keccak and SHA-2 states are wiped, but the SHA-3 library's input
+  and output buffers are not.
 - **Pre-hash strength is the caller's choice.** FIPS 204 expects the HashML-DSA hash to be at least
   as strong as the parameter set; use SHA3-512 or SHAKE256 with ML-DSA-65 and ML-DSA-87.
 - **`std` only.** The crate uses the OS RNG and heap allocation.
