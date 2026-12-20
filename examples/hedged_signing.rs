@@ -276,7 +276,7 @@ fn print_usage_guide() {
     println!("  • FIPS 204 recommends hedged mode for most applications\n");
 
     println!("📚 REFERENCES\n");
-    println!("  • FIPS 204 Section 5.4 - Signature Generation Modes");
+    println!("  • FIPS 204 Section 3.4 - hedged and deterministic signing");
     println!("  • Hedged DSA: https://doi.org/10.1007/978-3-642-40041-4_18");
     println!("  • NIST Post-Quantum Cryptography Standardization\n");
 }

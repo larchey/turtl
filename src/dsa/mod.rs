@@ -15,8 +15,8 @@
 //! ML-DSA defines three parameter sets with different security levels:
 //!
 //! - **ML-DSA-44**: Security category 2 (comparable to SHA-256/SHA3-256)
-//! - **ML-DSA-65**: Security category 3 (comparable to SHA-384/SHA3-384)
-//! - **ML-DSA-87**: Security category 5 (comparable to SHA-512/SHA3-512)
+//! - **ML-DSA-65**: Security category 3 (comparable to AES-192)
+//! - **ML-DSA-87**: Security category 5 (comparable to AES-256)
 //!
 //! # Signing Modes
 //!
@@ -66,9 +66,9 @@
 //!
 //! # FIPS 204 Compliance
 //!
-//! This implementation adheres to the NIST FIPS 204 standard and includes all
-//! required features and parameter sets. Additionally, it includes security
-//! enhancements to protect against side-channel and fault attacks.
+//! All parameter sets are implemented and checked against NIST's ACVP vectors. The
+//! implementation is not a validated (CAVP/CMVP) module, and it has no protection
+//! against fault attacks.
 
 use crate::error::{Error, Result};
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
@@ -127,7 +127,7 @@ pub use params::ParameterSet;
 ///
 /// # Reference
 ///
-/// FIPS 204 Section 5.4 - Signature Generation Modes
+/// FIPS 204 Section 3.4 - hedged and deterministic signing
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SigningMode {
     /// Default mode that uses fresh randomness for protection against side-channel attacks
@@ -579,6 +579,13 @@ impl Signature {
 /// - **SHAKE128**: 256-bit output from SHAKE128 XOF
 /// - **SHAKE256**: 512-bit output from SHAKE256 XOF
 ///
+/// # Strength
+///
+/// The hash must be at least as strong as the parameter set (FIPS 204 Section
+/// 5.4), which is not enforced. SHA3-256 and SHAKE128 have 128 bits of collision
+/// strength, enough for ML-DSA-44 only. Use SHA3-512 or SHAKE256 with ML-DSA-65
+/// and ML-DSA-87.
+///
 /// # Example
 ///
 /// ```no_run
@@ -589,12 +596,12 @@ impl Signature {
 /// let large_message = vec![0u8; 1024 * 1024]; // 1 MB message
 /// let context = b"";
 ///
-/// // Use pre-hash mode with SHA3-256
+/// // Use pre-hash mode with SHA3-512
 /// let signature = hash_sign(
 ///     &private_key,
 ///     &large_message,
 ///     context,
-///     HashFunction::SHA3_256,
+///     HashFunction::SHA3_512,
 ///     SigningMode::Hedged
 /// )?;
 ///
@@ -603,7 +610,7 @@ impl Signature {
 ///     &large_message,
 ///     &signature,
 ///     context,
-///     HashFunction::SHA3_256
+///     HashFunction::SHA3_512
 /// )?;
 /// assert!(is_valid);
 /// # Ok(())
@@ -612,7 +619,7 @@ impl Signature {
 ///
 /// # Reference
 ///
-/// FIPS 204 Section 5.3 - HashML-DSA
+/// FIPS 204 Section 5.4 - HashML-DSA
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HashFunction {
     /// SHA3-256 hash function with 256-bit output
@@ -695,7 +702,6 @@ pub fn key_gen(parameter_set: ParameterSet) -> Result<(PublicKey, PrivateKey)> {
 ///
 /// - `Error::ContextTooLong` if the context exceeds 255 bytes
 /// - `Error::RandomnessError` if RNG fails (only in Hedged mode)
-/// - `Error::SigningError` if signature generation fails
 ///
 /// # Example
 ///
@@ -755,8 +761,7 @@ pub fn sign(
 /// # Errors
 ///
 /// - `Error::ContextTooLong` if the context exceeds 255 bytes
-/// - `Error::VerificationError` if verification process fails
-/// - `Error::InvalidSignature` if signature format is invalid
+/// - `Error::InvalidParameterSet` if the key and the signature have different parameter sets
 ///
 /// # Example
 ///
@@ -782,7 +787,7 @@ pub fn sign(
 ///
 /// # Security
 ///
-/// - Verification is constant-time to prevent timing side-channel attacks
+/// - Verification handles only public data and is not constant-time
 /// - Both the message and context must match exactly for verification to succeed
 /// - A valid signature proves the signer had access to the private key
 /// - Invalid signatures return `false` rather than an error
@@ -821,7 +826,6 @@ pub fn verify(
 ///
 /// - `Error::ContextTooLong` if the context exceeds 255 bytes
 /// - `Error::RandomnessError` if RNG fails (only in Hedged mode)
-/// - `Error::SigningError` if signature generation fails
 ///
 /// # Example
 ///
@@ -838,7 +842,7 @@ pub fn verify(
 ///     &private_key,
 ///     &large_message,
 ///     context,
-///     HashFunction::SHA3_256,
+///     HashFunction::SHA3_512,
 ///     SigningMode::Hedged
 /// )?;
 ///
@@ -848,7 +852,7 @@ pub fn verify(
 ///     &large_message,
 ///     &signature,
 ///     context,
-///     HashFunction::SHA3_256
+///     HashFunction::SHA3_512
 /// )?;
 /// assert!(is_valid);
 /// # Ok(())
@@ -859,7 +863,7 @@ pub fn verify(
 ///
 /// - Pre-hashing improves performance for large messages
 /// - The hash function used for signing MUST match the one used for verification
-/// - Pre-hashing provides collision resistance but not second-preimage resistance
+/// - The signature is only as strong as the hash: see [`HashFunction`] for which one to use
 /// - For maximum security with small messages, use `sign()` instead
 ///
 /// # Reference
@@ -896,8 +900,7 @@ pub fn hash_sign(
 /// # Errors
 ///
 /// - `Error::ContextTooLong` if the context exceeds 255 bytes
-/// - `Error::VerificationError` if verification process fails
-/// - `Error::InvalidSignature` if signature format is invalid
+/// - `Error::InvalidParameterSet` if the key and the signature have different parameter sets
 ///
 /// # Example
 ///
@@ -913,15 +916,15 @@ pub fn hash_sign(
 ///     &private_key,
 ///     &message,
 ///     context,
-///     HashFunction::SHA3_256,
+///     HashFunction::SHA3_512,
 ///     SigningMode::Hedged
 /// )?;
 ///
 /// // Verify with correct hash function
-/// assert!(hash_verify(&public_key, &message, &signature, context, HashFunction::SHA3_256)?);
+/// assert!(hash_verify(&public_key, &message, &signature, context, HashFunction::SHA3_512)?);
 ///
 /// // Verification fails with wrong hash function
-/// assert!(!hash_verify(&public_key, &message, &signature, context, HashFunction::SHA3_512)?);
+/// assert!(!hash_verify(&public_key, &message, &signature, context, HashFunction::SHAKE256)?);
 /// # Ok(())
 /// # }
 /// ```
@@ -929,7 +932,7 @@ pub fn hash_sign(
 /// # Security
 ///
 /// - The hash function MUST match the one used during signing
-/// - Verification is constant-time to prevent timing side-channel attacks
+/// - Verification handles only public data and is not constant-time
 /// - The context string must match exactly
 /// - Using the wrong hash function will cause verification to fail
 ///

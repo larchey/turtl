@@ -178,9 +178,10 @@ impl ParameterSet {
         }
     }
 
-    /// Get the value of parameter d (bits dropped in t)
+    /// Always 13. ML-KEM has no such parameter: this is the `d` of ML-DSA.
+    #[deprecated(since = "1.2.0", note = "ML-KEM has no parameter `d`")]
     pub fn d(&self) -> usize {
-        13 // Same for all parameter sets per FIPS 203
+        13
     }
 
     /// Get the value of parameter du (compression parameter)

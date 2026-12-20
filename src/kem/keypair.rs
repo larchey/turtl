@@ -24,16 +24,32 @@ impl KeyPair {
     }
 
     /// Create a new key pair from existing public and private keys
+    ///
+    /// # Errors
+    ///
+    /// - `Error::InvalidParameterSet` if the keys have different parameter sets
+    /// - `Error::InvalidPublicKey` if the public key does not belong to the
+    ///   private key
     pub fn from_keys(public_key: PublicKey, private_key: PrivateKey) -> Result<Self> {
         // Ensure both keys use the same parameter set
         if public_key.parameter_set() != private_key.parameter_set() {
             return Err(Error::InvalidParameterSet);
         }
 
-        Ok(Self {
+        // The private key contains its public key.
+        if private_key.extract_public_key_bytes()? != public_key.as_bytes() {
+            return Err(Error::InvalidPublicKey);
+        }
+
+        Ok(Self::from_matching_keys(public_key, private_key))
+    }
+
+    /// The caller guarantees that the two keys belong together.
+    pub(super) fn from_matching_keys(public_key: PublicKey, private_key: PrivateKey) -> Self {
+        Self {
             public_key,
             private_key,
-        })
+        }
     }
 
     /// Create a key pair from the two 32-byte seeds `d` and `z`, matching

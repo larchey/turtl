@@ -42,6 +42,7 @@ RustSec advisory database on every change and daily, and checks packaging with `
 - `kem::PublicKey::new`: length and the FIPS 203 §7.2 modulus check.
 - `kem::PrivateKey::new`: length, coefficient range and the FIPS 203 §7.3 hash check.
 - `dsa::PrivateKey::new`: length and s1/s2 coefficients within [-η, η].
+- `KeyPair::from_keys`: the public key must belong to the private key.
 - `dsa::verify` / `hash_verify` return `Ok(false)` for any malformed or invalid signature.
 - A failing random number generator returns `Error::RandomnessError`.
 - Context strings longer than 255 bytes are rejected with `Error::ContextTooLong`.
@@ -58,9 +59,10 @@ RustSec advisory database on every change and daily, and checks packaging with `
   `ct_eq`, with a deliberately leaky
   control that the harness must detect. The nightly adversarial workflow runs them. It also covers
   ML-DSA-65: loading a private key, and signing with different secrets.
-- `tests/ctgrind.rs` runs ML-KEM encapsulation and decapsulation under Valgrind with the secrets
-  marked as undefined. CI fails if the compiled x86-64 code has a branch or a memory index that
-  depends on them.
+- `tests/ctgrind.rs` runs key generation, key loading, encapsulation and decapsulation under Valgrind with the secrets
+  marked as undefined, and the same for ML-DSA. CI fails if the compiled code has a branch or a
+  memory index that depends on them, on x86-64 at two optimization levels and on 64-bit ARM.
+  Values that the algorithms reveal are marked in the source with `declassify`.
 
 ### Memory hygiene
 
@@ -79,14 +81,15 @@ RustSec advisory database on every change and daily, and checks packaging with `
 - **Timing evidence, not proof.** Wall-clock t-tests and code review show no secret-dependent
   timing in the paths above. There is no formal verification and no power/EM countermeasures
   (masking, shuffling); turtl is not intended for devices exposed to physical attackers.
-- **The Valgrind check covers ML-KEM on x86-64 only.** Other compilers and targets may generate
-  different code. ML-DSA signing is covered by timing tests alone, because it has to branch on
-  whether an attempt is rejected.
+- **The Valgrind check covers x86-64 and 64-bit ARM.** Other compilers, flags and targets may
+  generate different code. It sees branches and memory indices, not instructions whose duration
+  depends on their operands.
 - **ML-DSA signing leaks its iteration count**, as the FIPS 204 algorithm and its reference
   implementation do. Rejection sampling (`ExpandS`, `SampleInBall`) runs a data-dependent number
   of times on hash outputs.
 - **Zeroization covers the heap, not everything.** Values moved by the compiler can leave copies on
-  the stack or in registers, and the SHA-3 library's internal state is not wiped.
+  the stack or in registers. The Keccak state is wiped, but the SHA-3 library's input and output
+  buffers are not.
 - **Pre-hash strength is the caller's choice.** FIPS 204 expects the HashML-DSA hash to be at least
   as strong as the parameter set; use SHA3-512 or SHAKE256 with ML-DSA-65 and ML-DSA-87.
 - **`std` only.** The crate uses the OS RNG and heap allocation.

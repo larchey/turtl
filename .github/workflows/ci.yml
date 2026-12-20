@@ -36,12 +36,8 @@ jobs:
           RUSTDOCFLAGS: -D warnings
       - name: Package
         run: cargo package --locked
-      - name: Secret-independence of ML-KEM (Valgrind)
-        run: |
-          sudo apt-get update && sudo apt-get install -y valgrind
-          bin=$(cargo test --release --test ctgrind --no-run --message-format=json \
-            | jq -r 'select(.target.name? == "ctgrind") | .executable // empty')
-          valgrind "$bin" --ignored --test-threads=1
+      - name: Secret-independence (Valgrind)
+        run: .github/ctgrind.sh 3 s
       - name: Fetch the Wycheproof vectors
         uses: actions/checkout@v4
         with:
@@ -82,6 +78,9 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y ${{ matrix.packages }}
       - name: Tests on ${{ matrix.target }}
         run: cargo test --release --target ${{ matrix.target }}
+      - name: Secret-independence (Valgrind)
+        if: matrix.target == 'aarch64-unknown-linux-gnu'
+        run: .github/ctgrind.sh 3
 
   msrv:
     runs-on: ubuntu-latest

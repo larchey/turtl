@@ -2,7 +2,7 @@
 //!
 //! This module implements the verification algorithms for ML-DSA.
 
-use super::internal::{ml_dsa_hash_verify_internal, ml_dsa_verify_internal, pure_message};
+use super::internal::{ml_dsa_hash_verify_internal, ml_dsa_verify_internal, pure_message_prefix};
 use super::{HashFunction, PublicKey, Signature};
 use crate::error::{Error, Result};
 
@@ -18,11 +18,11 @@ pub fn verify(
         return Err(Error::InvalidParameterSet);
     }
 
-    let formatted_message = pure_message(message, context)?;
+    let prefix = pure_message_prefix(context)?;
 
     ml_dsa_verify_internal(
         public_key.as_bytes(),
-        &formatted_message,
+        &[&prefix, message],
         signature.as_bytes(),
         public_key.parameter_set(),
     )

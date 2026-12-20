@@ -5,5 +5,11 @@
 
 pub mod constant_time;
 
+#[cfg(not(turtl_ctgrind))]
+pub(crate) mod declassify;
+#[cfg(turtl_ctgrind)]
+#[doc(hidden)]
+pub mod declassify;
+
 // Re-export commonly used items for convenience
 pub use constant_time::{ct_cmov, ct_cswap, ct_eq, ct_select};

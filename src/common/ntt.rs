@@ -240,7 +240,7 @@ impl NTTContext {
                 }
             }
         }
-        debug_assert!(terms <= 8);
+        assert!(terms <= 8, "the sums could overflow");
         match self.ntt_type {
             NTTType::MLKEM => reduce_sums::<Q_KEM>(&sums),
             NTTType::MLDSA => reduce_sums::<Q_DSA>(&sums),
