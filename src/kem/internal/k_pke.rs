@@ -551,6 +551,10 @@ fn byte_encode_12(poly: &Polynomial) -> Result<Vec<u8>> {
 
 /// ByteDecode_12 for ML-KEM (FIPS 203 Algorithm 5)
 /// Decodes a byte array into a polynomial with coefficients in [0, q-1]
+///
+/// `PublicKey::new` and `PrivateKey::new` have already rejected encodings with
+/// coefficients of q or more. The range is not checked again here, as that
+/// would branch on the secret s-hat in every decapsulation.
 fn byte_decode_12(bytes: &[u8]) -> Result<Polynomial> {
     if bytes.len() < 384 {
         return Err(Error::EncodingError(format!(
@@ -579,13 +583,7 @@ fn byte_decode_12(bytes: &[u8]) -> Result<Polynomial> {
             coeff |= (bits[start + j] as i32) << j;
         }
 
-        if coeff >= 3329 {
-            return Err(Error::EncodingError(format!(
-                "Decoded coefficient out of range: {}",
-                coeff
-            )));
-        }
-
+        debug_assert!(coeff < Q_KEM);
         poly.coeffs[i] = coeff;
     }
 
@@ -600,18 +598,22 @@ fn byte_encode(poly: &Polynomial, bound: u32) -> Result<Vec<u8>> {
 
     let mut bits = Vec::with_capacity(256 * bits_per_coeff as usize);
 
+    // Decapsulation re-encrypts a secret message, so the range check is
+    // accumulated and tested once. `bound` is always 2^d - 1.
+    debug_assert!((bound + 1).is_power_of_two());
+    let mut out_of_range = 0u32;
+
     for i in 0..256 {
         let coeff = poly.coeffs[i] as u32;
-        if coeff > bound {
-            return Err(Error::EncodingError(format!(
-                "Coefficient out of range: {}",
-                coeff
-            )));
-        }
+        out_of_range |= coeff & !bound;
 
         for j in 0..bits_per_coeff {
             bits.push(((coeff >> j) & 1) as u8);
         }
+    }
+
+    if out_of_range != 0 {
+        return Err(Error::EncodingError("Coefficient out of range".to_string()));
     }
 
     for i in 0..bytes_needed {

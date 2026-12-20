@@ -6,6 +6,22 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+### Security
+
+- ML-KEM decapsulation no longer branches on whether the ciphertext was rejected. The optimizer had
+  turned the constant-time selection back into a branch. The `security::constant_time` helpers now
+  prevent that.
+- Range checks on secret coefficients no longer branch on each one, in ML-KEM and ML-DSA.
+- ML-DSA key generation no longer uses `%` on secret values, which size-optimized builds could
+  compile to a variable-time divide.
+- The encoded commitment of rejected ML-DSA signing attempts is wiped.
+
+### Added
+
+- Project Wycheproof vectors, a Valgrind check that ML-KEM has no secret-dependent branches or
+  memory accesses, and timing tests for ML-DSA key loading and signing.
+- CI on 64-bit ARM, 32-bit x86 and big-endian s390x.
+
 ### Fixed
 
 - Dev-dependency advisory RUSTSEC-2026-0682 in `fips204` (tests and fuzzing only): updated to 0.5.1.

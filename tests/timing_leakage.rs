@@ -16,7 +16,7 @@ use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha20Rng;
 use std::hint::black_box;
 use std::time::Instant;
-use turtl::kem;
+use turtl::{dsa, kem};
 
 const T_THRESHOLD: f64 = 10.0;
 
@@ -242,4 +242,73 @@ fn decaps_same_public_key_different_secret() {
         });
         check(&format!("ML-KEM-768 decaps key vs. {name}"), t);
     }
+}
+
+/// Two ML-DSA keys with the same public parts (rho and tr) but different
+/// secrets K, s1, s2 and t0. The second one's signatures do not verify, which
+/// signing does not notice.
+fn dsa_keys_with_same_public_part(ps: dsa::ParameterSet) -> [dsa::PrivateKey; 2] {
+    let key = |d: u8| dsa::KeyPair::from_seed(&[d; 32], ps).unwrap().private_key();
+    let a = key(1);
+    let mut b = key(9).as_bytes().to_vec();
+    b[..32].copy_from_slice(&a.as_bytes()[..32]);
+    b[64..128].copy_from_slice(&a.as_bytes()[64..128]);
+    [a, dsa::PrivateKey::new(b, ps).unwrap()]
+}
+
+/// Loading a private key decodes s1, s2 and t0.
+#[test]
+#[ignore]
+fn dsa_load_different_secret() {
+    let ps = dsa::ParameterSet::MlDsa65;
+    let keys = dsa_keys_with_same_public_part(ps);
+    let mut bytes = keys[0].as_bytes().to_vec();
+    let t = measure_prepared(
+        &mut bytes,
+        |bytes, c| bytes.copy_from_slice(keys[c as usize].as_bytes()),
+        |bytes| {
+            black_box(dsa::PrivateKey::new(black_box(bytes).clone(), ps).unwrap());
+        },
+    );
+    check("ML-DSA-65 load private key", t);
+}
+
+/// Signing with two different secrets. The number of attempts varies with the
+/// key and message, and is public, so each key signs only messages for which its
+/// first attempt succeeds.
+#[test]
+#[ignore]
+fn dsa_sign_different_secret() {
+    const POOL: usize = 24;
+    let ps = dsa::ParameterSet::MlDsa65;
+    let keys = dsa_keys_with_same_public_part(ps);
+    let sign = |k: usize, m: u32| {
+        let mode = dsa::SigningMode::Deterministic;
+        black_box(dsa::sign(black_box(&keys[k]), &m.to_le_bytes(), b"", mode).unwrap());
+    };
+    // The best of a few runs tells the number of attempts: a second attempt
+    // adds far more than the 10% allowed here.
+    let cost = |k: usize, m: u32| {
+        let time = |_| {
+            let start = Instant::now();
+            sign(k, m);
+            start.elapsed().as_nanos()
+        };
+        (0..9).map(time).min().unwrap()
+    };
+    let costs = [0, 1].map(|k| (0..400).map(|m| (m, cost(k, m))).collect::<Vec<_>>());
+    let fastest = costs.iter().flatten().map(|c| c.1).min().unwrap();
+    let pools = costs.map(|c| {
+        let first = c.into_iter().filter(|c| c.1 * 10 < fastest * 11);
+        let pool: Vec<u32> = first.map(|c| c.0).take(POOL).collect();
+        assert_eq!(pool.len(), POOL, "the keys differ by over 10%");
+        pool
+    });
+
+    let mut i = 0;
+    let t = measure(|c| {
+        i += 1;
+        sign(c as usize, pools[c as usize][i % POOL]);
+    });
+    check("ML-DSA-65 sign", t);
 }

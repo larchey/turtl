@@ -7,7 +7,7 @@
 |--------------|---------------------------------------------------------------------------------------------------|----------------------------|
 | differential | Seeded, structure-aware mutations of genuine keys/ciphertexts/signatures, checked against `fips203`/`fips204` | `tests/adversarial.rs`     |
 | fuzz         | Coverage-guided libFuzzer on the same oracles, one job per target                                 | `fuzz/fuzz_targets/*`      |
-| timing       | dudect-style Welch t-tests on decapsulation and `ct_eq`, plus a known-leaky control                | `tests/timing_leakage.rs`  |
+| timing       | dudect-style Welch t-tests on decapsulation, ML-DSA signing and `ct_eq`, plus a known-leaky control                | `tests/timing_leakage.rs`  |
 
 ## Oracles (`tests/support/oracles.rs`)
 
@@ -43,7 +43,7 @@ cargo test --release --test timing_leakage -- --ignored --test-threads=1 --nocap
 
 ## Findings
 
-Weaknesses this harness found during development, both fixed before release:
+Weaknesses this harness found during development, the first two fixed before release:
 
 1. **Secret-dependent timing in ML-KEM decapsulation** (timing job,
    `decaps_zero_vs_random_ciphertext`). Welch's t was about 94; dudect treats anything above 4.5
@@ -54,6 +54,9 @@ Weaknesses this harness found during development, both fixed before release:
 2. **Malformed ML-DSA private keys were accepted** (differential job, `dsa_sk`). Keys with s1/s2
    coefficients outside [-η, η] were accepted by `dsa::PrivateKey::new`, and every `sign` then
    failed. The constructor now validates the encoding.
+3. **Secret-dependent branch in ML-KEM decapsulation** (`tests/ctgrind.rs`, in 1.0.1). The optimizer
+   had turned the masked choice between the shared secret and the implicit-rejection value back
+   into a branch. The t-tests did not see it. The condition now passes through `black_box`.
 
 In 1.0.0, four of the six fuzz targets (`kem_decaps`, `kem_dk`, `dsa_pk`, `dsa_sk`) never got past
 the input-length check, so their passing results meant nothing. Once fixed, `kem_dk` immediately

@@ -168,9 +168,10 @@ pub(crate) fn ml_dsa_sign_internal(
         }
 
         // Compute c = H(mu || w1)
-        let w1_encoded = encode_w1(&w1, gamma2)?;
+        // Wiped: the commitment of a rejected attempt must stay secret.
+        let w1_encoded = Zeroizing::new(encode_w1(&w1, gamma2)?);
 
-        let mut c_data = Vec::new();
+        let mut c_data = Zeroizing::new(Vec::with_capacity(mu.len() + w1_encoded.len()));
         c_data.extend_from_slice(&mu);
         c_data.extend_from_slice(&w1_encoded);
         let c_tilde = hash::h_function(&c_data, parameter_set.lambda() / 4);
@@ -598,7 +599,12 @@ fn expand_s(
 /// Returns None when the value must be rejected.
 fn coeff_from_half_byte(b: u8, eta: usize) -> Option<i32> {
     match eta {
-        2 if b < 15 => Some(2 - (b as i32 % 5)),
+        2 if b < 15 => {
+            // b mod 5 without `%`, which unoptimized or size-optimized builds
+            // compile to a variable-time divide on this secret value.
+            let b = b as i32;
+            Some(2 - (b - ((205 * b) >> 10) * 5))
+        }
         4 if b < 9 => Some(4 - b as i32),
         _ => None,
     }
@@ -948,33 +954,17 @@ fn encode_w1(w1: &[Polynomial], gamma2: usize) -> Result<Vec<u8>> {
     let bytes_per_poly = (256_usize * bits_per_coeff).div_ceil(8);
     let mut result = Vec::with_capacity(k * bytes_per_poly);
 
+    // w1 is secret until the attempt is accepted, so the range check is
+    // accumulated and tested once. A negative value has high bits set too.
+    let mut out_of_range = 0u32;
+
     for i in 0..k {
         // Convert polynomial coefficients to bits
-        let mut bits = Vec::with_capacity(256 * bits_per_coeff);
+        let mut bits = Zeroizing::new(Vec::with_capacity(256 * bits_per_coeff));
 
         for j in 0..256 {
-            // Get the coefficient as a non-negative value
-            let coeff_raw = w1[i].coeffs[j];
-
-            // According to FIPS 204, w1 coefficients should always be non-negative
-            // They are in the range [0, m-1] where m = (q-1)/(2*gamma2)
-            if coeff_raw < 0 {
-                return Err(Error::EncodingError(format!(
-                    "w1 coefficient must be non-negative, got: {}",
-                    coeff_raw
-                )));
-            }
-
-            let coeff = coeff_raw as u32;
-            let max_coeff = (1 << bits_per_coeff) - 1;
-
-            // Check if coefficient is too large
-            if coeff > max_coeff {
-                return Err(Error::EncodingError(format!(
-                    "Coefficient out of range for w1 encoding: {} (max {})",
-                    coeff, max_coeff
-                )));
-            }
+            let coeff = w1[i].coeffs[j] as u32;
+            out_of_range |= coeff >> bits_per_coeff;
 
             // Store coefficient in bits_per_coeff bits
             for b in 0..bits_per_coeff {
@@ -994,6 +984,11 @@ fn encode_w1(w1: &[Polynomial], gamma2: usize) -> Result<Vec<u8>> {
         }
     }
 
+    if out_of_range != 0 {
+        return Err(Error::EncodingError(
+            "Coefficient out of range for w1 encoding".to_string(),
+        ));
+    }
     Ok(result)
 }
 
@@ -1450,17 +1445,14 @@ fn encode_poly_signed(poly: &Polynomial, a: usize, b: usize) -> Result<Vec<u8>> 
     let bits = bitlen((a + b) as u32);
     // Packs s1/s2/t0 during key generation: wipe the scratch bits.
     let mut bits_array = Zeroizing::new(Vec::with_capacity(256 * bits));
+    // Negative if any coefficient is out of range. Tested once, at the end, so
+    // that no branch depends on a single secret coefficient.
+    let mut range = 0i32;
 
     for i in 0..256 {
         // FIPS 204 BitPack stores b - w_i, which lies in [0, a+b] for w in [-a, b].
         let coeff = (b as i32) - poly.coeffs[i];
-
-        if coeff < 0 || coeff > (a + b) as i32 {
-            return Err(Error::EncodingError(format!(
-                "Coefficient out of range for BitPack: {}",
-                poly.coeffs[i]
-            )));
-        }
+        range |= coeff | ((a + b) as i32 - coeff);
 
         let coeff_u32 = coeff as u32;
 
@@ -1468,6 +1460,12 @@ fn encode_poly_signed(poly: &Polynomial, a: usize, b: usize) -> Result<Vec<u8>> 
         for j in 0..bits {
             bits_array.push(((coeff_u32 >> j) & 1) as u8);
         }
+    }
+
+    if range < 0 {
+        return Err(Error::EncodingError(
+            "Coefficient out of range for BitPack".to_string(),
+        ));
     }
 
     let bytes_needed = bits_array.len().div_ceil(8);
@@ -1502,6 +1500,8 @@ fn decode_poly_signed(bytes: &[u8], a: usize, b: usize) -> Result<Polynomial> {
     let bit_array = bytes_to_bits(&bytes[0..bytes_needed]);
 
     let mut poly = Polynomial::new();
+    // As in `encode_poly_signed`: this decodes s1, s2 and t0.
+    let mut range = 0i32;
     for i in 0..256 {
         let start = i * bits;
 
@@ -1516,17 +1516,17 @@ fn decode_poly_signed(bytes: &[u8], a: usize, b: usize) -> Result<Polynomial> {
             coeff |= (bit_array[start + j] as u32) << j;
         }
 
-        if coeff > (a + b) as u32 {
-            return Err(Error::EncodingError(format!(
-                "Decoded coefficient out of range: {}",
-                coeff
-            )));
-        }
+        range |= (a + b) as i32 - coeff as i32;
 
         // FIPS 204 BitUnpack: w_i = b - (stored value)
         poly.coeffs[i] = (b as i32) - (coeff as i32);
     }
 
+    if range < 0 {
+        return Err(Error::EncodingError(
+            "Decoded coefficient out of range".to_string(),
+        ));
+    }
     Ok(poly)
 }
 
