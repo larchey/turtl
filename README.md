@@ -2,8 +2,8 @@ o/\.
 
 # TURTL: Trusted Uniform Rust Toolkit for Lattice-cryptography
 
-A pure-Rust implementation of NIST's post-quantum standards: **ML-KEM** (FIPS 203) and
-**ML-DSA** (FIPS 204).
+A pure-Rust implementation of NIST's post-quantum standards: **ML-KEM** (FIPS 203),
+**ML-DSA** (FIPS 204) and **SLH-DSA** (FIPS 205).
 
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/License-MIT%20OR%20Apache--2.0-blue.svg)](#license)
 [![CI](https://github.com/larchey/turtl/actions/workflows/ci.yml/badge.svg)](https://github.com/larchey/turtl/actions/workflows/ci.yml)
@@ -11,10 +11,10 @@ A pure-Rust implementation of NIST's post-quantum standards: **ML-KEM** (FIPS 20
 
 ## Features
 
-- ML-KEM-512 / 768 / 1024 and ML-DSA-44 / 65 / 87
-- Passes NIST's ACVP vectors; byte-for-byte agreement with the `fips203`/`fips204` reference crates (keygen, deterministic
+- ML-KEM-512 / 768 / 1024, ML-DSA-44 / 65 / 87 and the six SLH-DSA-SHAKE sets
+- Passes NIST's ACVP vectors; byte-for-byte agreement with the `fips203`/`fips204`/`fips205` reference crates (keygen, deterministic
   encapsulation and signing), plus two-way interoperability tests
-- Pure and pre-hash (HashML-DSA) signing, hedged or deterministic, with context strings
+- Pure and pre-hash (HashML-DSA, HashSLH-DSA) signing, hedged or deterministic, with context strings
 - FIPS 203 key input checks; ML-DSA private keys are range-checked
 - Branch-free, division-free arithmetic on secret data, checked with Valgrind
   and timing-leakage tests
@@ -105,6 +105,20 @@ More complete programs live in [`examples/`](examples/README.md).
 | ML-DSA-65     | 3                 | 1952 B     | 4032 B      | 3309 B    |
 | ML-DSA-87     | 5                 | 2592 B     | 4896 B      | 4627 B    |
 
+### SLH-DSA
+
+| Parameter Set      | Security Category | Public Key | Private Key | Signature |
+|--------------------|-------------------|------------|-------------|-----------|
+| SLH-DSA-SHAKE-128s | 1                 | 32 B       | 64 B        | 7856 B    |
+| SLH-DSA-SHAKE-128f | 1                 | 32 B       | 64 B        | 17088 B   |
+| SLH-DSA-SHAKE-192s | 3                 | 48 B       | 96 B        | 16224 B   |
+| SLH-DSA-SHAKE-192f | 3                 | 48 B       | 96 B        | 35664 B   |
+| SLH-DSA-SHAKE-256s | 5                 | 64 B       | 128 B       | 29792 B   |
+| SLH-DSA-SHAKE-256f | 5                 | 64 B       | 128 B       | 49856 B   |
+
+SLH-DSA (`turtl::slh_dsa`) relies only on a hash function, not on lattices. Signing is much slower
+than with ML-DSA, above all with the `s` sets.
+
 ## Project Layout
 
 ```text
@@ -115,6 +129,7 @@ src/
 │   └── internal/   K-PKE and the *_internal algorithms
 ├── dsa/            ML-DSA (FIPS 204): keys, sign/verify, Stamp helper
 │   └── internal/   KeyGen/Sign/Verify internals, encodings, sampling
+├── slh_dsa/        SLH-DSA (FIPS 205): keys, sign/verify
 ├── common/         NTT, polynomial arithmetic, constant-time reduction, SHA-3/SHAKE
 └── security/       constant-time helpers
 tests/              KAT, interop, negative, adversarial and timing tests

@@ -73,7 +73,7 @@
 use crate::error::{Error, Result};
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
-mod internal;
+pub(crate) mod internal;
 pub mod keypair;
 pub mod params;
 pub mod sign;

@@ -1,14 +1,16 @@
 //! # TURTL: Trusted Uniform Rust Toolkit for Lattice-cryptography
 //!
 //! A Rust implementation of NIST's post-quantum cryptographic standards,
-//! focusing on ML-KEM (Module-Lattice-Based Key-Encapsulation Mechanism, FIPS 203) and ML-DSA
-//! (Module-Lattice-Based Digital Signature Algorithm, FIPS 204).
+//! focusing on ML-KEM (Module-Lattice-Based Key-Encapsulation Mechanism, FIPS 203), ML-DSA
+//! (Module-Lattice-Based Digital Signature Algorithm, FIPS 204) and SLH-DSA (Stateless
+//! Hash-Based Digital Signature Algorithm, FIPS 205).
 //!
 //! ## Features
 //!
 //! * ML-KEM with all parameter sets (512, 768, 1024)
 //! * ML-DSA with all parameter sets (44, 65, 87)
-//! * FIPS 203/204 conformance is cross-checked against reference implementations:
+//! * SLH-DSA with the six SHAKE parameter sets
+//! * FIPS 203/204/205 conformance is cross-checked against reference implementations:
 //!   interoperability and byte-for-byte keygen KATs pass for every parameter set
 //! * Private keys and shared secrets zeroize their buffers on drop
 //! * Simple, developer-friendly API
@@ -60,6 +62,7 @@ pub mod dsa;
 pub mod error;
 pub mod kem;
 pub mod security;
+pub mod slh_dsa;
 
 // Internal arithmetic, public only so the benchmarks can reach it. Not a
 // supported API.

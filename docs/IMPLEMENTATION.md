@@ -1,6 +1,6 @@
 # TURTL Implementation Notes
 
-Where each part of FIPS 203 (ML-KEM) and FIPS 204 (ML-DSA) lives in the code. For what is and
+Where each part of FIPS 203 (ML-KEM), FIPS 204 (ML-DSA) and FIPS 205 (SLH-DSA) lives in the code. For what is and
 isn't verified, see [SECURITY.md](../SECURITY.md).
 
 ## ML-KEM (FIPS 203)
@@ -37,6 +37,23 @@ Decapsulation selects between `K'` and the implicit-rejection key `K̄` with
 
 Pure signing builds `M' = 0 || |ctx| || ctx || M` in `dsa/sign.rs` / `dsa/verify.rs`.
 `dsa::stamp::Stamp` is a convenience wrapper that holds a private key, mode and context.
+
+## SLH-DSA (FIPS 205)
+
+| Spec                                   | Code                                                   |
+|----------------------------------------|--------------------------------------------------------|
+| Parameter sets (Table 2)               | `slh_dsa/params.rs`                                    |
+| Addresses (§4.2)                       | `slh_dsa/internal.rs::Address`                         |
+| KeyGen_internal (Alg. 18)              | `public_root`, `KeyPair::from_seeds`                   |
+| Sign_internal (Alg. 19)                | `sign`                                                 |
+| Verify_internal (Alg. 20)              | `verify`                                               |
+| WOTS+ (Alg. 5 to 8)                    | `chain`, `wots_*`                                      |
+| XMSS, hypertree (Alg. 9 to 13)         | `xmss_tree`, `hypertree_sign`, `hypertree_root`        |
+| FORS (Alg. 14 to 17)                   | `fors_sign`, `fors_public_key_from_signature`          |
+
+`tree` computes a tree's root and authentication path in one pass, where the specification computes
+every node of the path separately. `sign` compares the root of the top tree with PK.root, which
+FIPS 205 does not require: it catches damaged keys, not computation errors in lower layers.
 
 ## Shared
 

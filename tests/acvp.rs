@@ -3,10 +3,11 @@
 //! Independent of the reference crates used elsewhere, and the only outside
 //! check on HashML-DSA with SHA3-256, SHA3-512 and SHAKE256.
 
-use std::collections::BTreeMap;
+use std::collections::BTreeSet;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use turtl::common::hash::sha3_256;
 use turtl::dsa::{self, HashFunction, SigningMode};
-use turtl::kem;
+use turtl::{kem, slh_dsa};
 
 fn unhex(s: &str) -> Vec<u8> {
     if s == "-" {
@@ -43,7 +44,19 @@ fn dsa_set(s: &str) -> dsa::ParameterSet {
     }
 }
 
-/// `None` means pure ML-DSA.
+fn slh_set(s: &str) -> slh_dsa::ParameterSet {
+    match s {
+        "SHAKE-128s" => slh_dsa::ParameterSet::SlhDsaShake128s,
+        "SHAKE-128f" => slh_dsa::ParameterSet::SlhDsaShake128f,
+        "SHAKE-192s" => slh_dsa::ParameterSet::SlhDsaShake192s,
+        "SHAKE-192f" => slh_dsa::ParameterSet::SlhDsaShake192f,
+        "SHAKE-256s" => slh_dsa::ParameterSet::SlhDsaShake256s,
+        "SHAKE-256f" => slh_dsa::ParameterSet::SlhDsaShake256f,
+        _ => panic!("unknown SLH-DSA set {s}"),
+    }
+}
+
+/// `None` means pure signing.
 fn prehash(s: &str) -> Option<HashFunction> {
     match s {
         "pure" => None,
@@ -108,29 +121,63 @@ fn check(f: &[&str]) {
                 .unwrap_or(false);
             assert_eq!(ok, f[7] == "1");
         }
+        "sk" => {
+            let [sk_seed, sk_prf, pk_seed] = [f[2], f[3], f[4]].map(unhex);
+            let kp = slh_dsa::KeyPair::from_seeds(&sk_seed, &sk_prf, &pk_seed, slh_set(f[1]));
+            let kp = kp.unwrap();
+            assert_eq!(kp.public_key().as_bytes(), unhex(f[5]));
+            let sk = [sk_seed, sk_prf, unhex(f[5])].concat();
+            assert_eq!(kp.private_key().as_bytes(), sk);
+        }
+        "sg" => {
+            let sk = slh_dsa::PrivateKey::new(unhex(f[3]), slh_set(f[1])).unwrap();
+            let (msg, ctx) = (unhex(f[4]), unhex(f[5]));
+            let mode = SigningMode::Deterministic;
+            let sig = match prehash(f[2]) {
+                None => slh_dsa::sign(&sk, &msg, &ctx, mode),
+                Some(h) => slh_dsa::hash_sign(&sk, &msg, &ctx, h, mode),
+            };
+            assert_eq!(digest(sig.unwrap().as_bytes()), f[6]);
+        }
+        "sv" => {
+            let pk = slh_dsa::PublicKey::new(unhex(f[3]), slh_set(f[1])).unwrap();
+            let (msg, ctx) = (unhex(f[4]), unhex(f[5]));
+            let ok = slh_dsa::Signature::new(unhex(f[6]), slh_set(f[1]))
+                .and_then(|sig| match prehash(f[2]) {
+                    None => slh_dsa::verify(&pk, &msg, &sig, &ctx),
+                    Some(h) => slh_dsa::hash_verify(&pk, &msg, &sig, &ctx, h),
+                })
+                .unwrap_or(false);
+            assert_eq!(ok, f[7] == "1");
+        }
         kind => panic!("unknown vector kind {kind}"),
     }
 }
 
 #[test]
 fn nist_acvp_vectors() {
-    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
-    for (i, line) in include_str!("data/acvp.txt").lines().enumerate() {
-        if line.starts_with('#') {
-            continue;
+    let file = include_str!("data/acvp.txt").lines().enumerate();
+    let vectors: Vec<(usize, Vec<&str>)> = file
+        .filter(|(_, line)| !line.starts_with('#'))
+        .map(|(i, line)| (i + 1, line.split(' ').collect()))
+        .collect();
+    // SLH-DSA signing is slow, so share the work between threads.
+    let next = AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        for _ in 0..std::thread::available_parallelism().map_or(1, usize::from) {
+            scope.spawn(|| {
+                while let Some((line, f)) = vectors.get(next.fetch_add(1, Relaxed)) {
+                    let start = &f[2][..8.min(f[2].len())];
+                    println!("line {line}: {} {} {start}", f[0], f[1]);
+                    check(f);
+                }
+            });
         }
-        let fields: Vec<&str> = line.split(' ').collect();
-        println!(
-            "line {}: {} {} {}",
-            i + 1,
-            fields[0],
-            fields[1],
-            &fields[2][..8.min(fields[2].len())]
-        );
-        check(&fields);
-        *counts.entry(fields[0]).or_default() += 1;
-    }
-    // Every kind of vector must actually have run.
-    let kinds: Vec<&str> = counts.into_keys().collect();
-    assert_eq!(kinds, ["dg", "dk", "dv", "kd", "kdc", "ke", "kec", "kk"]);
+    });
+    // Every kind of vector must be there.
+    let kinds: BTreeSet<&str> = vectors.iter().map(|(_, f)| f[0]).collect();
+    let expected = [
+        "dg", "dk", "dv", "kd", "kdc", "ke", "kec", "kk", "sg", "sk", "sv",
+    ];
+    assert_eq!(kinds, BTreeSet::from(expected));
 }
