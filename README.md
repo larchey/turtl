@@ -27,6 +27,8 @@ A pure-Rust implementation of NIST's post-quantum standards: **ML-KEM** (FIPS 20
   redact their `Debug` output
 - Continuous adversarial testing: differential fuzzing against the reference implementations
   ([ADVERSARIAL.md](ADVERSARIAL.md))
+- `#![no_std]` with `alloc`; the operating system's random number generator is an optional
+  (default) feature
 - `#![forbid(unsafe_code)]`
 
 ## Security
@@ -42,6 +44,26 @@ turtl is not on crates.io yet; depend on it from git:
 [dependencies]
 turtl = { git = "https://github.com/larchey/turtl" }
 ```
+
+### Without the standard library
+
+turtl is `#![no_std]` and needs only `alloc`. By default its `std` feature uses the operating
+system's random number generator, through `getrandom`, for `generate`, `encapsulate` and hedged
+signing. On a target without one, turn the default features off and pass a generator:
+
+```toml
+turtl = { git = "https://github.com/larchey/turtl", default-features = false }
+```
+
+```rust,ignore
+let pair = turtl::kem::KeyPair::generate_with_rng(ParameterSet::MlKem768, &mut rng)?;
+let (ciphertext, secret) = turtl::kem::encapsulate_with_rng(&pair.public_key(), &mut rng)?;
+let signature = turtl::dsa::sign_with_rng(&private_key, message, context, &mut rng)?;
+```
+
+`rng` is any `rand_core` 0.6 `RngCore + CryptoRng`. Deterministic signing and the
+`*_deterministic` and `from_seed` functions work without one. Hedged signing through `sign` returns
+`Error::RandomnessError` without the `getrandom` feature.
 
 ## Quick Examples
 

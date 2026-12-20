@@ -18,6 +18,8 @@
 //!   interoperability and byte-for-byte keygen KATs pass for every parameter set
 //! * Private keys and shared secrets zeroize their buffers on drop
 //! * Simple, developer-friendly API
+//! * `#![no_std]` with `alloc`: without the default `std` feature, the
+//!   `*_with_rng` functions take the random number generator
 //! * No `unsafe` code
 //!
 //! ## Security
@@ -56,11 +58,17 @@
 //! # }
 //! ```
 
+#![no_std]
 #![forbid(unsafe_code)]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 // Allow certain clippy lints that require extensive refactoring
 #![allow(clippy::needless_range_loop)]
 #![allow(clippy::type_complexity)]
+
+extern crate alloc;
+// The Valgrind hook and the unit tests need std; the library does not.
+#[cfg(any(test, turtl_ctgrind))]
+extern crate std;
 
 // Public modules
 pub mod dsa;

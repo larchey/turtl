@@ -6,6 +6,7 @@
 
 use super::params::Params;
 use crate::security::declassify::declassify_slice;
+use alloc::{vec, vec::Vec};
 use sha2::{Digest, Sha256, Sha512};
 use sha3::{
     digest::{ExtendableOutput, XofReader},

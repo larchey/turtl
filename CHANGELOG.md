@@ -23,9 +23,22 @@ All notable changes to this project are documented in this file. The format foll
   and a publicKey field must match. Encoding writes the expanded key; `kem::encode_seed_pkcs8` and
   `dsa::encode_seed_pkcs8` write the seed form. The encodings match the RFCs' examples byte for
   byte, and the RFCs' inconsistent example keys are rejected.
+- `no_std` support. The library needs only `alloc`. A new default `std` feature turns on
+  `getrandom`, the operating system's random number generator, which `generate`, `key_gen`,
+  `encapsulate` and hedged signing use. Without it, these functions take a generator instead:
+  `kem::encapsulate_with_rng`, `dsa::sign_with_rng`, `dsa::hash_sign_with_rng`,
+  `slh_dsa::sign_with_rng`, `slh_dsa::hash_sign_with_rng`, `xwing::encapsulate_with_rng`, and
+  `generate_with_rng` on every `KeyPair`. With the same generator, each gives exactly what the
+  `fips203`/`fips204`/`fips205` reference crates give. CI builds turtl for `thumbv7em-none-eabihf`.
+- The Wycheproof ML-DSA signing cases with given signing randomness now run, through
+  `dsa::sign_with_rng`.
 
 ### Changed
 
+- `rand` and `sha3` are used without their default features, so `rand` no longer brings in `std`.
+  A build with `default-features = false` now leaves out `generate`, `key_gen` and `encapsulate`,
+  and hedged signing in it returns `Error::RandomnessError`: add the `std` or `getrandom` feature
+  to keep them, or use the `*_with_rng` functions.
 - The Valgrind check runs with `--expensive-definedness-checks=yes`, which tracks single bits
   exactly. The default approximation reports a branch in `x25519-dalek` that goes the same way for
   every secret.

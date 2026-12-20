@@ -6,6 +6,7 @@
 use super::SharedSecret;
 use crate::common::hash::shake256;
 use crate::error::{Error, Result};
+use alloc::{string::ToString, vec::Vec};
 use zeroize::Zeroizing;
 
 /// ML-KEM Shell for key derivation and usage

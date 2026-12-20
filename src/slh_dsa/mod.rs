@@ -43,7 +43,8 @@ pub use params::ParameterSet;
 
 use crate::dsa::internal::{prehash_message, pure_message_prefix};
 use crate::error::{Error, Result};
-use rand::{rngs::OsRng, CryptoRng, RngCore};
+use alloc::{format, vec::Vec};
+use rand::{CryptoRng, RngCore};
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 /// SLH-DSA public key: PK.seed and PK.root
@@ -196,8 +197,10 @@ impl KeyPair {
     /// # Errors
     ///
     /// `Error::RandomnessError` if the generator fails
+    #[cfg(feature = "getrandom")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "getrandom")))]
     pub fn generate(parameter_set: ParameterSet) -> Result<Self> {
-        Self::generate_with_rng(parameter_set, &mut OsRng)
+        Self::generate_with_rng(parameter_set, &mut rand::rngs::OsRng)
     }
 
     /// Generate a key pair with the given random number generator
@@ -307,7 +310,8 @@ impl KeyPair {
 /// # Errors
 ///
 /// - `Error::ContextTooLong` if the context has more than 255 bytes
-/// - `Error::RandomnessError` if the random number generator fails
+/// - `Error::RandomnessError` if the random number generator fails, or in
+///   hedged mode without the `getrandom` feature (use [`sign_with_rng`])
 /// - `Error::InvalidPrivateKey` if the key is damaged
 pub fn sign(
     private_key: &PrivateKey,
@@ -316,7 +320,30 @@ pub fn sign(
     mode: SigningMode,
 ) -> Result<Signature> {
     let prefix = pure_message_prefix(context)?;
-    sign_internal(private_key, &[&prefix, message], mode)
+    sign_with_mode(private_key, &[&prefix, message], mode)
+}
+
+/// Sign a message, hedged with randomness from `rng`
+///
+/// The same as [`sign`] in hedged mode, for platforms without an operating
+/// system random number generator, or to choose the generator.
+///
+/// # Errors
+///
+/// - `Error::ContextTooLong` if the context has more than 255 bytes
+/// - `Error::RandomnessError` if `rng` fails
+/// - `Error::InvalidPrivateKey` if the key is damaged
+pub fn sign_with_rng<R>(
+    private_key: &PrivateKey,
+    message: &[u8],
+    context: &[u8],
+    rng: &mut R,
+) -> Result<Signature>
+where
+    R: RngCore + CryptoRng,
+{
+    let prefix = pure_message_prefix(context)?;
+    sign_internal(private_key, &[&prefix, message], Some(rng))
 }
 
 /// Verify a signature made by [`sign`]
@@ -355,7 +382,26 @@ pub fn hash_sign(
     mode: SigningMode,
 ) -> Result<Signature> {
     let message = prehash_message(message, context, hash_function)?;
-    sign_internal(private_key, &[&message], mode)
+    sign_with_mode(private_key, &[&message], mode)
+}
+
+/// Sign the hash of a message (HashSLH-DSA), hedged with randomness from `rng`
+///
+/// # Errors
+///
+/// As for [`sign_with_rng`]
+pub fn hash_sign_with_rng<R>(
+    private_key: &PrivateKey,
+    message: &[u8],
+    context: &[u8],
+    hash_function: HashFunction,
+    rng: &mut R,
+) -> Result<Signature>
+where
+    R: RngCore + CryptoRng,
+{
+    let message = prehash_message(message, context, hash_function)?;
+    sign_internal(private_key, &[&message], Some(rng))
 }
 
 /// Verify a signature made by [`hash_sign`]
@@ -376,10 +422,27 @@ pub fn hash_verify(
     verify_internal(public_key, &[&message], signature)
 }
 
-fn sign_internal(
+/// Hedged signing takes its randomness from the operating system. Without the
+/// `getrandom` feature there is no generator to use, and it fails.
+fn sign_with_mode(
     private_key: &PrivateKey,
     message: &[&[u8]],
     mode: SigningMode,
+) -> Result<Signature> {
+    match mode {
+        SigningMode::Deterministic => sign_internal(private_key, message, None),
+        #[cfg(feature = "getrandom")]
+        SigningMode::Hedged => sign_internal(private_key, message, Some(&mut rand::rngs::OsRng)),
+        #[cfg(not(feature = "getrandom"))]
+        SigningMode::Hedged => Err(Error::RandomnessError),
+    }
+}
+
+/// Signs with randomness from `rng`, or deterministically without one.
+fn sign_internal(
+    private_key: &PrivateKey,
+    message: &[&[u8]],
+    rng: Option<&mut dyn RngCore>,
 ) -> Result<Signature> {
     let parameter_set = private_key.parameter_set;
     let n = parameter_set.seed_size();
@@ -387,9 +450,8 @@ fn sign_internal(
     let mut opt_rand = [0u8; 32];
     let opt_rand = &mut opt_rand[..n];
     opt_rand.copy_from_slice(&private_key.public_key()?.bytes[..n]);
-    if mode == SigningMode::Hedged {
-        OsRng
-            .try_fill_bytes(opt_rand)
+    if let Some(rng) = rng {
+        rng.try_fill_bytes(opt_rand)
             .map_err(|_| Error::RandomnessError)?;
     }
     let bytes = internal::sign(

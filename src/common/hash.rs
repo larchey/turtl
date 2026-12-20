@@ -3,6 +3,7 @@
 //! This module provides wrappers around SHAKE and SHA3 hash functions
 //! used in both ML-KEM and ML-DSA algorithms.
 
+use alloc::{vec, vec::Vec};
 use sha3::{
     digest::{ExtendableOutput, Update, XofReader},
     Digest, Sha3_256, Sha3_512, Shake128, Shake256,

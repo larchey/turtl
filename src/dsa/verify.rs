@@ -51,7 +51,8 @@ pub fn hash_verify(
     )
 }
 
-#[cfg(test)]
+// These tests sign with the operating system's random number generator.
+#[cfg(all(test, feature = "getrandom"))]
 mod tests {
     use super::*;
     use crate::dsa::{key_gen, sign, ParameterSet, SigningMode};

@@ -5,6 +5,7 @@
 use super::sign::{hash_sign, sign};
 use super::{HashFunction, PrivateKey, Signature, SigningMode};
 use crate::error::{Error, Result};
+use alloc::vec::Vec;
 
 /// ML-DSA Stamp for streamlined document signing
 #[derive(Clone, Debug)]
@@ -71,7 +72,8 @@ impl Stamp {
     }
 }
 
-#[cfg(test)]
+// These tests sign with the operating system's random number generator.
+#[cfg(all(test, feature = "getrandom"))]
 mod tests {
     use super::*;
     use crate::dsa::{key_gen, verify, ParameterSet};

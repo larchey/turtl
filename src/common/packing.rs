@@ -3,6 +3,7 @@
 //!
 //! The running time depends only on the width, never on the values.
 
+use alloc::vec::Vec;
 use zeroize::Zeroizing;
 
 /// Append `coeffs` to `out`, `bits` bits each. Every value must fit.

@@ -31,7 +31,8 @@
 
 use crate::kem::{self, ParameterSet::MlKem768, SharedSecret};
 use crate::{Error, Result};
-use rand::{rngs::OsRng, RngCore};
+use alloc::vec::Vec;
+use rand::{CryptoRng, RngCore};
 use sha3::digest::{ExtendableOutput, Update, XofReader};
 use sha3::{Digest, Sha3_256, Shake256};
 use x25519_dalek::{x25519, X25519_BASEPOINT_BYTES};
@@ -169,10 +170,20 @@ impl KeyPair {
     /// # Errors
     ///
     /// `Error::RandomnessError` if the system random number generator fails.
+    #[cfg(feature = "getrandom")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "getrandom")))]
     pub fn generate() -> Result<Self> {
+        Self::generate_with_rng(&mut rand::rngs::OsRng)
+    }
+
+    /// Generate a key pair from a seed drawn from `rng`.
+    ///
+    /// # Errors
+    ///
+    /// `Error::RandomnessError` if `rng` fails.
+    pub fn generate_with_rng<R: RngCore + CryptoRng>(rng: &mut R) -> Result<Self> {
         let mut seed = Zeroizing::new([0u8; 32]);
-        OsRng
-            .try_fill_bytes(seed.as_mut())
+        rng.try_fill_bytes(seed.as_mut())
             .map_err(|_| Error::RandomnessError)?;
         Self::from_seed(&seed)
     }
@@ -236,17 +247,31 @@ fn combiner(ss_m: &SharedSecret, ss_x: &[u8; 32], ct_x: &[u8], pk_x: &[u8]) -> S
 /// # Errors
 ///
 /// `Error::RandomnessError` if the system random number generator fails.
+#[cfg(feature = "getrandom")]
+#[cfg_attr(docsrs, doc(cfg(feature = "getrandom")))]
 pub fn encapsulate(public_key: &PublicKey) -> Result<(Ciphertext, SharedSecret)> {
+    encapsulate_with_rng(public_key, &mut rand::rngs::OsRng)
+}
+
+/// Encapsulate a fresh shared secret to `public_key`, with randomness from
+/// `rng`.
+///
+/// # Errors
+///
+/// `Error::RandomnessError` if `rng` fails.
+pub fn encapsulate_with_rng<R: RngCore + CryptoRng>(
+    public_key: &PublicKey,
+    rng: &mut R,
+) -> Result<(Ciphertext, SharedSecret)> {
     let mut seed = Zeroizing::new([0u8; ENCAPSULATION_SEED_SIZE]);
-    OsRng
-        .try_fill_bytes(seed.as_mut())
+    rng.try_fill_bytes(seed.as_mut())
         .map_err(|_| Error::RandomnessError)?;
     encapsulate_deterministic(public_key, &seed)
 }
 
 /// Encapsulate with caller-supplied randomness (EncapsulateDerand): the
 /// ML-KEM message, then the ephemeral X25519 scalar. For test vectors; use
-/// [`encapsulate`] otherwise.
+/// `encapsulate` or [`encapsulate_with_rng`] otherwise.
 pub fn encapsulate_deterministic(
     public_key: &PublicKey,
     seed: &[u8; ENCAPSULATION_SEED_SIZE],

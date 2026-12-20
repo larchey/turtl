@@ -3,6 +3,7 @@
 //! This module defines the error types used throughout the TURTL cryptographic library.
 //! All operations return a `Result<T, Error>` type, allowing for proper error handling.
 
+use alloc::string::String;
 use core::fmt;
 
 /// Error type for the TURTL library.
@@ -124,7 +125,7 @@ impl fmt::Display for Error {
     }
 }
 
-impl std::error::Error for Error {}
+impl core::error::Error for Error {}
 
 /// Result type for the TURTL library
 pub type Result<T> = core::result::Result<T, Error>;

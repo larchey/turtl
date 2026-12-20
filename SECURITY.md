@@ -27,8 +27,9 @@ turtl is checked against the `fips203`, `fips204` and `fips205` reference implem
 - **SLH-DSA** (`tests/slh_dsa.rs`): the same signatures as the reference, each verifies the
   other's, both agree on damaged ones, and every hash value of a signature is checked.
 - **Project Wycheproof vectors** (`tests/wycheproof.rs`): edge cases and known attack inputs, such as
-  malformed hints, norm violations and long rejection loops. Cases that need an external mu or
-  caller-supplied signing randomness are skipped, as the public API has neither.
+  malformed hints, norm violations and long rejection loops. Cases with given signing randomness
+  run through `dsa::sign_with_rng`. Cases that need an external mu are skipped, as the public API
+  has no entry point for it.
 - **Interoperability** (`tests/fips_interop.rs`): each implementation encapsulates to and
   verifies signatures from the other, including SHAKE128 HashML-DSA.
 - **Adversarial differential testing** (`tests/adversarial.rs`, `fuzz/`): attacker-controlled
@@ -37,7 +38,8 @@ turtl is checked against the `fips203`, `fips204` and `fips205` reference implem
 
 ### Dependencies
 
-Runtime dependencies are `sha3`, `sha2` (SLH-DSA SHA-2 sets), `rand` (OS RNG) and `zeroize`, plus
+Runtime dependencies are `sha3`, `sha2` (SLH-DSA SHA-2 sets), `rand` (generator traits, and the
+OS generator through `getrandom` with the default `std` feature) and `zeroize`, plus
 `x25519-dalek` with the optional `xwing` feature and `pkcs8` (with `der`, `spki`, `const-oid`,
 `pem-rfc7468` and `base64ct`) with the optional `pkcs8` feature. CI runs `cargo audit` against the
 RustSec advisory database on every change and daily, and checks packaging with `--locked`.
@@ -55,7 +57,9 @@ RustSec advisory database on every change and daily, and checks packaging with `
   the expanded key must be the one the seed gives (a constant-time comparison). A publicKey field
   must match. SubjectPublicKeyInfo import runs the checks of `PublicKey::new`.
 - `dsa::verify` / `hash_verify` return `Ok(false)` for any malformed or invalid signature.
-- A failing random number generator returns `Error::RandomnessError`.
+- A failing random number generator returns `Error::RandomnessError`, and so does hedged signing
+  through `sign` or `hash_sign` without the `getrandom` feature: it never falls back to
+  deterministic signing.
 - Context strings longer than 255 bytes are rejected with `Error::ContextTooLong`.
 
 ### Side channels

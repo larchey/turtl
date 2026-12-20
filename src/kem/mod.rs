@@ -57,6 +57,7 @@
 //! ```
 
 use crate::error::{Error, Result};
+use alloc::vec::Vec;
 // Import only what we need
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
@@ -605,6 +606,8 @@ impl SharedSecret {
 /// # Reference
 ///
 /// FIPS 203 Section 7.1 - ML-KEM.KeyGen
+#[cfg(feature = "getrandom")]
+#[cfg_attr(docsrs, doc(cfg(feature = "getrandom")))]
 pub fn key_gen(parameter_set: ParameterSet) -> Result<(PublicKey, PrivateKey)> {
     let keypair = keypair::generate(parameter_set)?;
     Ok((keypair.public_key(), keypair.private_key()))
@@ -658,13 +661,34 @@ pub fn key_gen(parameter_set: ParameterSet) -> Result<(PublicKey, PrivateKey)> {
 /// # Reference
 ///
 /// FIPS 203 Section 7.2 - ML-KEM.Encaps
+#[cfg(feature = "getrandom")]
+#[cfg_attr(docsrs, doc(cfg(feature = "getrandom")))]
 pub fn encapsulate(public_key: &PublicKey) -> Result<(Ciphertext, SharedSecret)> {
     encapsulate::encapsulate(public_key)
 }
 
+/// Encapsulate a shared secret using a public key, with `rng`.
+///
+/// The same as `encapsulate()`, for platforms without an
+/// operating system random number generator, or to choose the generator.
+///
+/// # Errors
+///
+/// `Error::RandomnessError` if `rng` fails.
+pub fn encapsulate_with_rng<R>(
+    public_key: &PublicKey,
+    rng: &mut R,
+) -> Result<(Ciphertext, SharedSecret)>
+where
+    R: rand::RngCore + rand::CryptoRng,
+{
+    encapsulate::encapsulate_with_rng(public_key, rng)
+}
+
 /// Encapsulate using a caller-supplied 32-byte message `m` instead of fresh
 /// randomness. This is the deterministic, KAT-reproducible entry point
-/// (FIPS 203 ML-KEM.Encaps_internal); for normal use call [`encapsulate()`](fn@encapsulate).
+/// (FIPS 203 ML-KEM.Encaps_internal); for normal use call `encapsulate()` or
+/// [`encapsulate_with_rng`].
 pub fn encapsulate_deterministic(
     public_key: &PublicKey,
     message: &[u8; 32],
