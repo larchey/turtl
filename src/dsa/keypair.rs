@@ -5,7 +5,9 @@
 use super::internal::{keys_match, seed_to_keypair};
 use super::{ParameterSet, PrivateKey, PublicKey};
 use crate::error::{Error, Result};
-use rand::{rngs::OsRng, CryptoRng, RngCore};
+#[cfg(feature = "getrandom")]
+use rand::rngs::OsRng;
+use rand::{CryptoRng, RngCore};
 use zeroize::Zeroizing;
 
 /// ML-DSA key pair
@@ -18,9 +20,20 @@ pub struct KeyPair {
 }
 
 impl KeyPair {
-    /// Generate a new ML-DSA key pair
+    /// Generate a new ML-DSA key pair with the operating system's random
+    /// number generator
+    #[cfg(feature = "getrandom")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "getrandom")))]
     pub fn generate(parameter_set: ParameterSet) -> Result<Self> {
         generate(parameter_set)
+    }
+
+    /// Generate a new ML-DSA key pair with `rng`
+    pub fn generate_with_rng<R>(parameter_set: ParameterSet, rng: &mut R) -> Result<Self>
+    where
+        R: RngCore + CryptoRng,
+    {
+        generate_with_rng(parameter_set, rng)
     }
 
     /// Create a new key pair from existing public and private keys
@@ -77,7 +90,10 @@ impl KeyPair {
     }
 }
 
-/// Generate a new ML-DSA key pair
+/// Generate a new ML-DSA key pair with the operating system's random number
+/// generator
+#[cfg(feature = "getrandom")]
+#[cfg_attr(docsrs, doc(cfg(feature = "getrandom")))]
 pub fn generate(parameter_set: ParameterSet) -> Result<KeyPair> {
     // Generate a random 32-byte seed
     generate_with_rng(parameter_set, &mut OsRng)

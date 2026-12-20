@@ -147,12 +147,35 @@ fn ml_dsa_verify() {
     }
 }
 
-/// Deterministic signing must give the expected signature. Cases that supply
-/// only mu, or the signing randomness, have no public entry point in turtl.
+/// A generator that gives out exactly the bytes it was made with, once.
+struct Fixed(Vec<u8>);
+
+impl rand::RngCore for Fixed {
+    fn next_u32(&mut self) -> u32 {
+        unimplemented!("signing draws bytes")
+    }
+    fn next_u64(&mut self) -> u64 {
+        unimplemented!("signing draws bytes")
+    }
+    fn fill_bytes(&mut self, dest: &mut [u8]) {
+        assert_eq!(dest.len(), self.0.len(), "rnd is 32 bytes");
+        dest.copy_from_slice(&self.0);
+        self.0.clear();
+    }
+    fn try_fill_bytes(&mut self, dest: &mut [u8]) -> core::result::Result<(), rand::Error> {
+        self.fill_bytes(dest);
+        Ok(())
+    }
+}
+
+impl rand::CryptoRng for Fixed {}
+
+/// Signing must give the expected signature: deterministic, or hedged with the
+/// case's randomness. Cases that supply only mu have no public entry point in
+/// turtl.
 fn sign(t: &Value, key: Result<dsa::PrivateKey>) -> Option<bool> {
-    if !has(t, "msg") || has(t, "rnd") {
-        let flags = t["flags"].to_string();
-        assert!(flags.contains("Internal") || flags.contains("Randomized"));
+    if !has(t, "msg") {
+        assert!(t["flags"].to_string().contains("Internal"));
         return None;
     }
     let ctx = if has(t, "ctx") {
@@ -160,8 +183,14 @@ fn sign(t: &Value, key: Result<dsa::PrivateKey>) -> Option<bool> {
     } else {
         vec![]
     };
-    let mode = dsa::SigningMode::Deterministic;
-    let sig = key.and_then(|sk| dsa::sign(&sk, &bytes(t, "msg"), &ctx, mode));
+    let msg = bytes(t, "msg");
+    let sig = key.and_then(|sk| {
+        if has(t, "rnd") {
+            dsa::sign_with_rng(&sk, &msg, &ctx, &mut Fixed(bytes(t, "rnd")))
+        } else {
+            dsa::sign(&sk, &msg, &ctx, dsa::SigningMode::Deterministic)
+        }
+    });
     Some(sig.is_ok_and(|s| s.as_bytes() == bytes(t, "sig")))
 }
 

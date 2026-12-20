@@ -468,7 +468,8 @@ impl rand::RngCore for BrokenRng {
         panic!("infallible RNG call")
     }
     fn try_fill_bytes(&mut self, _: &mut [u8]) -> Result<(), rand::Error> {
-        Err(rand::Error::new("broken"))
+        let code = core::num::NonZeroU32::new(rand::Error::CUSTOM_START).unwrap();
+        Err(rand::Error::from(code))
     }
 }
 
@@ -485,6 +486,36 @@ fn test_rng_failure_is_an_error() {
         dsa::keypair::generate_with_rng(DsaParameterSet::MlDsa65, &mut BrokenRng),
         Err(Error::RandomnessError)
     ));
+
+    // Every other function that takes a generator.
+    let fail = |r: Result<(), Error>| assert_eq!(r, Err(Error::RandomnessError));
+    let kem_pair =
+        turtl::kem::KeyPair::from_seeds(&[1; 32], &[2; 32], KemParameterSet::MlKem512).unwrap();
+    fail(turtl::kem::encapsulate_with_rng(&kem_pair.public_key(), &mut BrokenRng).map(drop));
+    fail(
+        turtl::kem::KeyPair::generate_with_rng(KemParameterSet::MlKem512, &mut BrokenRng).map(drop),
+    );
+    let dsa_sk = dsa::KeyPair::from_seed(&[3; 32], DsaParameterSet::MlDsa44)
+        .unwrap()
+        .private_key();
+    fail(dsa::sign_with_rng(&dsa_sk, b"m", b"", &mut BrokenRng).map(drop));
+    let hash = dsa::HashFunction::SHA3_256;
+    fail(dsa::hash_sign_with_rng(&dsa_sk, b"m", b"", hash, &mut BrokenRng).map(drop));
+    fail(dsa::KeyPair::generate_with_rng(DsaParameterSet::MlDsa44, &mut BrokenRng).map(drop));
+    let slh = turtl::slh_dsa::ParameterSet::SlhDsaShake128f;
+    fail(turtl::slh_dsa::KeyPair::generate_with_rng(slh, &mut BrokenRng).map(drop));
+    let slh_sk = turtl::slh_dsa::KeyPair::from_seeds(&[4; 16], &[5; 16], &[6; 16], slh)
+        .unwrap()
+        .private_key();
+    fail(turtl::slh_dsa::sign_with_rng(&slh_sk, b"m", b"", &mut BrokenRng).map(drop));
+    fail(turtl::slh_dsa::hash_sign_with_rng(&slh_sk, b"m", b"", hash, &mut BrokenRng).map(drop));
+    #[cfg(feature = "xwing")]
+    {
+        use turtl::xwing;
+        fail(xwing::KeyPair::generate_with_rng(&mut BrokenRng).map(drop));
+        let pk = xwing::KeyPair::from_seed(&[7; 32]).unwrap().public_key();
+        fail(xwing::encapsulate_with_rng(&pk, &mut BrokenRng).map(drop));
+    }
 }
 
 /// Key pairs made with the deprecated `from_seed` can be recreated with

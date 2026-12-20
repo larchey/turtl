@@ -7,6 +7,7 @@ use crate::common::hash;
 use crate::error::{Error, Result};
 use crate::kem::{Ciphertext, ParameterSet, PrivateKey, PublicKey, SharedSecret};
 use crate::security::declassify::declassify_slice;
+use alloc::vec::Vec;
 use zeroize::Zeroizing;
 
 pub mod bits;
@@ -134,12 +135,16 @@ pub(crate) fn ml_kem_decaps_internal(
     Ok(k)
 }
 
-pub(crate) fn encapsulate_internal(public_key: &PublicKey) -> Result<(Ciphertext, SharedSecret)> {
-    // Generate a random 32-byte message
-    use rand::{rngs::OsRng, RngCore};
+pub(crate) fn encapsulate_internal<R>(
+    public_key: &PublicKey,
+    rng: &mut R,
+) -> Result<(Ciphertext, SharedSecret)>
+where
+    R: rand::RngCore + rand::CryptoRng,
+{
+    // A random 32-byte message
     let mut m = Zeroizing::new([0u8; 32]);
-    OsRng
-        .try_fill_bytes(m.as_mut())
+    rng.try_fill_bytes(m.as_mut())
         .map_err(|_| Error::RandomnessError)?;
 
     encapsulate_deterministic_internal(public_key, &m)

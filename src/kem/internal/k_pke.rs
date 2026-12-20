@@ -10,6 +10,7 @@ use crate::common::{hash, ntt::NTTContext, poly::Polynomial};
 use crate::error::{Error, Result};
 use crate::kem::ParameterSet;
 use crate::security::declassify::declassify;
+use alloc::{format, string::ToString, vec, vec::Vec};
 use zeroize::Zeroizing;
 
 use super::bits;

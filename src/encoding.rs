@@ -6,6 +6,7 @@
 //! ML-KEM and ML-DSA wrap it in a CHOICE of seed, expanded key or both, while
 //! SLH-DSA puts the raw key in the OCTET STRING.
 
+use alloc::vec::Vec;
 use pkcs8::der::asn1::{AnyRef, BitStringRef, OctetStringRef};
 use pkcs8::der::{Decode, Encode, Reader, SliceReader, Tag, TagNumber, Tagged};
 use pkcs8::spki::{AlgorithmIdentifierRef, SubjectPublicKeyInfoRef};

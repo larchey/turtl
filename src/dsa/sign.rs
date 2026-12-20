@@ -5,7 +5,7 @@
 use super::internal::{ml_dsa_hash_sign_internal, ml_dsa_sign_internal, pure_message_prefix};
 use super::{HashFunction, PrivateKey, Signature, SigningMode};
 use crate::error::{Error, Result};
-use rand::{rngs::OsRng, RngCore};
+use rand::{CryptoRng, RngCore};
 use zeroize::Zeroizing;
 
 /// Sign a message using ML-DSA
@@ -15,15 +15,37 @@ pub fn sign(
     context: &[u8],
     mode: SigningMode,
 ) -> Result<Signature> {
-    let rnd = signing_randomness(mode)?;
+    let rnd = mode_randomness(mode)?;
+    sign_with_randomness(private_key, message, context, &rnd)
+}
 
+/// Sign a message using ML-DSA, hedged with randomness from `rng`
+pub fn sign_with_rng<R>(
+    private_key: &PrivateKey,
+    message: &[u8],
+    context: &[u8],
+    rng: &mut R,
+) -> Result<Signature>
+where
+    R: RngCore + CryptoRng,
+{
+    let rnd = rng_randomness(rng)?;
+    sign_with_randomness(private_key, message, context, &rnd)
+}
+
+fn sign_with_randomness(
+    private_key: &PrivateKey,
+    message: &[u8],
+    context: &[u8],
+    rnd: &[u8; 32],
+) -> Result<Signature> {
     let prefix = pure_message_prefix(context)?;
 
     // Call internal signing function
     let signature_bytes = ml_dsa_sign_internal(
         private_key.as_bytes(),
         &[&prefix, message],
-        &rnd,
+        rnd,
         private_key.parameter_set(),
     )?;
 
@@ -39,15 +61,40 @@ pub fn hash_sign(
     hash_function: HashFunction,
     mode: SigningMode,
 ) -> Result<Signature> {
-    let rnd = signing_randomness(mode)?;
+    let rnd = mode_randomness(mode)?;
+    hash_sign_with_randomness(private_key, message, context, hash_function, &rnd)
+}
 
+/// Sign a message with pre-hashing using ML-DSA, hedged with randomness from
+/// `rng`
+pub fn hash_sign_with_rng<R>(
+    private_key: &PrivateKey,
+    message: &[u8],
+    context: &[u8],
+    hash_function: HashFunction,
+    rng: &mut R,
+) -> Result<Signature>
+where
+    R: RngCore + CryptoRng,
+{
+    let rnd = rng_randomness(rng)?;
+    hash_sign_with_randomness(private_key, message, context, hash_function, &rnd)
+}
+
+fn hash_sign_with_randomness(
+    private_key: &PrivateKey,
+    message: &[u8],
+    context: &[u8],
+    hash_function: HashFunction,
+    rnd: &[u8; 32],
+) -> Result<Signature> {
     // Call internal hash-then-sign function
     let signature_bytes = ml_dsa_hash_sign_internal(
         private_key.as_bytes(),
         message,
         context,
         hash_function,
-        &rnd,
+        rnd,
         private_key.parameter_set(),
     )?;
 
@@ -55,18 +102,29 @@ pub fn hash_sign(
     Signature::new(signature_bytes, private_key.parameter_set())
 }
 
-/// Fresh randomness for hedged signing, zeros for deterministic signing.
-fn signing_randomness(mode: SigningMode) -> Result<Zeroizing<[u8; 32]>> {
-    let mut rnd = Zeroizing::new([0u8; 32]);
-    if let SigningMode::Hedged = mode {
-        OsRng
-            .try_fill_bytes(rnd.as_mut())
-            .map_err(|_| Error::RandomnessError)?;
+/// Fresh randomness from the operating system for hedged signing, zeros for
+/// deterministic signing. Without the `getrandom` feature there is no
+/// generator to use, and hedged signing fails.
+fn mode_randomness(mode: SigningMode) -> Result<Zeroizing<[u8; 32]>> {
+    match mode {
+        SigningMode::Deterministic => Ok(Zeroizing::new([0u8; 32])),
+        #[cfg(feature = "getrandom")]
+        SigningMode::Hedged => rng_randomness(&mut rand::rngs::OsRng),
+        #[cfg(not(feature = "getrandom"))]
+        SigningMode::Hedged => Err(Error::RandomnessError),
     }
+}
+
+/// Fresh randomness from `rng`.
+fn rng_randomness<R: RngCore + CryptoRng>(rng: &mut R) -> Result<Zeroizing<[u8; 32]>> {
+    let mut rnd = Zeroizing::new([0u8; 32]);
+    rng.try_fill_bytes(rnd.as_mut())
+        .map_err(|_| Error::RandomnessError)?;
     Ok(rnd)
 }
 
-#[cfg(test)]
+// These tests sign with the operating system's random number generator.
+#[cfg(all(test, feature = "getrandom"))]
 mod tests {
     use super::*;
     use crate::dsa::{key_gen, verify, ParameterSet};

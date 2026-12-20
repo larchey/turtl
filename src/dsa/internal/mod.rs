@@ -10,6 +10,7 @@ use crate::common::{hash, ntt::NTTContext, poly::Polynomial};
 use crate::dsa::{HashFunction, ParameterSet, PrivateKey, PublicKey};
 use crate::error::{Error, Result};
 use crate::security::declassify::{declassify, declassify_slice};
+use alloc::{format, string::ToString, vec, vec::Vec};
 use zeroize::Zeroizing;
 
 /// Generate a keypair from a seed.

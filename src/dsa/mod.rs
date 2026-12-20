@@ -71,6 +71,7 @@
 //! against fault attacks.
 
 use crate::error::{Error, Result};
+use alloc::vec::Vec;
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 #[cfg(feature = "pkcs8")]
@@ -135,6 +136,10 @@ pub use params::ParameterSet;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SigningMode {
     /// Default mode that uses fresh randomness for protection against side-channel attacks
+    ///
+    /// The randomness comes from the operating system, through the `getrandom`
+    /// feature. Without it, signing in this mode returns
+    /// `Error::RandomnessError`: use `sign_with_rng` or `hash_sign_with_rng`.
     Hedged,
     /// Deterministic mode that does not use fresh randomness
     Deterministic,
@@ -681,6 +686,8 @@ pub enum HashFunction {
 /// # Reference
 ///
 /// FIPS 204 Section 5.1 - ML-DSA.KeyGen
+#[cfg(feature = "getrandom")]
+#[cfg_attr(docsrs, doc(cfg(feature = "getrandom")))]
 pub fn key_gen(parameter_set: ParameterSet) -> Result<(PublicKey, PrivateKey)> {
     let keypair = keypair::generate(parameter_set)?;
     Ok((keypair.public_key(), keypair.private_key()))
@@ -744,6 +751,27 @@ pub fn sign(
     mode: SigningMode,
 ) -> Result<Signature> {
     sign::sign(private_key, message, context, mode)
+}
+
+/// Sign a message, hedged with randomness from `rng`.
+///
+/// The same as [`sign()`](fn@sign) in hedged mode, for platforms without an
+/// operating system random number generator, or to choose the generator.
+///
+/// # Errors
+///
+/// - `Error::ContextTooLong` if the context has more than 255 bytes
+/// - `Error::RandomnessError` if `rng` fails
+pub fn sign_with_rng<R>(
+    private_key: &PrivateKey,
+    message: &[u8],
+    context: &[u8],
+    rng: &mut R,
+) -> Result<Signature>
+where
+    R: rand::RngCore + rand::CryptoRng,
+{
+    sign::sign_with_rng(private_key, message, context, rng)
 }
 
 /// Verify a signature.
@@ -881,6 +909,28 @@ pub fn hash_sign(
     mode: SigningMode,
 ) -> Result<Signature> {
     sign::hash_sign(private_key, message, context, hash_function, mode)
+}
+
+/// Sign a message with pre-hashing, hedged with randomness from `rng`.
+///
+/// The same as [`hash_sign`] in hedged mode, for platforms without an
+/// operating system random number generator, or to choose the generator.
+///
+/// # Errors
+///
+/// - `Error::ContextTooLong` if the context has more than 255 bytes
+/// - `Error::RandomnessError` if `rng` fails
+pub fn hash_sign_with_rng<R>(
+    private_key: &PrivateKey,
+    message: &[u8],
+    context: &[u8],
+    hash_function: HashFunction,
+    rng: &mut R,
+) -> Result<Signature>
+where
+    R: rand::RngCore + rand::CryptoRng,
+{
+    sign::hash_sign_with_rng(private_key, message, context, hash_function, rng)
 }
 
 /// Verify a signature with pre-hashing.
