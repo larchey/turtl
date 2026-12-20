@@ -1,4 +1,4 @@
-//! Adversarial differential oracles: turtl vs. the `fips203` / `fips204`
+//! Adversarial differential oracles: turtl vs. the `fips203` / `fips204` / `fips205`
 //! reference implementations on attacker-controlled bytes.
 //!
 //! Every oracle takes raw input bytes, interprets the first byte as a parameter
@@ -14,8 +14,9 @@
 
 use fips203::traits::{Decaps as _, Encaps as _, KeyGen as _, SerDes as _};
 use fips204::traits::{KeyGen as _, SerDes as _, Signer as _, Verifier as _};
+use fips205::traits::{SerDes as _, Signer as _, Verifier as _};
 use std::sync::OnceLock;
-use turtl::{dsa, kem};
+use turtl::{dsa, kem, slh_dsa};
 
 const KEM_D: [u8; 32] = [0x5a; 32];
 const KEM_Z: [u8; 32] = [0xa5; 32];
@@ -373,6 +374,130 @@ pub fn dsa_sk(data: &[u8]) -> bool {
     [dsa_sk_44, dsa_sk_65, dsa_sk_87][sel as usize](rest)
 }
 
+// --------------------------------------------------------------- SLH-DSA ----
+
+/// The context of the genuine SLH-DSA signatures.
+const SLH_CTX: &[u8] = b"ctx";
+
+macro_rules! slh_oracle {
+    ($refmod:path, $ps:expr, $verify:ident) => {
+        /// Edit the signature, public key, message or context of a genuine
+        /// signature, or supply all of the signature. turtl's verdict must equal
+        /// the reference's, and nothing but the genuine input may verify.
+        fn $verify(data: &[u8]) -> bool {
+            use $refmod as r;
+            let Some((&mode, payload)) = data.split_first() else {
+                return false;
+            };
+            static GENUINE: OnceLock<([u8; r::PK_LEN], Vec<u8>)> = OnceLock::new();
+            let (good_pk, good_sig) = GENUINE.get_or_init(|| {
+                let n = r::PK_LEN / 2;
+                // PK.root from turtl: `tests/slh_dsa.rs` checks it.
+                let kp = slh_dsa::KeyPair::from_seeds(&vec![1; n], &vec![2; n], &vec![3; n], $ps)
+                    .unwrap();
+                let sk = kp.private_key().as_bytes().try_into().unwrap();
+                let sig = r::PrivateKey::try_from_bytes(sk)
+                    .unwrap()
+                    .try_sign_with_rng(&mut rand::rngs::OsRng, FIXED_MSG, SLH_CTX, false)
+                    .unwrap();
+                (kp.public_key().as_bytes().try_into().unwrap(), sig.to_vec())
+            });
+
+            let (mut pk, mut sig) = (*good_pk, good_sig.clone());
+            let (mut msg, mut ctx) = (FIXED_MSG, SLH_CTX);
+            match mode % 8 {
+                0 => sig = payload.to_vec(),
+                1 => apply_edits(&mut pk, payload),
+                2 => msg = payload,
+                3 => ctx = payload,
+                _ => apply_edits(&mut sig, payload),
+            }
+            let turtl_sig = slh_dsa::Signature::new(sig.clone(), $ps);
+            let Ok(sig_arr) = <[u8; r::SIG_LEN]>::try_from(&sig[..]) else {
+                assert!(turtl_sig.is_err(), "turtl accepted {} bytes", sig.len());
+                return false;
+            };
+            let turtl_sig = turtl_sig.expect("turtl rejected a correctly sized signature");
+            let turtl_pk = slh_dsa::PublicKey::new(pk.to_vec(), $ps).unwrap();
+            let ref_pk = r::PublicKey::try_from_bytes(pk).unwrap();
+
+            // A pure signature must never pass as a pre-hash one.
+            let hashed = mode & 0x80 != 0;
+            let (verdict, ref_ok) = if hashed {
+                let hash = slh_dsa::HashFunction::SHAKE256;
+                (
+                    slh_dsa::hash_verify(&turtl_pk, msg, &turtl_sig, ctx, hash),
+                    ref_pk.hash_verify(
+                        &turtl::common::hash::shake256(msg, 64),
+                        &sig_arr,
+                        ctx,
+                        &fips205::pre_hash::SHAKE_256,
+                    ),
+                )
+            } else {
+                (
+                    slh_dsa::verify(&turtl_pk, msg, &turtl_sig, ctx),
+                    ref_pk.verify(msg, &sig_arr, ctx),
+                )
+            };
+            if ctx.len() > 255 {
+                assert_eq!(verdict, Err(turtl::Error::ContextTooLong));
+                return false;
+            }
+            let genuine = pk == *good_pk && sig == *good_sig && msg == FIXED_MSG && ctx == SLH_CTX;
+            assert_eq!(verdict, Ok(ref_ok), "verdict differs from reference");
+            assert_eq!(ref_ok, genuine && !hashed, "forgery");
+            true
+        }
+    };
+}
+
+slh_oracle!(
+    fips205::slh_dsa_shake_128f,
+    slh_dsa::ParameterSet::SlhDsaShake128f,
+    slh_verify_128f
+);
+slh_oracle!(
+    fips205::slh_dsa_shake_192f,
+    slh_dsa::ParameterSet::SlhDsaShake192f,
+    slh_verify_192f
+);
+slh_oracle!(
+    fips205::slh_dsa_shake_256f,
+    slh_dsa::ParameterSet::SlhDsaShake256f,
+    slh_verify_256f
+);
+slh_oracle!(
+    fips205::slh_dsa_shake_128s,
+    slh_dsa::ParameterSet::SlhDsaShake128s,
+    slh_verify_128s
+);
+slh_oracle!(
+    fips205::slh_dsa_shake_192s,
+    slh_dsa::ParameterSet::SlhDsaShake192s,
+    slh_verify_192s
+);
+slh_oracle!(
+    fips205::slh_dsa_shake_256s,
+    slh_dsa::ParameterSet::SlhDsaShake256s,
+    slh_verify_256s
+);
+
+/// The selector counts the `f` sets first, then the `s` sets.
+pub fn slh_verify(data: &[u8]) -> bool {
+    let Some((sel, rest)) = data.split_first() else {
+        return false;
+    };
+    [
+        slh_verify_128f,
+        slh_verify_192f,
+        slh_verify_256f,
+        slh_verify_128s,
+        slh_verify_192s,
+        slh_verify_256s,
+    ][*sel as usize % 6](rest)
+}
+
 // ------------------------------------------------------- libFuzzer entry ----
 //
 // Raw fuzzer bytes almost never have the exact length an oracle needs, so fed
@@ -519,4 +644,16 @@ pub fn fuzz_dsa_sk(data: &[u8]) -> bool {
     };
     let sk = reshape(mode, payload, &bases().dsa[sel as usize][1]);
     dsa_sk(&tagged(sel, &sk))
+}
+
+pub fn fuzz_slh_verify(data: &[u8]) -> bool {
+    // Every mode but 0 already yields a signature of the right length.
+    match data {
+        [sel, mode, payload @ ..] if mode % 8 == 0 => {
+            let len = [17088, 35664, 49856, 7856, 16224, 29792][*sel as usize % 6];
+            let sig = reshape(mode >> 3, payload, &vec![0u8; len]);
+            slh_verify(&[&[*sel, *mode], &sig[..]].concat())
+        }
+        _ => slh_verify(data),
+    }
 }

@@ -25,6 +25,7 @@ All notable changes to this project are documented in this file. The format foll
 
 - SLH-DSA (FIPS 205) in the new module `slh_dsa`, with the six SHAKE parameter sets, pure and
   pre-hash signing. The SHA-2 sets are not included.
+- Adversarial tests and a fuzz target for SLH-DSA: forged signatures, keys, messages and contexts.
 - Tests that hedged signing, key generation and encapsulation use fresh randomness, and that
   polynomials and shared secrets are wiped from the heap.
 - The Valgrind check now covers ML-DSA, key generation and key loading, at four optimization

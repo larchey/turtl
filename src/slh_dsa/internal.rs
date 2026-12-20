@@ -109,12 +109,14 @@ impl Scheme<'_> {
     }
 
     /// Walks a chain from position `start` to `end` (Algorithm 5).
-    fn chain(&self, mut x: Node, start: u32, end: u32, address: &mut Address) -> Node {
+    ///
+    /// In place, so that the caller's `Zeroizing` also covers the values in
+    /// between: whoever knows an early one can forge.
+    fn chain(&self, x: &mut Node, start: u32, end: u32, address: &mut Address) {
         for i in start..end {
             address.set_hash_or_index(i);
-            x = self.hash(address, &x[..self.p.n]);
+            *x = self.hash(address, &x[..self.p.n]);
         }
-        x
     }
 
     /// The message in base 16, followed by its checksum.
@@ -145,10 +147,10 @@ impl Scheme<'_> {
         let mut address = at.with(Kind::WotsHash, leaf);
         let mut ends = Vec::with_capacity(self.p.wots_len() * self.p.n);
         for i in 0..self.p.wots_len() as u32 {
-            let secret = self.wots_secret(sk_seed, at, leaf, i);
+            let mut link = self.wots_secret(sk_seed, at, leaf, i);
             address.set_chain_or_height(i);
-            let end = self.chain(*secret, 0, CHAIN, &mut address);
-            ends.extend_from_slice(&end[..self.p.n]);
+            self.chain(&mut link, 0, CHAIN, &mut address);
+            ends.extend_from_slice(&link[..self.p.n]);
         }
         self.wots_compress(&ends, at, leaf)
     }
@@ -164,9 +166,9 @@ impl Scheme<'_> {
     ) {
         let mut address = at.with(Kind::WotsHash, leaf);
         for (i, digit) in (0..).zip(self.wots_digits(message)) {
-            let secret = self.wots_secret(sk_seed, at, leaf, i);
+            let mut link = self.wots_secret(sk_seed, at, leaf, i);
             address.set_chain_or_height(i);
-            let link = self.chain(*secret, 0, digit, &mut address);
+            self.chain(&mut link, 0, digit, &mut address);
             out.extend_from_slice(&link[..self.p.n]);
         }
     }
@@ -184,8 +186,9 @@ impl Scheme<'_> {
         let links = signature.chunks_exact(self.p.n);
         for ((i, digit), link) in (0..).zip(self.wots_digits(message)).zip(links) {
             address.set_chain_or_height(i);
-            let end = self.chain(self.node(link), digit, CHAIN, &mut address);
-            ends.extend_from_slice(&end[..self.p.n]);
+            let mut link = self.node(link);
+            self.chain(&mut link, digit, CHAIN, &mut address);
+            ends.extend_from_slice(&link[..self.p.n]);
         }
         self.wots_compress(&ends, at, leaf)
     }

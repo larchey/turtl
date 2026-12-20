@@ -167,18 +167,42 @@ dsa_suite!(adversarial_dsa_44, fips204::ml_dsa_44, 0u8);
 dsa_suite!(adversarial_dsa_65, fips204::ml_dsa_65, 1u8);
 dsa_suite!(adversarial_dsa_87, fips204::ml_dsa_87, 2u8);
 
+/// Tries forgeries against every set. `f` sets run in debug builds too.
+#[test]
+fn adversarial_slh_dsa() {
+    let mut rng = rng(0x280);
+    for sel in 0..if cfg!(debug_assertions) { 3 } else { 6 } {
+        // The genuine signature, under all ways to leave it alone.
+        for mode in [1, 4, 0x84] {
+            assert!(oracles::slh_verify(&[sel, mode]));
+        }
+        assert!(oracles::slh_verify(b"\x00\x02adversarial oracle message"));
+        assert!(oracles::slh_verify(b"\x00\x03ctx"));
+        // Slow, and any edit changes nearly every hash: fewer rounds will do.
+        for _ in 0..iters().div_ceil(4) {
+            let mut input = vec![sel, rng.gen()];
+            let len = rng.gen_range(0..16);
+            input.extend((0..len).map(|_| rng.gen::<u8>()));
+            oracles::fuzz_slh_verify(&input);
+        }
+        // Too long a context
+        assert!(!oracles::slh_verify(&[&[sel, 3][..], &[7; 256]].concat()));
+    }
+}
+
 /// Guards against vacuous fuzzing: short random inputs, like those libFuzzer
 /// starts from, must regularly reach the algorithms and not stop at a length or validity check.
 #[test]
 fn fuzz_entry_points_reach_the_algorithms() {
     type Entry = (&'static str, fn(&[u8]) -> bool);
-    let entries: [Entry; 6] = [
+    let entries: [Entry; 7] = [
         ("kem_decaps", oracles::fuzz_kem_decaps),
         ("kem_encaps", oracles::fuzz_kem_encaps),
         ("kem_dk", oracles::fuzz_kem_dk),
         ("dsa_verify", oracles::fuzz_dsa_verify),
         ("dsa_pk", oracles::fuzz_dsa_pk),
         ("dsa_sk", oracles::fuzz_dsa_sk),
+        ("slh_verify", oracles::fuzz_slh_verify),
     ];
     let mut rng = rng(0x300);
     for (name, entry) in entries {
