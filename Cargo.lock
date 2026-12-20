@@ -643,6 +643,7 @@ dependencies = [
  "hex",
  "rand",
  "rand_chacha",
+ "serde_json",
  "sha3",
  "zeroize",
 ]

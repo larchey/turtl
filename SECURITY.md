@@ -23,6 +23,9 @@ for every parameter set:
   deterministic encapsulation and deterministic signing reproduce the reference byte for byte.
 - **NIST ACVP vectors** (`tests/acvp.rs`): key generation, encapsulation, decapsulation, key
   checks, signing and verification, including HashML-DSA with all four supported hash functions.
+- **Project Wycheproof vectors** (`tests/wycheproof.rs`): edge cases and known attack inputs, such as
+  malformed hints, norm violations and long rejection loops. Cases that need an external mu or
+  caller-supplied signing randomness are skipped, as the public API has neither.
 - **Interoperability** (`tests/fips_interop.rs`): each implementation encapsulates to and
   verifies signatures from the other, including SHAKE128 HashML-DSA.
 - **Adversarial differential testing** (`tests/adversarial.rs`, `fuzz/`): attacker-controlled
@@ -53,7 +56,11 @@ RustSec advisory database on every change and daily, and checks packaging with `
 - `tests/timing_leakage.rs` runs dudect-style Welch t-tests on ML-KEM decapsulation (valid vs.
   invalid ciphertext, fixed vs. random ciphertext, different secrets under one public key) and on
   `ct_eq`, with a deliberately leaky
-  control that the harness must detect. The nightly adversarial workflow runs them.
+  control that the harness must detect. The nightly adversarial workflow runs them. It also covers
+  ML-DSA-65: loading a private key, and signing with different secrets.
+- `tests/ctgrind.rs` runs ML-KEM encapsulation and decapsulation under Valgrind with the secrets
+  marked as undefined. CI fails if the compiled x86-64 code has a branch or a memory index that
+  depends on them.
 
 ### Memory hygiene
 
@@ -72,6 +79,9 @@ RustSec advisory database on every change and daily, and checks packaging with `
 - **Timing evidence, not proof.** Wall-clock t-tests and code review show no secret-dependent
   timing in the paths above. There is no formal verification and no power/EM countermeasures
   (masking, shuffling); turtl is not intended for devices exposed to physical attackers.
+- **The Valgrind check covers ML-KEM on x86-64 only.** Other compilers and targets may generate
+  different code. ML-DSA signing is covered by timing tests alone, because it has to branch on
+  whether an attempt is rejected.
 - **ML-DSA signing leaks its iteration count**, as the FIPS 204 algorithm and its reference
   implementation do. Rejection sampling (`ExpandS`, `SampleInBall`) runs a data-dependent number
   of times on hash outputs.

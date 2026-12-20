@@ -11,6 +11,7 @@ RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
 # Adversarial (see ADVERSARIAL.md)
 TURTL_ADV_ITERS=5000 cargo test --release --test adversarial
 cargo test --release --test timing_leakage -- --ignored --test-threads=1 --nocapture
+cargo test --release --test ctgrind --no-run           # then: valgrind <binary> --ignored --test-threads=1
 cd fuzz && cargo +nightly fuzz run kem_decaps          # needs a C++ compiler
 ```
 The toolchain is pinned in `rust-toolchain.toml` so local clippy matches CI.
@@ -19,7 +20,8 @@ The toolchain is pinned in `rust-toolchain.toml` so local clippy matches CI.
 - 100% safe Rust (`#![forbid(unsafe_code)]`).
 - No `%`, `/`, `rem_euclid` or branches on secret data: use `common::reduce::ct_mod` /
   `ct_normalize_small` and mask arithmetic. Public data (ciphertext parsing, `t1`, signatures
-  being verified) may branch.
+  being verified) may branch. Use `security::constant_time` for selections: a plain mask can be
+  compiled back into a branch.
 - Secret-holding types zeroize in `Drop` (a bare `impl ZeroizeOnDrop` does nothing); wrap
   temporary secret buffers in `zeroize::Zeroizing`; secret types must not derive `Debug`.
 - Validate public inputs; `verify` returns `Ok(false)`, never `Err`, for a bad signature.

@@ -1,0 +1,183 @@
+//! Project Wycheproof vectors: edge cases and known attack inputs, such as
+//! malformed hints, norm violations, long rejection loops and bad key lengths.
+//!
+//! The files are too large to keep here, so the test is ignored by default and
+//! CI checks them out at a pinned commit. To run it locally:
+//!
+//! ```text
+//! git clone https://github.com/C2SP/wycheproof
+//! TURTL_WYCHEPROOF_DIR=$PWD/wycheproof/testvectors_v1 \
+//!     cargo test --release --test wycheproof -- --ignored --nocapture
+//! ```
+
+use serde_json::Value;
+use std::path::PathBuf;
+use turtl::{dsa, kem, Result};
+
+fn load(name: &str) -> Value {
+    let dir = std::env::var_os("TURTL_WYCHEPROOF_DIR")
+        .expect("set TURTL_WYCHEPROOF_DIR to Wycheproof's testvectors_v1 directory");
+    let path = PathBuf::from(dir).join(name);
+    let text = std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    serde_json::from_slice(&text).unwrap()
+}
+
+fn bytes(v: &Value, field: &str) -> Vec<u8> {
+    let s = v[field].as_str().unwrap_or_else(|| panic!("no {field}"));
+    hex::decode(s).unwrap()
+}
+
+fn has(v: &Value, field: &str) -> bool {
+    v[field].is_string()
+}
+
+/// Runs `case` on every vector in the file. It returns whether turtl accepted
+/// the input with the expected output, or `None` if the public API cannot
+/// express the case.
+fn run(name: &str, case: impl Fn(&Value, &Value) -> Option<bool>) {
+    let file = load(name);
+    let (mut ran, mut skips, mut wrong) = (0, 0, vec![]);
+    for group in file["testGroups"].as_array().unwrap() {
+        for test in group["tests"].as_array().unwrap() {
+            let expected = match test["result"].as_str().unwrap() {
+                "valid" => true,
+                "invalid" => false,
+                other => panic!("{name}: unknown result {other}"),
+            };
+            match case(group, test) {
+                None => skips += 1,
+                Some(ok) => {
+                    ran += 1;
+                    if ok != expected {
+                        wrong.push(format!(
+                            "#{} {} {}: expected {expected}",
+                            test["tcId"], test["comment"], test["flags"]
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    println!("{name}: {ran} run, {skips} skipped");
+    assert!(wrong.is_empty(), "{name}:\n{}", wrong.join("\n"));
+    assert_eq!(ran + skips, file["numberOfTests"].as_u64().unwrap());
+}
+
+const KEM: [(&str, kem::ParameterSet); 3] = [
+    ("512", kem::ParameterSet::MlKem512),
+    ("768", kem::ParameterSet::MlKem768),
+    ("1024", kem::ParameterSet::MlKem1024),
+];
+
+/// From the standard 64-byte seed d || z.
+fn kem_key(seed: &[u8], ps: kem::ParameterSet) -> Result<kem::KeyPair> {
+    let wrong_length = || turtl::Error::InvalidParameter("seed length".into());
+    let (d, z) = seed.split_at_checked(32).ok_or_else(wrong_length)?;
+    let z = z.try_into().map_err(|_| wrong_length())?;
+    kem::KeyPair::from_seeds(d.try_into().unwrap(), z, ps)
+}
+
+const DSA: [(&str, dsa::ParameterSet); 3] = [
+    ("44", dsa::ParameterSet::MlDsa44),
+    ("65", dsa::ParameterSet::MlDsa65),
+    ("87", dsa::ParameterSet::MlDsa87),
+];
+
+#[test]
+#[ignore = "needs the Wycheproof vectors"]
+fn ml_kem() {
+    for (n, ps) in KEM {
+        run(&format!("mlkem_{n}_keygen_seed_test.json"), |_, t| {
+            let key = kem_key(&bytes(t, "seed"), ps);
+            Some(key.is_ok_and(|k| {
+                k.public_key().as_bytes() == bytes(t, "ek")
+                    && k.private_key().as_bytes() == bytes(t, "dk")
+            }))
+        });
+        run(&format!("mlkem_{n}_encaps_test.json"), |_, t| {
+            let m = bytes(t, "m").try_into().unwrap();
+            let out = kem::PublicKey::new(bytes(t, "ek"), ps)
+                .and_then(|ek| kem::encapsulate_deterministic(&ek, &m));
+            Some(out.is_ok_and(|(c, k)| {
+                c.as_bytes() == bytes(t, "c") && k.as_bytes()[..] == bytes(t, "K")
+            }))
+        });
+        run(&format!("mlkem_{n}_test.json"), |_, t| {
+            let out = || -> Result<bool> {
+                let key = kem_key(&bytes(t, "seed"), ps)?;
+                if has(t, "ek") {
+                    assert_eq!(key.public_key().as_bytes(), bytes(t, "ek"));
+                }
+                let c = kem::Ciphertext::new(bytes(t, "c"), ps)?;
+                let k = kem::decapsulate(&key.private_key(), &c)?;
+                Ok(k.as_bytes()[..] == bytes(t, "K"))
+            };
+            Some(out().unwrap_or(false))
+        });
+        let name = format!("mlkem_{n}_semi_expanded_decaps_test.json");
+        run(&name, |_, t| {
+            let out = || -> Result<bool> {
+                let dk = kem::PrivateKey::new(bytes(t, "dk"), ps)?;
+                let c = kem::Ciphertext::new(bytes(t, "c"), ps)?;
+                let k = kem::decapsulate(&dk, &c)?;
+                Ok(!has(t, "K") || k.as_bytes()[..] == bytes(t, "K"))
+            };
+            Some(out().unwrap_or(false))
+        });
+    }
+}
+
+#[test]
+#[ignore = "needs the Wycheproof vectors"]
+fn ml_dsa_verify() {
+    for (n, ps) in DSA {
+        run(&format!("mldsa_{n}_verify_test.json"), |g, t| {
+            let ctx = if has(t, "ctx") {
+                bytes(t, "ctx")
+            } else {
+                vec![]
+            };
+            let out = || -> Result<bool> {
+                let pk = dsa::PublicKey::new(bytes(g, "publicKey"), ps)?;
+                let sig = dsa::Signature::new(bytes(t, "sig"), ps)?;
+                dsa::verify(&pk, &bytes(t, "msg"), &sig, &ctx)
+            };
+            Some(out().unwrap_or(false))
+        });
+    }
+}
+
+/// Deterministic signing must give the expected signature. Cases that supply
+/// only mu, or the signing randomness, have no public entry point in turtl.
+fn sign(t: &Value, key: Result<dsa::PrivateKey>) -> Option<bool> {
+    if !has(t, "msg") || has(t, "rnd") {
+        let flags = t["flags"].to_string();
+        assert!(flags.contains("Internal") || flags.contains("Randomized"));
+        return None;
+    }
+    let ctx = if has(t, "ctx") {
+        bytes(t, "ctx")
+    } else {
+        vec![]
+    };
+    let mode = dsa::SigningMode::Deterministic;
+    let sig = key.and_then(|sk| dsa::sign(&sk, &bytes(t, "msg"), &ctx, mode));
+    Some(sig.is_ok_and(|s| s.as_bytes() == bytes(t, "sig")))
+}
+
+#[test]
+#[ignore = "needs the Wycheproof vectors"]
+fn ml_dsa_sign() {
+    for (n, ps) in DSA {
+        run(&format!("mldsa_{n}_sign_seed_test.json"), |g, t| {
+            let key = dsa::KeyPair::from_seed(&bytes(g, "privateSeed"), ps);
+            if let (Ok(k), true) = (&key, has(g, "publicKey")) {
+                assert_eq!(k.public_key().as_bytes(), bytes(g, "publicKey"));
+            }
+            sign(t, key.map(|k| k.private_key()))
+        });
+        run(&format!("mldsa_{n}_sign_noseed_test.json"), |g, t| {
+            sign(t, dsa::PrivateKey::new(bytes(g, "privateKey"), ps))
+        });
+    }
+}
