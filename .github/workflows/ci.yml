@@ -37,7 +37,7 @@ jobs:
       - name: Package
         run: cargo package --locked
       - name: Secret-independence (Valgrind)
-        run: .github/ctgrind.sh 3 s
+        run: .github/ctgrind.sh 1 2 3 s
       - name: Fetch the Wycheproof vectors
         uses: actions/checkout@v4
         with:
@@ -80,7 +80,7 @@ jobs:
         run: cargo test --release --target ${{ matrix.target }}
       - name: Secret-independence (Valgrind)
         if: matrix.target == 'aarch64-unknown-linux-gnu'
-        run: .github/ctgrind.sh 3
+        run: .github/ctgrind.sh 1 3
 
   msrv:
     runs-on: ubuntu-latest

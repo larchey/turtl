@@ -37,12 +37,15 @@ pub(crate) fn private_key_is_well_formed(
     decode_private_key(private_key_bytes, parameter_set).is_ok()
 }
 
-/// True if `public_key_bytes` is the public key of `private_key`.
+/// True if `public_key_bytes` is the public key of `private_key`, and the parts
+/// of the private key that follow from s1 and s2 are intact.
 pub(crate) fn keys_match(public_key_bytes: &[u8], private_key: &PrivateKey) -> Result<bool> {
     let parameter_set = private_key.parameter_set();
-    let (rho, _, tr, s1, s2, _) = decode_private_key(private_key.as_bytes(), parameter_set)?;
-    let (expected, _) = derive_public_key(&rho, &s1, &s2, parameter_set)?;
-    Ok(public_key_bytes == expected && hash::h_function(public_key_bytes, 64) == tr)
+    let (rho, _, tr, s1, s2, t0) = decode_private_key(private_key.as_bytes(), parameter_set)?;
+    let (expected, expected_t0) = derive_public_key(&rho, &s1, &s2, parameter_set)?;
+    Ok(public_key_bytes == expected
+        && hash::h_function(public_key_bytes, 64) == tr
+        && t0 == expected_t0)
 }
 
 /// The encoded public key for ρ, s1 and s2, and the low bits t0 of t = As1 + s2.
@@ -867,7 +870,9 @@ fn decompose_coefficient(r: i32, alpha: usize) -> (i32, i32) {
     } else {
         debug_assert_eq!(alpha, ((Q - 1) / 88) as usize);
         a1 = (a1 * 11275 + (1 << 23)) >> 24;
-        a1 ^= ((43 - a1) >> 31) & a1;
+        // a1 is at most 44, and 44 wraps to 0. Arithmetic rather than a sign
+        // mask, which LLVM turned into a branch at opt-level 1.
+        a1 -= 44 * ((a1 + 20) >> 6);
     }
 
     let mut a0 = a - a1 * 2 * alpha as i32;
@@ -1582,5 +1587,23 @@ mod decompose_tests {
             assert_eq!(t0[0].coeffs[j], r0);
             assert_eq!(t1[0].coeffs[j], (r - r0) >> d);
         }
+    }
+}
+
+#[cfg(test)]
+mod hint_tests {
+    use super::*;
+
+    /// A count below the previous one decodes to an empty polynomial unless it
+    /// is rejected, which would give the hint a second encoding.
+    #[test]
+    fn decreasing_counts_are_rejected() {
+        let (k, omega) = (4, 80);
+        let mut bytes = vec![0u8; omega + k];
+        bytes[..2].copy_from_slice(&[3, 9]);
+        bytes[omega..].copy_from_slice(&[2, 2, 2, 2]);
+        assert!(decode_hint(&bytes, k, omega).is_ok());
+        bytes[omega + 1] = 1;
+        assert!(decode_hint(&bytes, k, omega).is_err());
     }
 }

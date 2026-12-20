@@ -2,7 +2,7 @@
 //!
 //! This module implements the key generation algorithm for ML-KEM.
 
-use super::internal::seed_to_keypair;
+use super::internal::{decapsulate_internal, encapsulate_deterministic_internal, seed_to_keypair};
 use super::{ParameterSet, PrivateKey, PublicKey};
 use crate::error::{Error, Result};
 use rand::{rngs::OsRng, CryptoRng, RngCore};
@@ -30,6 +30,8 @@ impl KeyPair {
     /// - `Error::InvalidParameterSet` if the keys have different parameter sets
     /// - `Error::InvalidPublicKey` if the public key does not belong to the
     ///   private key
+    /// - `Error::InvalidPrivateKey` if the private key cannot decapsulate what
+    ///   the public key encapsulates
     pub fn from_keys(public_key: PublicKey, private_key: PrivateKey) -> Result<Self> {
         // Ensure both keys use the same parameter set
         if public_key.parameter_set() != private_key.parameter_set() {
@@ -39,6 +41,13 @@ impl KeyPair {
         // The private key contains its public key.
         if private_key.extract_public_key_bytes()? != public_key.as_bytes() {
             return Err(Error::InvalidPublicKey);
+        }
+
+        // Pair-wise consistency test (FIPS 203 Section 7.1). It protects nothing,
+        // so the message can be fixed.
+        let (ciphertext, secret) = encapsulate_deterministic_internal(&public_key, &[0; 32])?;
+        if decapsulate_internal(&private_key, &ciphertext)? != secret {
+            return Err(Error::InvalidPrivateKey);
         }
 
         Ok(Self::from_matching_keys(public_key, private_key))

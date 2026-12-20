@@ -34,7 +34,7 @@
 //! # Security Features
 //!
 //! - **Post-Quantum**: Secure against both classical and quantum computer attacks
-//! - **Constant-Time**: Resistant to timing side-channel attacks
+//! - **Timing**: No branch or memory access depends on secret data (see `SECURITY.md`)
 //! - **Implicit Rejection**: Invalid ciphertexts produce pseudorandom secrets instead of errors
 //! - **Automatic Zeroization**: Sensitive data is securely erased from memory when dropped
 //!
