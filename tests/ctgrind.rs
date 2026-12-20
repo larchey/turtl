@@ -23,7 +23,7 @@
 
 use std::hint::black_box;
 use turtl::security::declassify::HOOK;
-use turtl::{dsa, kem};
+use turtl::{dsa, kem, slh_dsa};
 
 /// Valgrind client request (`valgrind.h`). Does nothing outside Valgrind.
 #[cfg(target_arch = "x86_64")]
@@ -184,6 +184,34 @@ fn ml_dsa_has_no_secret_dependent_branch_or_index() {
             for i in 0..20 {
                 black_box(dsa::sign(&sk, &[i], b"", dsa::SigningMode::Deterministic).unwrap());
             }
+            public(key);
+        });
+        assert_eq!(sign, 0, "{ps:?} signing");
+    }
+}
+
+#[test]
+#[ignore = "run under valgrind"]
+fn slh_dsa_has_no_secret_dependent_branch_or_index() {
+    // The code is the same for every set, and slow under Valgrind.
+    for ps in [slh_dsa::ParameterSet::SlhDsaShake128f] {
+        let n = ps.seed_size();
+        let (sk_seed, sk_prf, pk_seed) = (vec![5; n], vec![6; n], vec![7; n]);
+        let keygen = errors(|| {
+            secret(&sk_seed);
+            secret(&sk_prf);
+            black_box(slh_dsa::KeyPair::from_seeds(&sk_seed, &sk_prf, &pk_seed, ps).unwrap());
+            public(&sk_seed);
+            public(&sk_prf);
+        });
+        assert_eq!(keygen, 0, "{ps:?} key generation");
+
+        let kp = slh_dsa::KeyPair::from_seeds(&sk_seed, &sk_prf, &pk_seed, ps).unwrap();
+        let sk = kp.private_key();
+        let key = sk.as_bytes();
+        let sign = errors(|| {
+            secret(&key[..2 * n]);
+            black_box(slh_dsa::sign(&sk, b"m", b"", dsa::SigningMode::Deterministic).unwrap());
             public(key);
         });
         assert_eq!(sign, 0, "{ps:?} signing");

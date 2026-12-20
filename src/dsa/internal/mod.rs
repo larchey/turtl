@@ -457,7 +457,11 @@ pub(crate) fn pure_message_prefix(context: &[u8]) -> Result<Vec<u8>> {
 
 /// Build the HashML-DSA message M' = 1 || |ctx| || ctx || OID(PH) || PH(M)
 /// (FIPS 204 Algorithm 4, lines 10-23).
-fn prehash_message(message: &[u8], context: &[u8], hash_function: HashFunction) -> Result<Vec<u8>> {
+pub(crate) fn prehash_message(
+    message: &[u8],
+    context: &[u8],
+    hash_function: HashFunction,
+) -> Result<Vec<u8>> {
     if context.len() > 255 {
         return Err(Error::ContextTooLong);
     }

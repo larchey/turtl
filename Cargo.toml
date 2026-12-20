@@ -25,6 +25,12 @@ serde_json = "1"
 # Reference FIPS implementations, used ONLY for interoperability cross-checks in tests/examples.
 fips203 = "0.4"
 fips204 = "0.5.1"
+fips205 = "0.5.0"
+
+# Optimize the dependencies, not turtl: SLH-DSA makes millions of hash calls, so
+# its tests take minutes without this.
+[profile.dev.package."*"]
+opt-level = 3
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(turtl_ctgrind)"] }

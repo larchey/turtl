@@ -16,13 +16,16 @@ public issue. Include the affected version, a description, and a reproducer if y
 
 ### Conformance
 
-turtl is checked against the `fips203` and `fips204` reference implementations (dev-dependencies)
-for every parameter set:
+turtl is checked against the `fips203`, `fips204` and `fips205` reference implementations
+(dev-dependencies) for every parameter set:
 
 - **Known-answer tests** (`tests/keygen_kat.rs`, `tests/det_kat.rs`): key generation from seeds,
   deterministic encapsulation and deterministic signing reproduce the reference byte for byte.
 - **NIST ACVP vectors** (`tests/acvp.rs`): key generation, encapsulation, decapsulation, key
-  checks, signing and verification, including HashML-DSA with all four supported hash functions.
+  checks, signing and verification, including HashML-DSA and HashSLH-DSA with all four supported hash
+  functions.
+- **SLH-DSA** (`tests/slh_dsa.rs`): the same signatures as the reference, each verifies the
+  other's, both agree on damaged ones, and every hash value of a signature is checked.
 - **Project Wycheproof vectors** (`tests/wycheproof.rs`): edge cases and known attack inputs, such as
   malformed hints, norm violations and long rejection loops. Cases that need an external mu or
   caller-supplied signing randomness are skipped, as the public API has neither.
@@ -42,6 +45,7 @@ RustSec advisory database on every change and daily, and checks packaging with `
 - `kem::PublicKey::new`: length and the FIPS 203 §7.2 modulus check.
 - `kem::PrivateKey::new`: length, coefficient range and the FIPS 203 §7.3 hash check.
 - `dsa::PrivateKey::new`: length and s1/s2 coefficients within [-η, η].
+- `slh_dsa::PrivateKey::new`: length only. `slh_dsa::sign` returns an error if the key is damaged.
 - `KeyPair::from_keys`: the public key must belong to the private key, which must be consistent.
 - `dsa::verify` / `hash_verify` return `Ok(false)` for any malformed or invalid signature.
 - A failing random number generator returns `Error::RandomnessError`.
@@ -60,7 +64,7 @@ RustSec advisory database on every change and daily, and checks packaging with `
   control that the harness must detect. The nightly adversarial workflow runs them. It also covers
   ML-DSA-65: loading a private key, and signing with different secrets.
 - `tests/ctgrind.rs` runs key generation, key loading, encapsulation and decapsulation under Valgrind with the secrets
-  marked as undefined, and the same for ML-DSA. CI fails if the compiled code has a branch or a
+  marked as undefined, and the same for ML-DSA and SLH-DSA. CI fails if the compiled code has a branch or a
   memory index that depends on them, on x86-64 at four optimization levels and on 64-bit ARM at two.
   Values that the algorithms reveal are marked in the source with `declassify`.
 

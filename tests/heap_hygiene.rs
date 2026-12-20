@@ -7,7 +7,7 @@
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
 use std::sync::Mutex;
-use turtl::{dsa, kem};
+use turtl::{dsa, kem, slh_dsa};
 
 const LEN: usize = 16;
 const MAX: usize = 4;
@@ -175,5 +175,35 @@ fn dsa_leaves_no_secrets_in_freed_memory() {
             assert!(dsa::verify(&pk, &message, &sig, b"").unwrap());
         });
         assert_eq!(hits, [0], "{ps:?} sign and verify [message]");
+    }
+}
+
+#[test]
+fn slh_dsa_leaves_no_secrets_in_freed_memory() {
+    let _guard = SERIAL.lock().unwrap();
+    let (sk_seed, sk_prf, pk_seed) = (pattern(7, 3), pattern(11, 5), pattern(13, 9));
+    for ps in [
+        slh_dsa::ParameterSet::SlhDsaShake128f,
+        slh_dsa::ParameterSet::SlhDsaShake192f,
+        slh_dsa::ParameterSet::SlhDsaShake256f,
+    ] {
+        let n = ps.seed_size();
+        let generate =
+            || slh_dsa::KeyPair::from_seeds(&sk_seed[..n], &sk_prf[..n], &pk_seed[..n], ps);
+        let hits = leaks(&[&sk_seed, &sk_prf], || {
+            generate().unwrap();
+        });
+        assert_eq!(hits, [0, 0], "{ps:?} keygen [SK.seed, SK.prf]");
+        let sk = generate().unwrap().private_key();
+        let message = pattern(17, 1);
+        let hits = leaks(&[&sk_seed, &sk_prf, &message], || {
+            slh_dsa::sign(&sk, &message, b"", dsa::SigningMode::Hedged).unwrap();
+        });
+        assert_eq!(hits, [0, 0, 0], "{ps:?} sign [SK.seed, SK.prf, message]");
+        let copy = sk.as_bytes()[1..].to_vec();
+        let hits = leaks(&[&sk_prf], || {
+            assert!(slh_dsa::PrivateKey::new(copy, ps).is_err())
+        });
+        assert_eq!(hits, [0], "{ps:?} rejected private key [SK.prf]");
     }
 }
