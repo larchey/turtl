@@ -29,7 +29,7 @@ impl KeyPair {
     ///
     /// - `Error::InvalidParameterSet` if the keys have different parameter sets
     /// - `Error::InvalidPublicKey` if the public key does not belong to the
-    ///   private key
+    ///   private key, or the private key is damaged
     pub fn from_keys(public_key: PublicKey, private_key: PrivateKey) -> Result<Self> {
         // Ensure both keys use the same parameter set
         if public_key.parameter_set() != private_key.parameter_set() {

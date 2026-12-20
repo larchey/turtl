@@ -42,7 +42,7 @@ RustSec advisory database on every change and daily, and checks packaging with `
 - `kem::PublicKey::new`: length and the FIPS 203 §7.2 modulus check.
 - `kem::PrivateKey::new`: length, coefficient range and the FIPS 203 §7.3 hash check.
 - `dsa::PrivateKey::new`: length and s1/s2 coefficients within [-η, η].
-- `KeyPair::from_keys`: the public key must belong to the private key.
+- `KeyPair::from_keys`: the public key must belong to the private key, which must be consistent.
 - `dsa::verify` / `hash_verify` return `Ok(false)` for any malformed or invalid signature.
 - A failing random number generator returns `Error::RandomnessError`.
 - Context strings longer than 255 bytes are rejected with `Error::ContextTooLong`.

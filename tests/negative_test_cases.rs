@@ -537,3 +537,131 @@ fn key_pairs_reject_a_foreign_public_key() {
         );
     }
 }
+
+/// `from_keys` also notices damage that `PrivateKey::new` does not look for.
+#[test]
+fn key_pairs_reject_a_damaged_private_key() {
+    use turtl::{dsa, kem};
+    for ps in [
+        KemParameterSet::MlKem512,
+        KemParameterSet::MlKem768,
+        KemParameterSet::MlKem1024,
+    ] {
+        let kp = kem::KeyPair::from_seeds(&TEST_SEED_1, &TEST_SEED_2, ps).unwrap();
+        let mut bytes = kp.private_key().as_bytes().to_vec();
+        bytes[..384].fill(0); // the first polynomial of s-hat
+        let sk = kem::PrivateKey::new(bytes, ps).unwrap();
+        assert_eq!(
+            kem::KeyPair::from_keys(kp.public_key(), sk).unwrap_err(),
+            Error::InvalidPrivateKey
+        );
+    }
+    for ps in [
+        DsaParameterSet::MlDsa44,
+        DsaParameterSet::MlDsa65,
+        DsaParameterSet::MlDsa87,
+    ] {
+        let kp = DsaKeyPair::from_seed(&TEST_SEED_1, ps).unwrap();
+        let len = ps.private_key_size();
+        // rho, tr and t0
+        for position in [0, 64, len - 1] {
+            let mut bytes = kp.private_key().as_bytes().to_vec();
+            bytes[position] ^= 1;
+            let sk = dsa::PrivateKey::new(bytes, ps).unwrap();
+            assert_eq!(
+                DsaKeyPair::from_keys(kp.public_key(), sk).unwrap_err(),
+                Error::InvalidPublicKey,
+                "{ps:?} byte {position}"
+            );
+        }
+    }
+}
+
+/// Using a value after `zeroize` is an error or a failed check, never a panic.
+#[test]
+fn wiped_values_do_not_panic() {
+    use turtl::{dsa, kem};
+    use zeroize::Zeroize;
+
+    let ps = KemParameterSet::MlKem768;
+    let kp = kem::KeyPair::from_seeds(&TEST_SEED_1, &TEST_SEED_2, ps).unwrap();
+    let (mut pk, mut sk) = (kp.public_key(), kp.private_key());
+    let (mut ct, _) = kem::encapsulate(&pk).unwrap();
+    ct.zeroize();
+    assert!(kem::decapsulate(&sk, &ct).is_err());
+    let (ct, _) = kem::encapsulate(&pk).unwrap();
+    pk.zeroize();
+    sk.zeroize();
+    assert!(kem::encapsulate(&pk).is_err());
+    assert!(kem::decapsulate(&sk, &ct).is_err());
+    assert!(sk.extract_public_key().is_err());
+    assert!(kem::KeyPair::from_keys(kp.public_key(), sk).is_err());
+
+    let ps = DsaParameterSet::MlDsa65;
+    let kp = DsaKeyPair::from_seed(&TEST_SEED_1, ps).unwrap();
+    let (mut pk, mut sk) = (kp.public_key(), kp.private_key());
+    let mut sig = dsa::sign(&sk, b"m", b"", dsa::SigningMode::Hedged).unwrap();
+    let good = sig.clone();
+    sig.zeroize();
+    assert_eq!(dsa::verify(&pk, b"m", &sig, b""), Ok(false));
+    pk.zeroize();
+    sk.zeroize();
+    assert!(dsa::verify(&pk, b"m", &good, b"").is_err());
+    assert!(dsa::sign(&sk, b"m", b"", dsa::SigningMode::Hedged).is_err());
+    assert!(DsaKeyPair::from_keys(kp.public_key(), sk).is_err());
+}
+
+/// Other encodings of the same hint must be rejected, or a third party could
+/// turn one valid signature into another.
+#[test]
+fn hint_encoding_is_unique() {
+    for (ps, omega, k) in [
+        (DsaParameterSet::MlDsa44, 80, 4),
+        (DsaParameterSet::MlDsa65, 55, 6),
+        (DsaParameterSet::MlDsa87, 75, 8),
+    ] {
+        let kp = DsaKeyPair::from_seed(&TEST_SEED_1, ps).unwrap();
+        let (pk, sk) = (kp.public_key(), kp.private_key());
+        // A signature with two hints in the first polynomial and room to spare.
+        let (message, good, start) = (0..=255u8)
+            .find_map(|i| {
+                let sig = dsa::sign(&sk, &[i], b"", SigningMode::Deterministic).unwrap();
+                let bytes = sig.as_bytes().to_vec();
+                let start = bytes.len() - omega - k;
+                let (first, total) = (bytes[start + omega], bytes[start + omega + k - 1]);
+                (first >= 2 && (total as usize) < omega).then_some(([i], bytes, start))
+            })
+            .unwrap();
+        let verifies = |bytes: Vec<u8>| {
+            let sig = dsa::Signature::new(bytes, ps).unwrap();
+            dsa::verify(&pk, &message, &sig, b"").unwrap()
+        };
+        assert!(verifies(good.clone()));
+
+        let mut swapped = good.clone();
+        swapped.swap(start, start + 1);
+        assert!(!verifies(swapped), "{ps:?}: indices out of order");
+
+        // The first index twice, the rest moved up, every count one higher.
+        let mut repeated = good.clone();
+        repeated.copy_within(start..start + omega - 1, start + 1);
+        repeated[start + omega..].iter_mut().for_each(|n| *n += 1);
+        assert!(!verifies(repeated), "{ps:?}: repeated index");
+
+        let mut padded = good;
+        padded[start + omega - 1] = 1;
+        assert!(!verifies(padded), "{ps:?}: nonzero padding");
+    }
+}
+
+/// FIPS 204 allows a context of at most 255 bytes.
+#[test]
+fn context_length_limit() {
+    let ps = DsaParameterSet::MlDsa44;
+    let kp = DsaKeyPair::from_seed(&TEST_SEED_1, ps).unwrap();
+    let (pk, sk) = (kp.public_key(), kp.private_key());
+    let sig = dsa::sign(&sk, b"m", &[7; 255], SigningMode::Hedged).unwrap();
+    assert_eq!(dsa::verify(&pk, b"m", &sig, &[7; 255]), Ok(true));
+    assert!(dsa::sign(&sk, b"m", &[7; 256], SigningMode::Hedged).is_err());
+    assert!(dsa::verify(&pk, b"m", &sig, &[7; 256]).is_err());
+}

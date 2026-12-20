@@ -20,7 +20,7 @@ Decapsulation selects between `K'` and the implicit-rejection key `K̄` with
 `security::constant_time` (no branch on the re-encryption comparison).
 
 `kem::shell::Shell` is a turtl-specific convenience KDF over the shared secret
-(SHAKE256 with a length-prefixed label); it is not part of FIPS 203.
+(SHAKE256 of a label followed by the secret); it is not part of FIPS 203.
 
 ## ML-DSA (FIPS 204)
 
@@ -46,3 +46,4 @@ Pure signing builds `M' = 0 || |ctx| || ctx || M` in `dsa/sign.rs` / `dsa/verify
 - `common/poly.rs`: `Polynomial` (256 `i32` coefficients, zeroized on drop).
 - `common/hash.rs`: SHA3-256/512 and SHAKE128/256 wrappers, plus incremental SHAKE contexts.
 - `security/constant_time.rs`: branchless select/move/swap and slice equality.
+- `security/declassify.rs`: marks secret-derived values that may be revealed, for `tests/ctgrind.rs`.

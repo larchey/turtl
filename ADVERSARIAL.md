@@ -21,8 +21,8 @@ Each oracle reads its first input byte as the parameter-set selector and panics 
   accepts must always be usable.
 - `dsa_verify`: raw signature bytes, or sparse edits of a genuine signature. The verdict must
   match the reference, and a well-sized signature must never produce `Err`.
-- `dsa_pk`, `dsa_sk`: attacker public/private keys. Behaviour must match the reference.
-  turtl deliberately rejects private keys with s1/s2 out of range, which the reference signs with.
+- `dsa_pk`, `dsa_sk`: attacker public/private keys. Behaviour must match the reference,
+  which like turtl rejects private keys with s1/s2 out of range.
 
 Raw fuzzer bytes rarely have the exact length an oracle needs, so the `fuzz_*` entry points reshape
 them into correctly sized variations of genuine keys, ciphertexts and signatures. The
@@ -43,7 +43,7 @@ cargo test --release --test timing_leakage -- --ignored --test-threads=1 --nocap
 
 ## Findings
 
-Weaknesses this harness found during development, the first two fixed before release:
+Weaknesses this harness found (the first two were fixed before the first release):
 
 1. **Secret-dependent timing in ML-KEM decapsulation** (timing job,
    `decaps_zero_vs_random_ciphertext`). Welch's t was about 94; dudect treats anything above 4.5
@@ -57,6 +57,9 @@ Weaknesses this harness found during development, the first two fixed before rel
 3. **Secret-dependent branch in ML-KEM decapsulation** (`tests/ctgrind.rs`, in 1.0.1). The optimizer
    had turned the masked choice between the shared secret and the implicit-rejection value back
    into a branch. The t-tests did not see it. The condition now passes through `black_box`.
+4. **Secret-dependent branch in ML-DSA-44 signing at `opt-level = 1`** (`tests/ctgrind.rs`). LLVM had
+   turned a sign mask in `decompose_coefficient` into a branch. Arithmetic replaced the mask, and CI
+   now checks levels 1, 2, 3 and s.
 
 In 1.0.0, four of the six fuzz targets (`kem_decaps`, `kem_dk`, `dsa_pk`, `dsa_sk`) never got past
 the input-length check, so their passing results meant nothing. Once fixed, `kem_dk` immediately

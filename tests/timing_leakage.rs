@@ -46,54 +46,36 @@ fn welch_t(mut a: Vec<f64>, mut b: Vec<f64>) -> f64 {
     (ma - mb) / (va / na + vb / nb).sqrt()
 }
 
-/// Time `op(class)` for randomly interleaved classes 0 and 1.
-fn measure(mut op: impl FnMut(bool)) -> f64 {
-    let mut rng = ChaCha20Rng::seed_from_u64(0xdec0de);
-    let (mut a, mut b) = (Vec::new(), Vec::new());
-    // warm-up
-    for i in 0..200 {
-        op(i % 2 == 0);
-    }
-    for _ in 0..samples() {
-        let class: bool = rng.gen();
-        let start = Instant::now();
-        op(class);
-        let ns = start.elapsed().as_nanos() as f64;
-        if class {
-            a.push(ns)
-        } else {
-            b.push(ns)
-        }
-    }
-    welch_t(a, b)
-}
-
-/// Like [`measure`], but `setup(class)` prepares the input *outside* the timed
-/// region, writing both classes into the same buffer so they differ only in
-/// data, never in address or cache placement.
-fn measure_prepared<S>(
-    state: &mut S,
-    mut setup: impl FnMut(&mut S, bool),
-    mut op: impl FnMut(&S),
+/// Time `op` on inputs of two classes in random order.
+///
+/// `inputs` returns the bytes for class 0 and class 1, and `build` turns the
+/// chosen ones into the argument of `op`. Both happen outside the timed region,
+/// with the same memory accesses for either class, and the argument is always
+/// rebuilt in the memory just freed. The classes therefore differ only in data.
+/// Two objects at different addresses do not do: cache placement alone gave
+/// |t| = 14 for two copies of the same key.
+fn measure<'a, T>(
+    mut inputs: impl FnMut() -> [&'a [u8]; 2],
+    build: impl Fn(Vec<u8>) -> T,
+    op: impl Fn(&T),
 ) -> f64 {
     let mut rng = ChaCha20Rng::seed_from_u64(0xdec0de);
-    let (mut a, mut b) = (Vec::new(), Vec::new());
-    for i in 0..200 {
-        setup(state, i % 2 == 0);
-        op(state);
-    }
-    for _ in 0..samples() {
+    let mut times = [Vec::new(), Vec::new()];
+    const WARM_UP: usize = 200;
+    for i in 0..WARM_UP + samples() {
         let class: bool = rng.gen();
-        setup(state, class);
+        let [a, b] = inputs();
+        let mask = black_box(class as u8).wrapping_neg();
+        let bytes = a.iter().zip(b).map(|(x, y)| (x & !mask) | (y & mask));
+        let input = build(bytes.collect());
         let start = Instant::now();
-        op(state);
+        op(black_box(&input));
         let ns = start.elapsed().as_nanos() as f64;
-        if class {
-            a.push(ns)
-        } else {
-            b.push(ns)
+        if i >= WARM_UP {
+            times[class as usize].push(ns);
         }
     }
+    let [a, b] = times;
     welch_t(a, b)
 }
 
@@ -114,15 +96,17 @@ fn decaps_valid_vs_invalid_ciphertext() {
     let ps = kem::ParameterSet::MlKem768;
     let kp = kem::KeyPair::from_seeds(&[1; 32], &[2; 32], ps).unwrap();
     let (valid, _) = kem::encapsulate_deterministic(&kp.public_key(), &[3; 32]).unwrap();
-    let mut bad = valid.as_bytes().to_vec();
-    bad[0] ^= 1;
-    let invalid = kem::Ciphertext::new(bad, ps).unwrap();
+    let mut invalid = valid.as_bytes().to_vec();
+    invalid[0] ^= 1;
     let sk = kp.private_key();
 
-    let t = measure(|c| {
-        let ct = if c { &valid } else { &invalid };
-        black_box(kem::decapsulate(black_box(&sk), black_box(ct)).unwrap());
-    });
+    let t = measure(
+        || [valid.as_bytes(), &invalid],
+        |ct| kem::Ciphertext::new(ct, ps).unwrap(),
+        |ct| {
+            black_box(kem::decapsulate(black_box(&sk), ct).unwrap());
+        },
+    );
     check("ML-KEM-768 decaps valid/invalid", t);
 }
 
@@ -133,16 +117,13 @@ fn decaps_valid_vs_invalid_ciphertext() {
 fn ct_eq_equal_vs_first_byte_differs() {
     let a = vec![0x5au8; 1088];
     let mut other = a.clone();
+    other[0] ^= 0xff;
 
-    let t = measure_prepared(
-        &mut other,
-        |other, equal| {
-            other.copy_from_slice(&a);
-            // Same store in both classes; only the value differs.
-            other[0] = a[0] ^ if equal { 0 } else { 0xff };
-        },
-        |other| {
-            black_box(turtl::security::ct_eq(black_box(&a), black_box(other)));
+    let t = measure(
+        || [&a, &other],
+        |input| input,
+        |input| {
+            black_box(turtl::security::ct_eq(black_box(&a), input));
         },
     );
     check("ct_eq equal/first-byte-differs", t);
@@ -158,16 +139,13 @@ fn harness_detects_early_exit_compare() {
     }
     let a = vec![0x5au8; 1088];
     let mut other = a.clone();
+    other[0] ^= 0xff;
 
-    let t = measure_prepared(
-        &mut other,
-        |other, equal| {
-            other.copy_from_slice(&a);
-            // Same store in both classes; only the value differs.
-            other[0] = a[0] ^ if equal { 0 } else { 0xff };
-        },
-        |other| {
-            black_box(leaky_eq(black_box(&a), black_box(other)));
+    let t = measure(
+        || [&a, &other],
+        |input| input,
+        |input| {
+            black_box(leaky_eq(black_box(&a), input));
         },
     );
     println!("control (leaky compare): |t| = {:.2}", t.abs());
@@ -188,26 +166,24 @@ fn decaps_zero_vs_random_ciphertext() {
     let ps = kem::ParameterSet::MlKem768;
     let kp = kem::KeyPair::from_seeds(&[1; 32], &[2; 32], ps).unwrap();
     let sk = kp.private_key();
-    let zero = kem::Ciphertext::new(vec![0u8; ps.ciphertext_size()], ps).unwrap();
+    let zero = vec![0u8; ps.ciphertext_size()];
     let mut rng = ChaCha20Rng::seed_from_u64(7);
-    let random: Vec<kem::Ciphertext> = (0..64)
+    let random: Vec<Vec<u8>> = (0..64)
         .map(|_| {
             let mut b = vec![0u8; ps.ciphertext_size()];
             rng.fill(&mut b[..]);
-            kem::Ciphertext::new(b, ps).unwrap()
+            b
         })
         .collect();
-    let mut i = 0;
+    let mut random = random.iter().cycle();
 
-    let t = measure(|c| {
-        let ct = if c {
-            &zero
-        } else {
-            i = (i + 1) % random.len();
-            &random[i]
-        };
-        black_box(kem::decapsulate(black_box(&sk), black_box(ct)).unwrap());
-    });
+    let t = measure(
+        || [&zero, random.next().unwrap()],
+        |ct| kem::Ciphertext::new(ct, ps).unwrap(),
+        |ct| {
+            black_box(kem::decapsulate(black_box(&sk), ct).unwrap());
+        },
+    );
     check("ML-KEM-768 decaps zero/random ciphertext", t);
 }
 
@@ -219,9 +195,8 @@ fn decaps_zero_vs_random_ciphertext() {
 fn decaps_same_public_key_different_secret() {
     let ps = kem::ParameterSet::MlKem768;
     let key = |d: u8| {
-        kem::KeyPair::from_seeds(&[d; 32], &[2; 32], ps)
-            .unwrap()
-            .private_key()
+        let kp = kem::KeyPair::from_seeds(&[d; 32], &[2; 32], ps).unwrap();
+        kp.private_key().as_bytes().to_vec()
     };
     let a = key(1);
     let s_len = 384 * ps.k();
@@ -230,16 +205,20 @@ fn decaps_same_public_key_different_secret() {
     let ct = kem::Ciphertext::new(ct, ps).unwrap();
 
     for (name, s) in [
-        ("random s", key(9).as_bytes()[..s_len].to_vec()),
+        // Control: identical inputs must look identical.
+        ("the same s", a[..s_len].to_vec()),
+        ("random s", key(9)[..s_len].to_vec()),
         ("s = 0", vec![0u8; s_len]),
     ] {
-        let mut b = a.as_bytes().to_vec();
+        let mut b = a.clone();
         b[..s_len].copy_from_slice(&s);
-        let b = kem::PrivateKey::new(b, ps).unwrap();
-        let t = measure(|c| {
-            let sk = if c { &a } else { &b };
-            black_box(kem::decapsulate(black_box(sk), black_box(&ct)).unwrap());
-        });
+        let t = measure(
+            || [&a, &b],
+            |sk| kem::PrivateKey::new(sk, ps).unwrap(),
+            |sk| {
+                black_box(kem::decapsulate(sk, black_box(&ct)).unwrap());
+            },
+        );
         check(&format!("ML-KEM-768 decaps key vs. {name}"), t);
     }
 }
@@ -261,13 +240,12 @@ fn dsa_keys_with_same_public_part(ps: dsa::ParameterSet) -> [dsa::PrivateKey; 2]
 #[ignore]
 fn dsa_load_different_secret() {
     let ps = dsa::ParameterSet::MlDsa65;
-    let keys = dsa_keys_with_same_public_part(ps);
-    let mut bytes = keys[0].as_bytes().to_vec();
-    let t = measure_prepared(
-        &mut bytes,
-        |bytes, c| bytes.copy_from_slice(keys[c as usize].as_bytes()),
+    let [a, b] = dsa_keys_with_same_public_part(ps);
+    let t = measure(
+        || [a.as_bytes(), b.as_bytes()],
+        |bytes| bytes,
         |bytes| {
-            black_box(dsa::PrivateKey::new(black_box(bytes).clone(), ps).unwrap());
+            black_box(dsa::PrivateKey::new(bytes.clone(), ps).unwrap());
         },
     );
     check("ML-DSA-65 load private key", t);
@@ -307,10 +285,29 @@ fn dsa_sign_different_secret() {
         pool
     });
 
-    let mut i = 0;
-    let t = measure(|c| {
-        i += 1;
-        sign(c as usize, pools[c as usize][i % POOL]);
+    // Key and message in one buffer.
+    let inputs = [0, 1].map(|k| {
+        let key = keys[k].as_bytes();
+        pools[k]
+            .iter()
+            .map(|m| [key, &m.to_le_bytes()].concat())
+            .collect::<Vec<_>>()
     });
+
+    let mut i = 0;
+    let t = measure(
+        || {
+            i = (i + 1) % POOL;
+            [&inputs[0][i], &inputs[1][i]]
+        },
+        |mut key| {
+            let message = key.split_off(ps.private_key_size());
+            (dsa::PrivateKey::new(key, ps).unwrap(), message)
+        },
+        |(sk, message)| {
+            let mode = dsa::SigningMode::Deterministic;
+            black_box(dsa::sign(sk, message, b"", mode).unwrap());
+        },
+    );
     check("ML-DSA-65 sign", t);
 }

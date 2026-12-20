@@ -10,19 +10,21 @@ All notable changes to this project are documented in this file. The format foll
 
 - Loading an ML-KEM private key no longer branches on each secret coefficient. The branch went the
   same way for every valid key. The same holds for message decompression in unoptimized builds.
+- ML-DSA-44 signing compiled at `opt-level = 1` no longer branches on secret coefficients. Other
+  optimization levels were not affected.
 - The Keccak state is wiped after use, through the `zeroize` feature of `sha3`.
 - ML-DSA signing and verification no longer leave copies of the message in freed memory. They also
   need no extra memory for large messages.
 
 ### Changed
 
-- `KeyPair::from_keys` returns `Error::InvalidPublicKey` if the two keys do not belong together, for
-  ML-KEM and ML-DSA.
+- `KeyPair::from_keys` returns an error if the two keys do not belong together, or if the private
+  key is damaged, for ML-KEM and ML-DSA.
 
 ### Added
 
-- The Valgrind check now covers ML-DSA, key generation and key loading, at a second optimization
-  level and on 64-bit ARM.
+- The Valgrind check now covers ML-DSA, key generation and key loading, at four optimization
+  levels and on 64-bit ARM.
 
 ### Deprecated
 
@@ -31,8 +33,10 @@ All notable changes to this project are documented in this file. The format foll
 ### Fixed
 
 - Documentation: verification is not constant-time, there is no protection against fault attacks,
-  and SHA3-256 and SHAKE128 are too weak for HashML-DSA with ML-DSA-65 and ML-DSA-87. The examples
-  now use SHA3-512.
+  hedged signing does not hide timing, and SHA3-256 and SHAKE128 are too weak for HashML-DSA with
+  ML-DSA-65 and ML-DSA-87. The examples now use SHA3-512.
+- The timing tests compared keys stored at different addresses, so cache placement could look like a
+  leak. Both classes now use the same memory.
 
 ## [1.1.0] - 2026-12-20
 

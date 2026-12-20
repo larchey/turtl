@@ -241,10 +241,8 @@ fn print_usage_guide() {
     println!("    • Compliance requirements mandate deterministic signatures");
     println!("    • You need to detect if the signing process changes\n");
     println!("  Security considerations:");
-    println!("    • Vulnerable if RNG was compromised during key generation");
-    println!("    • May leak information through side-channels if signing");
-    println!("      the same message repeatedly");
-    println!("    • No protection if the signing process is compromised\n");
+    println!("    • Signing the same message repeats the same computation, which");
+    println!("      makes fault attacks and power analysis easier\n");
     println!("  Trade-off: Reproducibility vs security margin\n");
 
     println!("🛡️  HEDGED SIGNING (SigningMode::Hedged) - RECOMMENDED\n");
@@ -254,10 +252,10 @@ fn print_usage_guide() {
     println!("    • Protecting against unknown future vulnerabilities");
     println!("    • General-purpose digital signatures\n");
     println!("  Security benefits:");
-    println!("    • Defense-in-depth against RNG failures");
-    println!("    • Protection against side-channel attacks");
-    println!("    • Extra security margin for long-term protection");
-    println!("    • Randomized signatures prevent timing analysis\n");
+    println!("    • Makes fault attacks and power analysis harder, though it");
+    println!("      does not prevent them");
+    println!("    • Falls back to the strength of deterministic signing if the");
+    println!("      RNG fails silently\n");
     println!("  Trade-off: Extra security vs non-reproducibility\n");
 
     println!("💡 BEST PRACTICES\n");
@@ -277,7 +275,6 @@ fn print_usage_guide() {
 
     println!("📚 REFERENCES\n");
     println!("  • FIPS 204 Section 3.4 - hedged and deterministic signing");
-    println!("  • Hedged DSA: https://doi.org/10.1007/978-3-642-40041-4_18");
     println!("  • NIST Post-Quantum Cryptography Standardization\n");
 }
 
