@@ -37,7 +37,8 @@ turtl is checked against the `fips203`, `fips204` and `fips205` reference implem
 
 ### Dependencies
 
-Runtime dependencies are `sha3`, `sha2` (SLH-DSA SHA-2 sets), `rand` (OS RNG) and `zeroize`. CI runs `cargo audit` against the
+Runtime dependencies are `sha3`, `sha2` (SLH-DSA SHA-2 sets), `rand` (OS RNG) and `zeroize`, plus
+`x25519-dalek` with the optional `xwing` feature. CI runs `cargo audit` against the
 RustSec advisory database on every change and daily, and checks packaging with `--locked`.
 
 ### Input validation

@@ -8,15 +8,24 @@ repository = "https://github.com/larchey/turtl"
 license = "MIT OR Apache-2.0"
 readme = "README.md"
 rust-version = "1.88"
-exclude = [".github/", "fuzz/", "CLAUDE.md", "rust-toolchain.toml", "tests/acvp.rs", "tests/data/", "tests/wycheproof.rs", "tests/ctgrind.rs"]
+exclude = [".github/", "fuzz/", "CLAUDE.md", "rust-toolchain.toml", "tests/acvp.rs", "tests/data/", "tests/wycheproof.rs", "tests/ctgrind.rs", "tests/xwing.rs"]
 keywords = ["cryptography", "post-quantum", "lattice", "kem", "signature"]
 categories = ["cryptography"]
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
 
 [dependencies]
 rand = { version = "0.8.6", default-features = false, features = ["std", "getrandom"] }
 sha3 = { version = "0.10.9", features = ["zeroize"] }
 sha2 = { version = "0.11.3", default-features = false, features = ["zeroize"] }
 zeroize = "1.5"
+x25519-dalek = { version = "3.0.0", default-features = false, features = ["zeroize"], optional = true }
+
+[features]
+# X-Wing hybrid KEM (draft-connolly-cfrg-xwing-kem-11). Off by default while the draft is open.
+xwing = ["dep:x25519-dalek"]
 
 [dev-dependencies]
 criterion = "0.5"
@@ -34,7 +43,7 @@ fips205 = "0.5.0"
 opt-level = 3
 
 [lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = ["cfg(turtl_ctgrind)"] }
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(turtl_ctgrind)", "cfg(docsrs)"] }
 
 [[bench]]
 name = "ntt_benchmark"

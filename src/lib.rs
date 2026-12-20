@@ -10,6 +10,8 @@
 //! * ML-KEM with all parameter sets (512, 768, 1024)
 //! * ML-DSA with all parameter sets (44, 65, 87)
 //! * SLH-DSA with all twelve parameter sets, SHAKE and SHA-2
+//! * X-Wing, the ML-KEM-768 + X25519 hybrid KEM (draft-connolly-cfrg-xwing-kem-11),
+//!   behind the `xwing` feature
 //! * FIPS 203/204/205 conformance is cross-checked against reference implementations:
 //!   interoperability and byte-for-byte keygen KATs pass for every parameter set
 //! * Private keys and shared secrets zeroize their buffers on drop
@@ -53,6 +55,7 @@
 //! ```
 
 #![forbid(unsafe_code)]
+#![cfg_attr(docsrs, feature(doc_cfg))]
 // Allow certain clippy lints that require extensive refactoring
 #![allow(clippy::needless_range_loop)]
 #![allow(clippy::type_complexity)]
@@ -63,6 +66,9 @@ pub mod error;
 pub mod kem;
 pub mod security;
 pub mod slh_dsa;
+#[cfg(feature = "xwing")]
+#[cfg_attr(docsrs, doc(cfg(feature = "xwing")))]
+pub mod xwing;
 
 // Internal arithmetic, public only so the benchmarks can reach it. Not a
 // supported API.
