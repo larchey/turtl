@@ -67,6 +67,21 @@ fn shared_secret_zeroize() {
     assert_eq!(secret.as_bytes(), &[0; 32]);
 }
 
+#[test]
+fn polynomial_zeroize() {
+    let mut p = turtl::common::poly::Polynomial::new();
+    p.coeffs.fill(7);
+    p.zeroize();
+    assert_eq!(p.coeffs, [0; 256]);
+}
+
+#[test]
+fn ntt_moduli() {
+    use turtl::common::ntt::{NTTContext, NTTType};
+    assert_eq!(NTTContext::new(NTTType::MLKEM).get_modulus(), 3329);
+    assert_eq!(NTTContext::new(NTTType::MLDSA).get_modulus(), 8_380_417);
+}
+
 /// FIPS 203 tables 2 and 3, FIPS 204 tables 1 and 2.
 #[test]
 fn published_constants() {

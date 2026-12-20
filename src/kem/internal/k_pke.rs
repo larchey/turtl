@@ -737,4 +737,29 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn encoders_reject_out_of_range_coefficients() {
+        for i in [0, 1, 254, 255] {
+            let with = |value: i32| {
+                let mut p = Polynomial::new();
+                p.coeffs[i] = value;
+                p
+            };
+            for bits in [4, 5, 10, 11] {
+                let max = (1 << bits) - 1;
+                assert!(byte_encode(&with(max), max as u32).is_ok());
+                assert!(byte_encode(&with(max + 1), max as u32).is_err());
+                assert!(byte_encode(&with(-1), max as u32).is_err());
+            }
+            assert!(byte_encode1(with(1)).is_ok());
+            assert!(byte_encode1(with(2)).is_err());
+            assert!(byte_encode1(with(-1)).is_err());
+        }
+        // Several bad coefficients must not cancel out.
+        let mut p = Polynomial::new();
+        p.coeffs.fill(16);
+        assert!(byte_encode(&p, 15).is_err());
+        assert!(byte_encode1(p).is_err());
+    }
 }

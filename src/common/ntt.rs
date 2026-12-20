@@ -258,6 +258,14 @@ mod tests {
     use super::*;
 
     /// The largest sums the bounds allow: 8 terms of extreme coefficients.
+    /// Nine terms could overflow the sums, so they must be refused.
+    #[test]
+    #[should_panic(expected = "the sums could overflow")]
+    fn inner_product_refuses_nine_terms() {
+        let p = Polynomial::new();
+        NTTContext::new(NTTType::MLDSA).inner_product([(&p, &p); 9]);
+    }
+
     #[test]
     fn inner_product_at_the_bounds() {
         for ntt_type in [NTTType::MLKEM, NTTType::MLDSA] {
