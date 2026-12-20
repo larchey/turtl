@@ -6,6 +6,8 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-20
+
 ### Changed
 
 - Faster: ML-KEM takes about half the time, and ML-DSA about a third. Modular reductions use
@@ -17,6 +19,10 @@ All notable changes to this project are documented in this file. The format foll
 - `kem::KeyPair::from_seed`, which uses one seed as both `d` and `z`. FIPS 203 generates them
   separately, so use `KeyPair::from_seeds` with two independent seeds. To recreate an existing key
   pair, pass its seed to `from_seeds` twice. `dsa::KeyPair::from_seed` is not affected.
+
+### Removed
+
+- The undocumented `qinv` field and `from_montgomery` method of the internal NTT context.
 
 ## [1.0.2] - 2026-12-19
 
