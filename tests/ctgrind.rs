@@ -193,8 +193,13 @@ fn ml_dsa_has_no_secret_dependent_branch_or_index() {
 #[test]
 #[ignore = "run under valgrind"]
 fn slh_dsa_has_no_secret_dependent_branch_or_index() {
-    // The code is the same for every set, and slow under Valgrind.
-    for ps in [slh_dsa::ParameterSet::SlhDsaShake128f] {
+    // The code is the same for every set of a hash family, and slow under
+    // Valgrind. Valgrind hides SHA-NI, so the SHA-2 run checks the software
+    // fallback of the `sha2` crate.
+    for ps in [
+        slh_dsa::ParameterSet::SlhDsaShake128f,
+        slh_dsa::ParameterSet::SlhDsaSha2_128f,
+    ] {
         let n = ps.seed_size();
         let (sk_seed, sk_prf, pk_seed) = (vec![5; n], vec![6; n], vec![7; n]);
         let keygen = errors(|| {

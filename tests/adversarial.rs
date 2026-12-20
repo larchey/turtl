@@ -171,13 +171,17 @@ dsa_suite!(adversarial_dsa_87, fips204::ml_dsa_87, 2u8);
 #[test]
 fn adversarial_slh_dsa() {
     let mut rng = rng(0x280);
-    for sel in 0..if cfg!(debug_assertions) { 3 } else { 6 } {
+    // Selectors 0..3 and 6..9 are the `f` sets, SHAKE then SHA-2.
+    let fast = |sel: &u8| !cfg!(debug_assertions) || sel % 6 < 3;
+    for sel in (0..12).filter(fast) {
         // The genuine signature, under all ways to leave it alone.
         for mode in [1, 4, 0x84] {
             assert!(oracles::slh_verify(&[sel, mode]));
         }
-        assert!(oracles::slh_verify(b"\x00\x02adversarial oracle message"));
-        assert!(oracles::slh_verify(b"\x00\x03ctx"));
+        assert!(oracles::slh_verify(
+            &[&[sel, 2][..], b"adversarial oracle message"].concat()
+        ));
+        assert!(oracles::slh_verify(&[&[sel, 3][..], b"ctx"].concat()));
         // Slow, and any edit changes nearly every hash: fewer rounds will do.
         for _ in 0..iters().div_ceil(4) {
             let mut input = vec![sel, rng.gen()];

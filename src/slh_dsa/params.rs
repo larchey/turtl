@@ -1,9 +1,11 @@
 //! SLH-DSA parameter sets (FIPS 205 Table 2).
 
-/// SLH-DSA parameter set, using SHAKE256 as the hash function.
+/// SLH-DSA parameter set.
 ///
 /// The `s` sets have small signatures and slow signing, the `f` sets the
-/// reverse. Verification is fast with all of them.
+/// reverse. Verification is fast with all of them. The SHAKE and SHA-2 sets of
+/// a category have the same sizes and security; they differ only in the hash
+/// function (FIPS 205 Section 11).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ParameterSet {
@@ -19,6 +21,18 @@ pub enum ParameterSet {
     SlhDsaShake256s,
     /// SLH-DSA-SHAKE-256f (security category 5)
     SlhDsaShake256f,
+    /// SLH-DSA-SHA2-128s (security category 1)
+    SlhDsaSha2_128s,
+    /// SLH-DSA-SHA2-128f (security category 1)
+    SlhDsaSha2_128f,
+    /// SLH-DSA-SHA2-192s (security category 3)
+    SlhDsaSha2_192s,
+    /// SLH-DSA-SHA2-192f (security category 3)
+    SlhDsaSha2_192f,
+    /// SLH-DSA-SHA2-256s (security category 5)
+    SlhDsaSha2_256s,
+    /// SLH-DSA-SHA2-256f (security category 5)
+    SlhDsaSha2_256f,
 }
 
 /// The numbers of FIPS 205 Table 2. `lg_w` is 4 in every set.
@@ -34,6 +48,8 @@ pub(crate) struct Params {
     pub a: usize,
     /// Number of FORS trees.
     pub k: usize,
+    /// SHA-2 instead of SHAKE (FIPS 205 Section 11.2).
+    pub sha2: bool,
 }
 
 impl Params {
@@ -56,14 +72,30 @@ impl Params {
 impl ParameterSet {
     pub(crate) const fn params(&self) -> Params {
         let (n, d, hp, a, k) = match self {
-            Self::SlhDsaShake128s => (16, 7, 9, 12, 14),
-            Self::SlhDsaShake128f => (16, 22, 3, 6, 33),
-            Self::SlhDsaShake192s => (24, 7, 9, 14, 17),
-            Self::SlhDsaShake192f => (24, 22, 3, 8, 33),
-            Self::SlhDsaShake256s => (32, 8, 8, 14, 22),
-            Self::SlhDsaShake256f => (32, 17, 4, 9, 35),
+            Self::SlhDsaShake128s | Self::SlhDsaSha2_128s => (16, 7, 9, 12, 14),
+            Self::SlhDsaShake128f | Self::SlhDsaSha2_128f => (16, 22, 3, 6, 33),
+            Self::SlhDsaShake192s | Self::SlhDsaSha2_192s => (24, 7, 9, 14, 17),
+            Self::SlhDsaShake192f | Self::SlhDsaSha2_192f => (24, 22, 3, 8, 33),
+            Self::SlhDsaShake256s | Self::SlhDsaSha2_256s => (32, 8, 8, 14, 22),
+            Self::SlhDsaShake256f | Self::SlhDsaSha2_256f => (32, 17, 4, 9, 35),
         };
-        Params { n, d, hp, a, k }
+        let sha2 = matches!(
+            self,
+            Self::SlhDsaSha2_128s
+                | Self::SlhDsaSha2_128f
+                | Self::SlhDsaSha2_192s
+                | Self::SlhDsaSha2_192f
+                | Self::SlhDsaSha2_256s
+                | Self::SlhDsaSha2_256f
+        );
+        Params {
+            n,
+            d,
+            hp,
+            a,
+            k,
+            sha2,
+        }
     }
 
     /// Size in bytes of each seed, and of every hash value (n in FIPS 205).
@@ -89,10 +121,10 @@ impl ParameterSet {
 
     /// NIST security category
     pub const fn security_category(&self) -> usize {
-        match self {
-            Self::SlhDsaShake128s | Self::SlhDsaShake128f => 1,
-            Self::SlhDsaShake192s | Self::SlhDsaShake192f => 3,
-            Self::SlhDsaShake256s | Self::SlhDsaShake256f => 5,
+        match self.params().n {
+            16 => 1,
+            24 => 3,
+            _ => 5,
         }
     }
 }

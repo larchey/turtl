@@ -186,6 +186,9 @@ fn slh_dsa_leaves_no_secrets_in_freed_memory() {
         slh_dsa::ParameterSet::SlhDsaShake128f,
         slh_dsa::ParameterSet::SlhDsaShake192f,
         slh_dsa::ParameterSet::SlhDsaShake256f,
+        slh_dsa::ParameterSet::SlhDsaSha2_128f,
+        slh_dsa::ParameterSet::SlhDsaSha2_192f,
+        slh_dsa::ParameterSet::SlhDsaSha2_256f,
     ] {
         let n = ps.seed_size();
         let generate =

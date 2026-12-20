@@ -9,7 +9,7 @@
 //!
 //! * ML-KEM with all parameter sets (512, 768, 1024)
 //! * ML-DSA with all parameter sets (44, 65, 87)
-//! * SLH-DSA with the six SHAKE parameter sets
+//! * SLH-DSA with all twelve parameter sets, SHAKE and SHA-2
 //! * FIPS 203/204/205 conformance is cross-checked against reference implementations:
 //!   interoperability and byte-for-byte keygen KATs pass for every parameter set
 //! * Private keys and shared secrets zeroize their buffers on drop

@@ -6,11 +6,12 @@
 
 use super::params::Params;
 use crate::security::declassify::declassify_slice;
+use sha2::{Digest, Sha256, Sha512};
 use sha3::{
-    digest::{ExtendableOutput, Update, XofReader},
+    digest::{ExtendableOutput, XofReader},
     Shake256,
 };
-use zeroize::Zeroizing;
+use zeroize::{Zeroize, Zeroizing};
 
 /// A hash value. Only the first n bytes are used, the others stay zero.
 pub(super) type Node = [u8; 32];
@@ -64,12 +65,80 @@ impl Address {
     fn set_hash_or_index(&mut self, value: u32) {
         self.put(28, value);
     }
+
+    /// The 22-byte form that the SHA-2 sets hash (ADRSc, FIPS 205 Section 11.2).
+    fn compressed(&self) -> [u8; 22] {
+        let mut c = [0; 22];
+        c[0] = self.0[3];
+        c[1..9].copy_from_slice(&self.0[8..16]);
+        c[9] = self.0[19];
+        c[10..].copy_from_slice(&self.0[20..]);
+        c
+    }
 }
 
 fn shake(parts: &[&[u8]], out: &mut [u8]) {
     let mut h = Shake256::default();
-    parts.iter().for_each(|p| h.update(p));
+    parts
+        .iter()
+        .for_each(|p| sha3::digest::Update::update(&mut h, p));
     h.finalize_xof().read(out);
+}
+
+/// `out.len()` bytes of the hash of `parts`. The state and the digest are wiped.
+fn digest<D: Digest>(mut h: D, parts: &[&[u8]], out: &mut [u8]) {
+    parts.iter().for_each(|p| Digest::update(&mut h, p));
+    let mut full = h.finalize();
+    out.copy_from_slice(&full[..out.len()]);
+    full.as_mut_slice().zeroize();
+}
+
+/// MGF1 (RFC 8017 Appendix B.2.1), which fills `out`.
+fn mgf1<D: Digest + Clone>(seed: &[&[u8]], out: &mut [u8]) {
+    let mut h = D::new();
+    seed.iter().for_each(|p| Digest::update(&mut h, p));
+    for (counter, block) in (0u32..).zip(out.chunks_mut(<D as Digest>::output_size())) {
+        digest(h.clone(), &[&counter.to_be_bytes()], block);
+    }
+}
+
+/// HMAC (RFC 2104) with a key shorter than the block, as `out.len()` bytes.
+fn hmac<D: Digest + sha2::digest::block_api::BlockSizeUser>(
+    key: &[u8],
+    message: &[&[u8]],
+    out: &mut [u8],
+) {
+    let block = <D as sha2::digest::block_api::BlockSizeUser>::block_size();
+    let mut pad = Zeroizing::new([0u8; 128]);
+    let pad = &mut pad[..block];
+    let mut inner = Zeroizing::new([0u8; 64]);
+    let inner = &mut inner[..<D as Digest>::output_size()];
+
+    pad[..key.len()].copy_from_slice(key);
+    pad.iter_mut().for_each(|b| *b ^= 0x36);
+    digest(D::new(), &[&[&*pad], message].concat(), inner);
+    pad.iter_mut().for_each(|b| *b ^= 0x36 ^ 0x5c);
+    digest(D::new(), &[pad, inner], out);
+}
+
+/// SHA-256 and SHA-512 after PK.seed and the zeros that fill its block: every
+/// tweakable hash of the SHA-2 sets starts with them (FIPS 205 Section 11.2).
+struct Sha2Prefix {
+    short: Sha256,
+    long: Sha512,
+}
+
+impl Sha2Prefix {
+    fn new(pk_seed: &[u8]) -> Self {
+        let zeros = [0u8; 128];
+        let mut short = Sha256::new();
+        Digest::update(&mut short, pk_seed);
+        Digest::update(&mut short, &zeros[..64 - pk_seed.len()]);
+        let mut long = Sha512::new();
+        Digest::update(&mut long, pk_seed);
+        Digest::update(&mut long, &zeros[..128 - pk_seed.len()]);
+        Self { short, long }
+    }
 }
 
 /// Which FORS leaves and which hypertree leaf sign a message.
@@ -84,13 +153,33 @@ struct Selection {
 struct Scheme<'a> {
     p: Params,
     pk_seed: &'a [u8],
+    sha2: Option<Sha2Prefix>,
 }
 
-impl Scheme<'_> {
-    /// F, H, T_l and PRF: with SHAKE all are SHAKE256(PK.seed || ADRS || input).
+impl<'a> Scheme<'a> {
+    fn new(p: Params, pk_seed: &'a [u8]) -> Self {
+        let sha2 = p.sha2.then(|| Sha2Prefix::new(pk_seed));
+        Self { p, pk_seed, sha2 }
+    }
+
+    /// F, H, T_l and PRF. With SHAKE all are SHAKE256(PK.seed || ADRS || input).
+    /// With SHA-2 they hash PK.seed, zeros up to a block, ADRSc and the input:
+    /// with SHA-256 for category 1, and for F and PRF, whose input is one
+    /// n-byte value; with SHA-512 otherwise.
     fn hash(&self, address: &Address, input: &[u8]) -> Node {
         let mut out = [0; 32];
-        shake(&[self.pk_seed, &address.0, input], &mut out[..self.p.n]);
+        let n = self.p.n;
+        match &self.sha2 {
+            None => shake(&[self.pk_seed, &address.0, input], &mut out[..n]),
+            Some(prefix) => {
+                let parts: [&[u8]; 2] = [&address.compressed(), input];
+                if n == 16 || input.len() == n {
+                    digest(prefix.short.clone(), &parts, &mut out[..n]);
+                } else {
+                    digest(prefix.long.clone(), &parts, &mut out[..n]);
+                }
+            }
+        }
         out
     }
 
@@ -343,7 +432,18 @@ impl Scheme<'_> {
         let (fors_bytes, tree_bytes) = ((self.p.k * self.p.a).div_ceil(8), tree_bits.div_ceil(8));
         let mut digest = vec![0; fors_bytes + tree_bytes + self.p.hp.div_ceil(8)];
         let parts = [&[r, self.pk_seed, pk_root], message].concat();
-        shake(&parts, &mut digest);
+        // H_msg (FIPS 205 Section 11)
+        if !self.p.sha2 {
+            shake(&parts, &mut digest);
+        } else if self.p.n == 16 {
+            let mut inner = [0; 32];
+            self::digest(Sha256::new(), &parts, &mut inner);
+            mgf1::<Sha256>(&[r, self.pk_seed, &inner], &mut digest);
+        } else {
+            let mut inner = [0; 64];
+            self::digest(Sha512::new(), &parts, &mut inner);
+            mgf1::<Sha512>(&[r, self.pk_seed, &inner], &mut digest);
+        }
 
         let number = |bytes: &[u8]| bytes.iter().fold(0, |acc, &b| acc << 8 | u64::from(b));
         let (fors, rest) = digest.split_at(fors_bytes);
@@ -361,7 +461,7 @@ impl Scheme<'_> {
 
 /// PK.root (Algorithm 18).
 pub(super) fn public_root(p: Params, sk_seed: &[u8], pk_seed: &[u8]) -> Node {
-    let scheme = Scheme { p, pk_seed };
+    let scheme = Scheme::new(p, pk_seed);
     let top = Address::new(p.d as u32 - 1, 0);
     let mut root = scheme.xmss_tree(sk_seed, &top, 0, &mut Vec::new());
     declassify_slice(&mut root);
@@ -379,11 +479,18 @@ pub(super) fn sign(
     let (sk_seed, rest) = private_key.split_at(p.n);
     let (sk_prf, rest) = rest.split_at(p.n);
     let (pk_seed, pk_root) = rest.split_at(p.n);
-    let scheme = Scheme { p, pk_seed };
+    let scheme = Scheme::new(p, pk_seed);
 
+    // PRF_msg (FIPS 205 Section 11)
     let mut r = [0; 32];
-    let parts = [&[sk_prf, opt_rand], message].concat();
-    shake(&parts, &mut r[..p.n]);
+    let parts = [&[opt_rand], message].concat();
+    if !p.sha2 {
+        shake(&[&[sk_prf], &parts[..]].concat(), &mut r[..p.n]);
+    } else if p.n == 16 {
+        hmac::<Sha256>(sk_prf, &parts, &mut r[..p.n]);
+    } else {
+        hmac::<Sha512>(sk_prf, &parts, &mut r[..p.n]);
+    }
     declassify_slice(&mut r); // part of the signature
     let r = &r[..p.n];
 
@@ -399,7 +506,7 @@ pub(super) fn sign(
 /// Algorithm 20. All inputs are public.
 pub(super) fn verify(p: Params, public_key: &[u8], message: &[&[u8]], signature: &[u8]) -> bool {
     let (pk_seed, pk_root) = public_key.split_at(p.n);
-    let scheme = Scheme { p, pk_seed };
+    let scheme = Scheme::new(p, pk_seed);
     let (r, rest) = signature.split_at(p.n);
     let (fors, hypertree) = rest.split_at(p.fors_bytes());
     let s = scheme.select(r, pk_root, message);

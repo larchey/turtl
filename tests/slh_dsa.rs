@@ -98,6 +98,40 @@ interop!(
     ParameterSet::SlhDsaShake256f
 );
 
+interop!(
+    #[cfg_attr(debug_assertions, ignore = "slow without optimization")]
+    interop_sha2_128s,
+    fips205::slh_dsa_sha2_128s,
+    ParameterSet::SlhDsaSha2_128s
+);
+interop!(
+    interop_sha2_128f,
+    fips205::slh_dsa_sha2_128f,
+    ParameterSet::SlhDsaSha2_128f
+);
+interop!(
+    #[cfg_attr(debug_assertions, ignore = "slow without optimization")]
+    interop_sha2_192s,
+    fips205::slh_dsa_sha2_192s,
+    ParameterSet::SlhDsaSha2_192s
+);
+interop!(
+    interop_sha2_192f,
+    fips205::slh_dsa_sha2_192f,
+    ParameterSet::SlhDsaSha2_192f
+);
+interop!(
+    #[cfg_attr(debug_assertions, ignore = "slow without optimization")]
+    interop_sha2_256s,
+    fips205::slh_dsa_sha2_256s,
+    ParameterSet::SlhDsaSha2_256s
+);
+interop!(
+    interop_sha2_256f,
+    fips205::slh_dsa_sha2_256f,
+    ParameterSet::SlhDsaSha2_256f
+);
+
 /// FIPS 205 Table 2.
 #[test]
 fn published_sizes() {
@@ -108,6 +142,12 @@ fn published_sizes() {
         (ParameterSet::SlhDsaShake192f, 24, 35664, 3),
         (ParameterSet::SlhDsaShake256s, 32, 29792, 5),
         (ParameterSet::SlhDsaShake256f, 32, 49856, 5),
+        (ParameterSet::SlhDsaSha2_128s, 16, 7856, 1),
+        (ParameterSet::SlhDsaSha2_128f, 16, 17088, 1),
+        (ParameterSet::SlhDsaSha2_192s, 24, 16224, 3),
+        (ParameterSet::SlhDsaSha2_192f, 24, 35664, 3),
+        (ParameterSet::SlhDsaSha2_256s, 32, 29792, 5),
+        (ParameterSet::SlhDsaSha2_256f, 32, 49856, 5),
     ] {
         assert_eq!(ps.seed_size(), n);
         assert_eq!(ps.public_key_size(), 2 * n);

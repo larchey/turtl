@@ -52,10 +52,17 @@ Pure signing builds `M' = 0 || |ctx| || ctx || M` in `dsa/sign.rs` / `dsa/verify
 | WOTS+ (Alg. 5 to 8)                    | `chain`, `wots_*`                                      |
 | XMSS, hypertree (Alg. 9 to 13)         | `xmss_tree`, `hypertree_sign`, `hypertree_root`        |
 | FORS (Alg. 14 to 17)                   | `fors_sign`, `fors_public_key_from_signature`          |
+| SHAKE hash functions (§11.1)           | `Scheme::hash`, `Scheme::select`, `shake`              |
+| SHA-2 hash functions (§11.2)           | `Scheme::hash`, `Scheme::select`, `mgf1`, `hmac`       |
+| Compressed address ADRSc (§11.2)       | `Address::compressed`                                  |
 
 `tree` computes a tree's root and authentication path in one pass, where the specification computes
 every node of the path separately. `sign` compares the root of the top tree with PK.root, which
 FIPS 205 does not require: it catches damaged keys, not computation errors in lower layers.
+
+For the SHA-2 sets, PK.seed padded to a full block is absorbed once into a SHA-256 and a SHA-512
+state (`Sha2Prefix`), and every F, H and T call clones the state it needs. F and PRF always use
+SHA-256; H, T, H_msg and PRF_msg use SHA-512 at security categories 3 and 5.
 
 ## Shared
 

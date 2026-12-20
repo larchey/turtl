@@ -5,7 +5,9 @@
 //! It suits signatures that are made rarely and must hold for a long time, such
 //! as those on firmware and root certificates.
 //!
-//! The six SHAKE parameter sets are available. The SHA-2 sets are not.
+//! All twelve parameter sets are available: six built on SHAKE256 and six on
+//! SHA-256 and SHA-512 (FIPS 205 §11.2). A SHA-2 set has the same key and
+//! signature sizes as the SHAKE set of the same name.
 //!
 //! # Security notes
 //!
