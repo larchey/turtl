@@ -12,6 +12,12 @@ All notable changes to this project are documented in this file. The format foll
   constants known at compile time, sums of products are reduced once, random bytes are read in
   whole blocks, and coefficients are packed by the word instead of by the bit.
 
+### Deprecated
+
+- `kem::KeyPair::from_seed`, which uses one seed as both `d` and `z`. FIPS 203 generates them
+  separately, so use `KeyPair::from_seeds` with two independent seeds. To recreate an existing key
+  pair, pass its seed to `from_seeds` twice. `dsa::KeyPair::from_seed` is not affected.
+
 ## [1.0.2] - 2026-12-19
 
 ### Security

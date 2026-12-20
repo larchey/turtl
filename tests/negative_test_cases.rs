@@ -194,10 +194,10 @@ fn test_kem_private_key_hash_check() {
 #[test]
 fn test_mismatched_parameter_sets() {
     // Create keys with one parameter set
-    let pk = turtl::kem::KeyPair::from_seed(&TEST_SEED_1, KemParameterSet::MlKem512)
+    let pk = turtl::kem::KeyPair::from_seeds(&TEST_SEED_1, &TEST_SEED_2, KemParameterSet::MlKem512)
         .unwrap()
         .public_key();
-    let sk = turtl::kem::KeyPair::from_seed(&TEST_SEED_1, KemParameterSet::MlKem768)
+    let sk = turtl::kem::KeyPair::from_seeds(&TEST_SEED_1, &TEST_SEED_2, KemParameterSet::MlKem768)
         .unwrap()
         .private_key();
 
@@ -485,4 +485,23 @@ fn test_rng_failure_is_an_error() {
         dsa::keypair::generate_with_rng(DsaParameterSet::MlDsa65, &mut BrokenRng),
         Err(Error::RandomnessError)
     ));
+}
+
+/// Key pairs made with the deprecated `from_seed` can be recreated with
+/// `from_seeds`, as its documentation says.
+#[test]
+#[allow(deprecated)]
+fn deprecated_kem_from_seed_matches_from_seeds() {
+    use turtl::kem::KeyPair;
+    for ps in [
+        KemParameterSet::MlKem512,
+        KemParameterSet::MlKem768,
+        KemParameterSet::MlKem1024,
+    ] {
+        let old = KeyPair::from_seed(&TEST_SEED_1, ps).unwrap();
+        let new = KeyPair::from_seeds(&TEST_SEED_1, &TEST_SEED_1, ps).unwrap();
+        assert_eq!(old.public_key().as_bytes(), new.public_key().as_bytes());
+        assert_eq!(old.private_key().as_bytes(), new.private_key().as_bytes());
+        assert!(KeyPair::from_seed(&TEST_SEED_1[..31], ps).is_err());
+    }
 }
