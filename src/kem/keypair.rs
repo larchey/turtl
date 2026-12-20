@@ -5,6 +5,7 @@
 use super::internal::{decapsulate_internal, encapsulate_deterministic_internal, seed_to_keypair};
 use super::{ParameterSet, PrivateKey, PublicKey};
 use crate::error::{Error, Result};
+use crate::security::declassify::declassify;
 use rand::{rngs::OsRng, CryptoRng, RngCore};
 use zeroize::Zeroizing;
 
@@ -44,9 +45,9 @@ impl KeyPair {
         }
 
         // Pair-wise consistency test (FIPS 203 Section 7.1). It protects nothing,
-        // so the message can be fixed.
+        // so the message can be fixed. Its outcome is public: the error says it.
         let (ciphertext, secret) = encapsulate_deterministic_internal(&public_key, &[0; 32])?;
-        if decapsulate_internal(&private_key, &ciphertext)? != secret {
+        if !declassify(decapsulate_internal(&private_key, &ciphertext)? == secret) {
             return Err(Error::InvalidPrivateKey);
         }
 

@@ -78,6 +78,23 @@ ML-KEM-768 is turtl's own; X25519 is `x25519-dalek`. The private key keeps the M
 keys it derives from the seed, so decapsulation does not run key generation again. The ML-KEM
 public key check of FIPS 203 §7.2 runs in `PublicKey::new`.
 
+## PKCS #8 and SubjectPublicKeyInfo (RFC 9935, 9881, 9909)
+
+`encoding.rs` holds what the three have in common: the SubjectPublicKeyInfo and the version 1
+OneAsymmetricKey with absent parameters, and the private key CHOICE of ML-KEM and ML-DSA, told
+apart by its tag (`[0]` seed, OCTET STRING expandedKey, SEQUENCE both). Each algorithm's
+`der_keys.rs` maps its parameter sets to OIDs and turns the CHOICE into a `KeyPair`.
+
+| Form     | ML-KEM                              | ML-DSA                                        |
+|----------|-------------------------------------|-----------------------------------------------|
+| seed     | `KeyPair::from_seeds(d, z)`         | `KeyPair::from_seed(ξ)`                       |
+| expanded | `PrivateKey::new`, `from_keys`      | `PrivateKey::new`, `internal::public_key_of`  |
+| both     | seed, then compare (constant time)  | seed, then compare (constant time)            |
+
+`internal::public_key_of` derives t = As1 + s2 once, checks the key's tr and t0 against it, and
+returns the public key: the checks of `from_keys` without deriving t twice. SLH-DSA private keys are the raw
+SK.seed ‖ SK.prf ‖ PK.seed ‖ PK.root; importing one recomputes PK.root.
+
 ## Shared
 
 - `common/reduce.rs`: branch-free Barrett and Montgomery reduction, used for all arithmetic on

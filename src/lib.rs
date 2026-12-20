@@ -12,6 +12,8 @@
 //! * SLH-DSA with all twelve parameter sets, SHAKE and SHA-2
 //! * X-Wing, the ML-KEM-768 + X25519 hybrid KEM (draft-connolly-cfrg-xwing-kem-11),
 //!   behind the `xwing` feature
+//! * PKCS #8 and SubjectPublicKeyInfo key encodings, DER and PEM (RFC 9935, 9881, 9909),
+//!   behind the `pkcs8` feature
 //! * FIPS 203/204/205 conformance is cross-checked against reference implementations:
 //!   interoperability and byte-for-byte keygen KATs pass for every parameter set
 //! * Private keys and shared secrets zeroize their buffers on drop
@@ -69,6 +71,14 @@ pub mod slh_dsa;
 #[cfg(feature = "xwing")]
 #[cfg_attr(docsrs, doc(cfg(feature = "xwing")))]
 pub mod xwing;
+
+#[cfg(feature = "pkcs8")]
+mod encoding;
+/// The `pkcs8` crate (with `spki` as `pkcs8::spki`), whose traits turtl keys
+/// implement with the `pkcs8` feature.
+#[cfg(feature = "pkcs8")]
+#[cfg_attr(docsrs, doc(cfg(feature = "pkcs8")))]
+pub use pkcs8;
 
 // Internal arithmetic, public only so the benchmarks can reach it. Not a
 // supported API.

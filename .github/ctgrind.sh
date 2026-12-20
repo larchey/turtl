@@ -9,8 +9,11 @@ for opt in "$@"; do
   export CARGO_PROFILE_RELEASE_OPT_LEVEL=$opt
   bin=$(cargo test --release $FEATURES --test ctgrind --no-run --message-format=json \
     | jq -r 'select(.target.name? == "ctgrind") | .executable // empty')
-  # Fail if the tests were compiled out.
-  "$bin" --ignored --list | grep -q xwing_has_no_secret_dependent_branch_or_index
+  # Fail if the feature-gated tests were compiled out.
+  list=$("$bin" --ignored --list)
+  for t in xwing_has_no_secret_dependent_branch_or_index pkcs8_import_has_no_secret_dependent_branch_or_index; do
+    grep -q "$t" <<<"$list" || { echo "missing test $t"; exit 1; }
+  done
   # Exact definedness tracking: the default approximation flags rustc's
   # `Option<bool>` None check (is the byte 2?) on a secret bit in
   # curve25519-dalek's ladder, a branch that goes the same way for 0 and 1.

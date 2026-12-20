@@ -14,6 +14,8 @@ A pure-Rust implementation of NIST's post-quantum standards: **ML-KEM** (FIPS 20
 - ML-KEM-512 / 768 / 1024, ML-DSA-44 / 65 / 87 and all twelve SLH-DSA sets (SHAKE and SHA-2)
 - Optional X-Wing hybrid KEM (ML-KEM-768 + X25519, draft-connolly-cfrg-xwing-kem-11) behind the
   `xwing` feature
+- Optional PKCS #8 and SubjectPublicKeyInfo key encodings (RFC 9935, 9881, 9909), DER and PEM,
+  behind the `pkcs8` feature
 - Passes NIST's ACVP vectors; byte-for-byte agreement with the `fips203`/`fips204`/`fips205`
   reference crates (keygen, deterministic encapsulation and signing), plus two-way interoperability
   tests
@@ -141,6 +143,26 @@ It follows draft-connolly-cfrg-xwing-kem-11, which is not yet an RFC, so it is o
 ```toml
 turtl = { git = "https://github.com/larchey/turtl", features = ["xwing"] }
 ```
+
+## Key encodings (`pkcs8` feature)
+
+With the `pkcs8` feature, ML-KEM, ML-DSA and SLH-DSA keys read and write PKCS #8 and
+SubjectPublicKeyInfo, in DER or PEM, with the traits of the RustCrypto `pkcs8` crate, re-exported
+as `turtl::pkcs8`. The formats are those of RFC 9935 (ML-KEM), RFC 9881 (ML-DSA) and RFC 9909
+(SLH-DSA), so the keys work with other tools that follow those RFCs.
+
+```rust,ignore
+use turtl::dsa;
+use turtl::pkcs8::{DecodePrivateKey, EncodePrivateKey, LineEnding};
+
+let pair = dsa::KeyPair::generate(dsa::ParameterSet::MlDsa65)?;
+let pem = pair.private_key().to_pkcs8_pem(LineEnding::LF)?;
+let again = dsa::KeyPair::from_pkcs8_pem(&pem)?;
+```
+
+A private key can hold the seed, the expanded key, or both. turtl reads all three and checks that
+they agree. Keys do not keep their seed, so they write the expanded key; to write the seed form,
+which is much smaller, keep the seed and call `kem::encode_seed_pkcs8` or `dsa::encode_seed_pkcs8`.
 
 ## Project Layout
 

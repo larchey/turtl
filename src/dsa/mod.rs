@@ -73,7 +73,11 @@
 use crate::error::{Error, Result};
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
+#[cfg(feature = "pkcs8")]
+mod der_keys;
 pub(crate) mod internal;
+#[cfg(feature = "pkcs8")]
+pub use der_keys::encode_seed_pkcs8;
 pub mod keypair;
 pub mod params;
 pub mod sign;

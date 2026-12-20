@@ -60,6 +60,10 @@ use crate::error::{Error, Result};
 // Import only what we need
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
+#[cfg(feature = "pkcs8")]
+mod der_keys;
+#[cfg(feature = "pkcs8")]
+pub use der_keys::encode_seed_pkcs8;
 pub mod decapsulate;
 pub mod encapsulate;
 mod internal;
