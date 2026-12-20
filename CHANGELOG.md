@@ -14,12 +14,30 @@ All notable changes to this project are documented in this file. The format foll
 - X-Wing, the ML-KEM-768 + X25519 hybrid KEM of draft-connolly-cfrg-xwing-kem-11, in the module
   `xwing` behind the new `xwing` feature, which adds `x25519-dalek`. It passes the draft's test
   vectors and matches X-Wing assembled from the `fips203` reference crate.
+- PKCS #8 private keys and SubjectPublicKeyInfo public keys, DER and PEM, for ML-KEM (RFC 9935),
+  ML-DSA (RFC 9881) and SLH-DSA (RFC 9909), behind the new `pkcs8` feature, which adds the
+  RustCrypto `pkcs8` crate and re-exports it as `turtl::pkcs8`. Keys implement its
+  `EncodePrivateKey`, `DecodePrivateKey`, `EncodePublicKey` and `DecodePublicKey` traits. Decoding
+  takes all three private key forms (seed, expanded key, both) and checks every one: the seed and
+  the expanded key must agree, an expanded key must pass the same checks as `KeyPair::from_keys`,
+  and a publicKey field must match. Encoding writes the expanded key; `kem::encode_seed_pkcs8` and
+  `dsa::encode_seed_pkcs8` write the seed form. The encodings match the RFCs' examples byte for
+  byte, and the RFCs' inconsistent example keys are rejected.
 
 ### Changed
 
 - The Valgrind check runs with `--expensive-definedness-checks=yes`, which tracks single bits
   exactly. The default approximation reports a branch in `x25519-dalek` that goes the same way for
   every secret.
+
+### Fixed
+
+- `dsa::KeyPair::from_keys` compared t0 with an early-exit loop, so how long it took to reject a
+  key showed where its t0 first differed from the one derived from s1 and s2. The comparison is
+  now constant-time.
+- The Valgrind check now covers `kem::KeyPair::from_keys` and `dsa::KeyPair::from_keys`, through
+  key import. The ML-KEM pairwise check, already a constant-time comparison, marks its outcome as
+  public.
 
 ## [1.2.0] - 2026-12-20
 

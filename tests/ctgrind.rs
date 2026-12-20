@@ -279,3 +279,124 @@ fn xwing_has_no_secret_dependent_branch_or_index() {
         assert_eq!(decaps, 0, "X-Wing decapsulation, {name} ciphertext");
     }
 }
+
+#[cfg(feature = "pkcs8")]
+#[test]
+#[ignore = "run under valgrind"]
+fn pkcs8_import_has_no_secret_dependent_branch_or_index() {
+    use turtl::pkcs8::{DecodePrivateKey, EncodePrivateKey};
+    /// Where `part` lies in `der`.
+    fn find(der: &[u8], part: &[u8]) -> std::ops::Range<usize> {
+        let at = der.windows(part.len()).position(|w| w == part).unwrap();
+        at..at + part.len()
+    }
+    /// The "both" form, made from the other two: the library writes only those.
+    fn both(seed_der: &[u8], expanded_der: &[u8]) -> Vec<u8> {
+        use turtl::pkcs8::der::asn1::{AnyRef, OctetStringRef};
+        use turtl::pkcs8::der::{Decode, Encode, Tag};
+        use turtl::pkcs8::PrivateKeyInfoRef;
+        // seed [0] IMPLICIT OCTET STRING becomes a plain OCTET STRING, and the
+        // expandedKey is one already.
+        let mut inner = PrivateKeyInfoRef::from_der(seed_der)
+            .unwrap()
+            .private_key
+            .as_bytes()
+            .to_vec();
+        inner[0] = 0x04;
+        let mut info = PrivateKeyInfoRef::from_der(expanded_der).unwrap();
+        inner.extend_from_slice(info.private_key.as_bytes());
+        let sequence = AnyRef::new(Tag::Sequence, &inner)
+            .unwrap()
+            .to_der()
+            .unwrap();
+        info.private_key = OctetStringRef::new(&sequence).unwrap();
+        info.to_der().unwrap()
+    }
+
+    for (ps, k) in [
+        (kem::ParameterSet::MlKem512, 2),
+        (kem::ParameterSet::MlKem768, 3),
+        (kem::ParameterSet::MlKem1024, 4),
+    ] {
+        let (d, z) = ([1; 32], [2; 32]);
+        let sk = kem::KeyPair::from_seeds(&d, &z, ps).unwrap().private_key();
+        let key = sk.as_bytes();
+        let seed_der = kem::encode_seed_pkcs8(&d, &z, ps).unwrap();
+        let expanded_der = sk.to_pkcs8_der().unwrap();
+        let both_der = both(seed_der.as_bytes(), expanded_der.as_bytes());
+        for (form, der) in [
+            ("seed", seed_der.as_bytes()),
+            ("expanded", expanded_der.as_bytes()),
+            ("both", both_der.as_slice()),
+        ] {
+            // The seed, and s-hat and z of the expanded key. Found before
+            // they are marked, as the search branches on them.
+            let mut parts = vec![];
+            if form != "expanded" {
+                parts.push(find(der, &[d, z].concat()));
+            }
+            if form != "seed" {
+                let at = find(der, key).start;
+                parts.push(at..at + 384 * k);
+                parts.push(at + key.len() - 32..at + key.len());
+            }
+            let n = errors(|| {
+                parts.iter().for_each(|part| secret(&der[part.clone()]));
+                black_box(kem::KeyPair::from_pkcs8_der(der).unwrap());
+                public(der);
+            });
+            assert_eq!(n, 0, "{ps:?} importing the {form} form");
+        }
+    }
+
+    for ps in [
+        dsa::ParameterSet::MlDsa44,
+        dsa::ParameterSet::MlDsa65,
+        dsa::ParameterSet::MlDsa87,
+    ] {
+        let xi = [4; 32];
+        let sk = dsa::KeyPair::from_seed(&xi, ps).unwrap().private_key();
+        let key = sk.as_bytes();
+        let seed_der = dsa::encode_seed_pkcs8(&xi, ps).unwrap();
+        let expanded_der = sk.to_pkcs8_der().unwrap();
+        let both_der = both(seed_der.as_bytes(), expanded_der.as_bytes());
+        for (form, der) in [
+            ("seed", seed_der.as_bytes()),
+            ("expanded", expanded_der.as_bytes()),
+            ("both", both_der.as_slice()),
+        ] {
+            // The seed, and K, s1, s2 and t0 of the expanded key.
+            let mut parts = vec![];
+            if form != "expanded" {
+                parts.push(find(der, &xi));
+            }
+            if form != "seed" {
+                let at = find(der, key).start;
+                parts.push(at + 32..at + 64);
+                parts.push(at + 128..at + key.len());
+            }
+            let n = errors(|| {
+                parts.iter().for_each(|part| secret(&der[part.clone()]));
+                black_box(dsa::KeyPair::from_pkcs8_der(der).unwrap());
+                public(der);
+            });
+            assert_eq!(n, 0, "{ps:?} importing the {form} form");
+        }
+    }
+
+    // Importing recomputes PK.root, which is key generation: one fast set.
+    let ps = slh_dsa::ParameterSet::SlhDsaSha2_128f;
+    let (sk_seed, sk_prf, pk_seed) = (vec![5; 16], vec![6; 16], vec![7; 16]);
+    let sk = slh_dsa::KeyPair::from_seeds(&sk_seed, &sk_prf, &pk_seed, ps)
+        .unwrap()
+        .private_key();
+    let der = sk.to_pkcs8_der().unwrap();
+    let der = der.as_bytes();
+    let part = find(der, &[sk_seed.as_slice(), &sk_prf].concat());
+    let n = errors(|| {
+        secret(&der[part]);
+        black_box(slh_dsa::KeyPair::from_pkcs8_der(der).unwrap());
+        public(der);
+    });
+    assert_eq!(n, 0, "{ps:?} importing a private key");
+}

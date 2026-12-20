@@ -33,6 +33,8 @@
 //! # }
 //! ```
 
+#[cfg(feature = "pkcs8")]
+mod der_keys;
 mod internal;
 mod params;
 

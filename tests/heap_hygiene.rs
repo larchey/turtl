@@ -263,3 +263,93 @@ fn xwing_leaves_no_secrets_in_freed_memory() {
     });
     assert_eq!(hits, [0, 0, 0, 0], "loading a private key");
 }
+
+#[cfg(feature = "pkcs8")]
+#[test]
+fn pkcs8_leaves_no_secrets_in_freed_memory() {
+    use turtl::pkcs8::{DecodePrivateKey, EncodePrivateKey, LineEnding};
+    let _guard = SERIAL.lock().unwrap();
+    let file = |name: &str| {
+        let path = format!("{}/tests/data/pkcs8/{name}.der", env!("CARGO_MANIFEST_DIR"));
+        std::fs::read(path).unwrap()
+    };
+    // The RFC examples use the seed 00 01 02 ...
+    let seed: [u8; 64] = std::array::from_fn(|i| i as u8);
+
+    let (d, z): ([u8; 32], [u8; 32]) = (
+        seed[..32].try_into().unwrap(),
+        seed[32..].try_into().unwrap(),
+    );
+    for (ps, name) in [
+        (kem::ParameterSet::MlKem512, "ml-kem-512"),
+        (kem::ParameterSet::MlKem768, "ml-kem-768"),
+        (kem::ParameterSet::MlKem1024, "ml-kem-1024"),
+    ] {
+        let sk = kem::KeyPair::from_seeds(&d, &z, ps).unwrap().private_key();
+        let s_hat = sk.as_bytes()[..LEN].to_vec();
+        let s_poly = coefficients(sk.as_bytes(), 12, |v| v);
+        let secrets: [&[u8]; 4] = [&d, &z, &s_hat, &s_poly];
+        let hits = leaks(&secrets, || {
+            kem::encode_seed_pkcs8(&d, &z, ps).unwrap();
+            sk.to_pkcs8_der().unwrap();
+            sk.to_pkcs8_pem(LineEnding::LF).unwrap();
+        });
+        assert_eq!(hits, [0; 4], "{ps:?} encode [d, z, s-hat, s-hat poly]");
+        for form in ["seed", "expanded", "both"] {
+            let der = file(&format!("{name}-{form}"));
+            let hits = leaks(&secrets, || {
+                kem::KeyPair::from_pkcs8_der(&der).unwrap();
+                kem::PrivateKey::from_pkcs8_der(&der).unwrap();
+            });
+            assert_eq!(
+                hits, [0; 4],
+                "{ps:?} decode {form} [d, z, s-hat, s-hat poly]"
+            );
+        }
+        let der = file(&format!("{name}-both"));
+        let mut bad = der.clone();
+        *bad.last_mut().unwrap() ^= 1; // z of the expanded key: inconsistent
+        let hits = leaks(&secrets, || {
+            assert!(kem::KeyPair::from_pkcs8_der(&bad).is_err());
+        });
+        assert_eq!(hits, [0; 4], "{ps:?} rejected [d, z, s-hat, s-hat poly]");
+    }
+
+    let xi: [u8; 32] = seed[..32].try_into().unwrap();
+    for (ps, name) in [
+        (dsa::ParameterSet::MlDsa44, "ml-dsa-44"),
+        (dsa::ParameterSet::MlDsa65, "ml-dsa-65"),
+        (dsa::ParameterSet::MlDsa87, "ml-dsa-87"),
+    ] {
+        let sk = dsa::KeyPair::from_seed(&xi, ps).unwrap().private_key();
+        let b = sk.as_bytes();
+        let k = b[32..32 + LEN].to_vec();
+        let s1 = b[128..128 + LEN].to_vec();
+        let t0 = b[b.len() - 300..][..LEN].to_vec();
+        let secrets: [&[u8]; 4] = [&xi, &k, &s1, &t0];
+        let hits = leaks(&secrets, || {
+            dsa::encode_seed_pkcs8(&xi, ps).unwrap();
+            sk.to_pkcs8_der().unwrap();
+            sk.to_pkcs8_pem(LineEnding::LF).unwrap();
+        });
+        assert_eq!(hits, [0; 4], "{ps:?} encode [xi, K, s1, t0]");
+        for form in ["seed", "expanded", "both"] {
+            let der = file(&format!("{name}-{form}"));
+            let hits = leaks(&secrets, || {
+                dsa::KeyPair::from_pkcs8_der(&der).unwrap();
+                dsa::PrivateKey::from_pkcs8_der(&der).unwrap();
+            });
+            assert_eq!(hits, [0; 4], "{ps:?} decode {form} [xi, K, s1, t0]");
+        }
+    }
+
+    let der = file("slh-dsa-sha2-128s-private");
+    let pair = slh_dsa::KeyPair::from_pkcs8_der(&der).unwrap();
+    let sk = pair.private_key();
+    let (sk_seed, sk_prf) = (&sk.as_bytes()[..16], &sk.as_bytes()[16..32]);
+    let hits = leaks(&[sk_seed, sk_prf], || {
+        sk.to_pkcs8_der().unwrap();
+        slh_dsa::KeyPair::from_pkcs8_der(&der).unwrap();
+    });
+    assert_eq!(hits, [0, 0], "SLH-DSA encode and decode [SK.seed, SK.prf]");
+}

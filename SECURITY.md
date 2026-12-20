@@ -38,7 +38,8 @@ turtl is checked against the `fips203`, `fips204` and `fips205` reference implem
 ### Dependencies
 
 Runtime dependencies are `sha3`, `sha2` (SLH-DSA SHA-2 sets), `rand` (OS RNG) and `zeroize`, plus
-`x25519-dalek` with the optional `xwing` feature. CI runs `cargo audit` against the
+`x25519-dalek` with the optional `xwing` feature and `pkcs8` (with `der`, `spki`, `const-oid`,
+`pem-rfc7468` and `base64ct`) with the optional `pkcs8` feature. CI runs `cargo audit` against the
 RustSec advisory database on every change and daily, and checks packaging with `--locked`.
 
 ### Input validation
@@ -48,6 +49,11 @@ RustSec advisory database on every change and daily, and checks packaging with `
 - `dsa::PrivateKey::new`: length and s1/s2 coefficients within [-η, η].
 - `slh_dsa::PrivateKey::new`: length only. `slh_dsa::sign` returns an error if the key is damaged.
 - `KeyPair::from_keys`: the public key must belong to the private key, which must be consistent.
+- PKCS #8 import (`pkcs8` feature): parameters must be absent and the algorithm must match. Each
+  private key form must have the exact length. An expanded key goes through the checks of
+  `PrivateKey::new` and `KeyPair::from_keys`. When the seed and the expanded key are both present,
+  the expanded key must be the one the seed gives (a constant-time comparison). A publicKey field
+  must match. SubjectPublicKeyInfo import runs the checks of `PublicKey::new`.
 - `dsa::verify` / `hash_verify` return `Ok(false)` for any malformed or invalid signature.
 - A failing random number generator returns `Error::RandomnessError`.
 - Context strings longer than 255 bytes are rejected with `Error::ContextTooLong`.
@@ -65,7 +71,7 @@ RustSec advisory database on every change and daily, and checks packaging with `
   control that the harness must detect. The nightly adversarial workflow runs them. It also covers
   ML-DSA-65: loading a private key, and signing with different secrets.
 - `tests/ctgrind.rs` runs key generation, key loading, encapsulation and decapsulation under Valgrind with the secrets
-  marked as undefined, and the same for ML-DSA and SLH-DSA. CI fails if the compiled code has a branch or a
+  marked as undefined, and the same for ML-DSA and SLH-DSA, X-Wing, and PKCS #8 key import. CI fails if the compiled code has a branch or a
   memory index that depends on them, on x86-64 at four optimization levels and on 64-bit ARM at two.
   Values that the algorithms reveal are marked in the source with `declassify`.
 

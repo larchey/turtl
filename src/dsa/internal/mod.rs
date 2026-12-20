@@ -45,7 +45,32 @@ pub(crate) fn keys_match(public_key_bytes: &[u8], private_key: &PrivateKey) -> R
     let (expected, expected_t0) = derive_public_key(&rho, &s1, &s2, parameter_set)?;
     Ok(public_key_bytes == expected
         && hash::h_function(public_key_bytes, 64) == tr
-        && t0 == expected_t0)
+        && same_polynomials(&t0, &expected_t0))
+}
+
+/// The encoded public key that belongs to `private_key`. The private key's
+/// tr and t0 must agree with the public key its ρ, s1 and s2 give.
+#[cfg(feature = "pkcs8")]
+pub(crate) fn public_key_of(private_key: &PrivateKey) -> Result<Vec<u8>> {
+    let parameter_set = private_key.parameter_set();
+    let (rho, _, tr, s1, s2, t0) = decode_private_key(private_key.as_bytes(), parameter_set)?;
+    let (public_key, expected_t0) = derive_public_key(&rho, &s1, &s2, parameter_set)?;
+    if hash::h_function(&public_key, 64) == tr && same_polynomials(&t0, &expected_t0) {
+        Ok(public_key)
+    } else {
+        Err(Error::InvalidPrivateKey)
+    }
+}
+
+/// Whether two secret polynomial vectors are equal, without stopping at the
+/// first difference. Only the answer is revealed.
+fn same_polynomials(a: &[Polynomial], b: &[Polynomial]) -> bool {
+    let diff = a
+        .iter()
+        .zip(b)
+        .flat_map(|(x, y)| x.coeffs.iter().zip(&y.coeffs))
+        .fold(0i32, |acc, (x, y)| acc | (x ^ y));
+    a.len() == b.len() && declassify(diff) == 0
 }
 
 /// The encoded public key for ρ, s1 and s2, and the low bits t0 of t = As1 + s2.
