@@ -635,7 +635,7 @@ dependencies = [
 
 [[package]]
 name = "turtl"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "criterion",
  "fips203",
