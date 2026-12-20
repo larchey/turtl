@@ -45,8 +45,13 @@ impl KeyPair {
 
     /// Create a key pair from a single 32-byte seed, used as both `d` and `z`.
     ///
-    /// For NIST-vector reproduction use [`KeyPair::from_seeds`] with independent
-    /// `d` and `z`.
+    /// FIPS 203 generates `d` and `z` separately, so use [`KeyPair::from_seeds`]
+    /// with two independent seeds instead. To recreate a key pair that was made
+    /// with this function, pass the same seed to `from_seeds` twice.
+    #[deprecated(
+        since = "1.1.0",
+        note = "uses one seed as both `d` and `z`; use `from_seeds` with two independent seeds"
+    )]
     pub fn from_seed(seed: &[u8], parameter_set: ParameterSet) -> Result<Self> {
         let seed_array: Zeroizing<[u8; 32]> = Zeroizing::new(
             seed.try_into()
