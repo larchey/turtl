@@ -1,7 +1,9 @@
 # TURTL Implementation Notes
 
-Where each part of FIPS 203 (ML-KEM), FIPS 204 (ML-DSA) and FIPS 205 (SLH-DSA) lives in the code. For what is and
-isn't verified, see [SECURITY.md](../SECURITY.md).
+Where each part of [FIPS 203](https://doi.org/10.6028/NIST.FIPS.203) (ML-KEM),
+[FIPS 204](https://doi.org/10.6028/NIST.FIPS.204) (ML-DSA) and
+[FIPS 205](https://doi.org/10.6028/NIST.FIPS.205) (SLH-DSA) lives in the code. For what is and isn't
+verified, see [SECURITY.md](../SECURITY.md).
 
 ## ML-KEM (FIPS 203)
 

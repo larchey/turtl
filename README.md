@@ -12,8 +12,9 @@ A pure-Rust implementation of NIST's post-quantum standards: **ML-KEM** (FIPS 20
 ## Features
 
 - ML-KEM-512 / 768 / 1024, ML-DSA-44 / 65 / 87 and the six SLH-DSA-SHAKE sets
-- Passes NIST's ACVP vectors; byte-for-byte agreement with the `fips203`/`fips204`/`fips205` reference crates (keygen, deterministic
-  encapsulation and signing), plus two-way interoperability tests
+- Passes NIST's ACVP vectors; byte-for-byte agreement with the `fips203`/`fips204`/`fips205`
+  reference crates (keygen, deterministic encapsulation and signing), plus two-way interoperability
+  tests
 - Pure and pre-hash (HashML-DSA, HashSLH-DSA) signing, hedged or deterministic, with context strings
 - FIPS 203 key input checks; ML-DSA private keys are range-checked
 - Branch-free, division-free arithmetic on secret data, checked with Valgrind
@@ -136,7 +137,7 @@ tests/              KAT, interop, negative, adversarial and timing tests
 fuzz/               libFuzzer targets (differential, vs. the reference crates)
 benches/            criterion benchmarks
 examples/           runnable usage examples
-docs/               implementation notes and the FIPS 203/204 PDFs
+docs/               where each FIPS algorithm lives in the code
 ```
 
 ## Development

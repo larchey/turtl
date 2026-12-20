@@ -8,7 +8,7 @@ repository = "https://github.com/larchey/turtl"
 license = "MIT OR Apache-2.0"
 readme = "README.md"
 rust-version = "1.88"
-exclude = ["docs/*.pdf", ".github/", "fuzz/", "CLAUDE.md", "rust-toolchain.toml", "tests/acvp.rs", "tests/data/", "tests/wycheproof.rs", "tests/ctgrind.rs"]
+exclude = [".github/", "fuzz/", "CLAUDE.md", "rust-toolchain.toml", "tests/acvp.rs", "tests/data/", "tests/wycheproof.rs", "tests/ctgrind.rs"]
 keywords = ["cryptography", "post-quantum", "lattice", "kem", "signature"]
 categories = ["cryptography"]
 
