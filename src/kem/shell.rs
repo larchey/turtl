@@ -59,6 +59,7 @@ impl Shell {
 
     /// Derive an encryption key for AES-256
     #[deprecated(
+        since = "2.0.0",
         note = "ad hoc SHAKE256 construction, and the key is not wiped: use `derive_key`, the KMAC256 KDF of NIST SP 800-108r1"
     )]
     pub fn derive_encryption_key(&self) -> [u8; 32] {
@@ -69,6 +70,7 @@ impl Shell {
 
     /// Derive an authentication key for HMAC
     #[deprecated(
+        since = "2.0.0",
         note = "ad hoc SHAKE256 construction, and the key is not wiped: use `derive_key`, the KMAC256 KDF of NIST SP 800-108r1"
     )]
     pub fn derive_authentication_key(&self) -> [u8; 32] {
@@ -79,6 +81,7 @@ impl Shell {
 
     /// Derive multiple keys at once
     #[deprecated(
+        since = "2.0.0",
         note = "ad hoc SHAKE256 construction, and the keys are not wiped: use `derive_key` for each key, the KMAC256 KDF of NIST SP 800-108r1"
     )]
     pub fn derive_key_pair(&self) -> ([u8; 32], [u8; 32]) {
@@ -98,6 +101,7 @@ impl Shell {
     /// `b"auth-key\0"`, `b"key-pair\0"`) are reserved and rejected, so a
     /// caller context can never reproduce one of those keys.
     #[deprecated(
+        since = "2.0.0",
         note = "ad hoc SHAKE256 construction, and the key is not wiped: use `derive_key`, the KMAC256 KDF of NIST SP 800-108r1"
     )]
     pub fn derive_key_for_context(&self, context: &[u8]) -> Result<[u8; 32]> {
