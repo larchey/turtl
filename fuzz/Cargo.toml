@@ -9,7 +9,7 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
-turtl = { path = ".." }
+turtl = { path = "..", features = ["pkcs8"] }
 fips203 = "0.4"
 fips204 = "0.5.1"
 fips205 = "0.5.0"
@@ -67,6 +67,13 @@ bench = false
 [[bin]]
 name = "slh_verify"
 path = "fuzz_targets/slh_verify.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pkcs8"
+path = "fuzz_targets/pkcs8.rs"
 test = false
 doc = false
 bench = false

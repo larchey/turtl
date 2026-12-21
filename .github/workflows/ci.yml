@@ -133,4 +133,8 @@ jobs:
       - name: Install cargo-audit
         run: cargo install cargo-audit --locked
       - name: Check dependencies against the RustSec advisory database
-        run: cargo audit && cargo audit -f fuzz/Cargo.lock
+        run: |
+          # The fuzz lockfile is audited too, so it must be current: --locked
+          # fails if a dependency change left it behind.
+          cargo metadata --locked --format-version 1 --manifest-path fuzz/Cargo.toml > /dev/null
+          cargo audit && cargo audit -f fuzz/Cargo.lock

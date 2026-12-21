@@ -33,12 +33,19 @@ All notable changes to this project are documented in this file. The format foll
 - The Wycheproof ML-DSA signing cases with given signing randomness now run, through
   `dsa::sign_with_rng`.
 
+- A fuzz target for PKCS #8 and SubjectPublicKeyInfo decoding (`fuzz/fuzz_targets/pkcs8.rs`), seeded
+  with the RFCs' example keys: no panic, and every accepted key must encode and decode unchanged.
+- HashML-DSA and HashSLH-DSA are checked byte for byte against the `fips204` and `fips205`
+  reference crates for every pre-hash function, which covers each OID and digest length.
+
 ### Changed
 
 - `rand` and `sha3` are used without their default features, so `rand` no longer brings in `std`.
   A build with `default-features = false` now leaves out `generate`, `key_gen` and `encapsulate`,
   and hedged signing in it returns `Error::RandomnessError`: add the `std` or `getrandom` feature
   to keep them, or use the `*_with_rng` functions.
+- `fuzz/Cargo.lock` was out of date (missing `sha2`), so `cargo audit` checked a stale lockfile. It
+  is updated, and CI now fails if it falls behind again.
 - The Valgrind check runs with `--expensive-definedness-checks=yes`, which tracks single bits
   exactly. The default approximation reports a branch in `x25519-dalek` that goes the same way for
   every secret.
