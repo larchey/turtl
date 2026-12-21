@@ -590,10 +590,20 @@ impl Signature {
 ///
 /// # Strength
 ///
-/// The hash must be at least as strong as the parameter set (FIPS 204 Section
-/// 5.4), which is not enforced. SHA3-256 and SHAKE128 have 128 bits of collision
-/// strength, enough for ML-DSA-44 only. Use SHA3-512 or SHAKE256 with ML-DSA-65
-/// and ML-DSA-87.
+/// The signature is only as strong as the hash. FIPS 204 Section 5.4 and
+/// FIPS 205 Section 10.2.2 ask for at least λ bits of collision and second
+/// preimage strength, where λ is 128, 192 or 256 for the parameter set. turtl
+/// does not enforce it:
+///
+/// | Collision strength | Hash functions | Enough for |
+/// |---|---|---|
+/// | 112 bits | SHA-224, SHA-512/224, SHA3-224 | no parameter set |
+/// | 128 bits | SHA-256, SHA-512/256, SHA3-256, SHAKE128 | ML-DSA-44, SLH-DSA-*-128* |
+/// | 192 bits | SHA-384, SHA3-384 | the above, ML-DSA-65, SLH-DSA-*-192* |
+/// | 256 bits | SHA-512, SHA3-512, SHAKE256 | every parameter set |
+///
+/// The 112-bit hashes are there for interoperability, because the standards
+/// define their OIDs.
 ///
 /// # Example
 ///
@@ -629,13 +639,7 @@ impl Signature {
 /// # Reference
 ///
 /// FIPS 204 Section 5.4 - HashML-DSA
-///
-/// The signature is only as strong as the hash. FIPS 204 Section 5.4 and FIPS
-/// 205 Section 10.2.2 ask for a hash with at least the collision strength of the
-/// parameter set, which turtl does not enforce: SHA-224, SHA-512/224 and
-/// SHA3-224 suit only the category 1 sets, and SHA-256, SHA-512/256, SHA3-256
-/// and SHAKE128 only categories 1 and 2 (ML-DSA-44, SLH-DSA-*-128*). The others
-/// suit every set.
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum HashFunction {
