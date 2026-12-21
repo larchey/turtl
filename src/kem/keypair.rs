@@ -6,9 +6,7 @@ use super::internal::{decapsulate_internal, encapsulate_deterministic_internal, 
 use super::{ParameterSet, PrivateKey, PublicKey};
 use crate::error::{Error, Result};
 use crate::security::declassify::declassify;
-#[cfg(feature = "getrandom")]
-use rand::rngs::OsRng;
-use rand::{CryptoRng, RngCore};
+use rand_core::TryCryptoRng;
 use zeroize::Zeroizing;
 
 /// ML-KEM key pair
@@ -32,7 +30,7 @@ impl KeyPair {
     /// Generate a new ML-KEM key pair with `rng`
     pub fn generate_with_rng<R>(parameter_set: ParameterSet, rng: &mut R) -> Result<Self>
     where
-        R: RngCore + CryptoRng,
+        R: TryCryptoRng + ?Sized,
     {
         generate_with_rng(parameter_set, rng)
     }
@@ -121,13 +119,13 @@ impl KeyPair {
 #[cfg(feature = "getrandom")]
 #[cfg_attr(docsrs, doc(cfg(feature = "getrandom")))]
 pub fn generate(parameter_set: ParameterSet) -> Result<KeyPair> {
-    generate_with_rng(parameter_set, &mut OsRng)
+    generate_with_rng(parameter_set, &mut getrandom::SysRng)
 }
 
 /// Generate a key pair with a provided RNG
 pub fn generate_with_rng<R>(parameter_set: ParameterSet, rng: &mut R) -> Result<KeyPair>
 where
-    R: RngCore + CryptoRng,
+    R: TryCryptoRng + ?Sized,
 {
     // FIPS 203 KeyGen draws two independent 32-byte seeds d and z.
     let mut d = Zeroizing::new([0u8; 32]);

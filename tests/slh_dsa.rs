@@ -2,8 +2,8 @@
 //! input, and the promises of the API. The NIST vectors are in `acvp.rs`.
 
 use fips205::traits::{SerDes as _, Signer as _, Verifier as _};
-use rand::{Rng, SeedableRng};
-use rand_chacha::ChaCha20Rng;
+use rand::rngs::ChaCha20Rng;
+use rand::{RngExt, SeedableRng};
 use turtl::error::Error;
 use turtl::slh_dsa::{
     hash_sign, hash_verify, sign, verify, HashFunction, KeyPair, ParameterSet, PrivateKey,
@@ -33,6 +33,9 @@ macro_rules! interop {
         fn $name() {
             use $reference as reference;
             let mut rng = ChaCha20Rng::seed_from_u64(1);
+            // The reference takes a rand_core 0.6 generator.
+            let mut ref_rng =
+                <rand_chacha_06::ChaCha20Rng as rand_chacha_06::rand_core::SeedableRng>::seed_from_u64(1);
             let kp = key_pair($ps, 7);
             let (pk, sk) = (kp.public_key(), kp.private_key());
             let their_sk =
@@ -42,22 +45,22 @@ macro_rules! interop {
 
             let ours = sign(&sk, b"message", b"ctx", SigningMode::Deterministic).unwrap();
             let theirs = their_sk
-                .try_sign_with_rng(&mut rng, b"message", b"ctx", false)
+                .try_sign_with_rng(&mut ref_rng, b"message", b"ctx", false)
                 .unwrap();
             assert!(ours.as_bytes() == &theirs[..], "signatures differ");
 
             let ours = sign(&sk, b"message", b"ctx", SigningMode::Hedged).unwrap();
             assert!(their_pk.verify(b"message", ours.as_bytes().try_into().unwrap(), b"ctx"));
             let theirs = their_sk
-                .try_sign_with_rng(&mut rng, b"message", b"ctx", true)
+                .try_sign_with_rng(&mut ref_rng, b"message", b"ctx", true)
                 .unwrap();
             let theirs = Signature::new(theirs.to_vec(), $ps).unwrap();
             assert_eq!(verify(&pk, b"message", &theirs, b"ctx"), Ok(true));
 
             for _ in 0..20 {
                 let mut bytes = ours.as_bytes().to_vec();
-                let i = rng.gen_range(0..bytes.len());
-                bytes[i] ^= 1 << rng.gen_range(0..8);
+                let i = rng.random_range(0..bytes.len());
+                bytes[i] ^= 1 << rng.random_range(0..8);
                 let expected =
                     their_pk.verify(b"message", bytes.as_slice().try_into().unwrap(), b"ctx");
                 let signature = Signature::new(bytes, $ps).unwrap();

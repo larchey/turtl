@@ -5,11 +5,28 @@
 //! CI runs this file with and without default features.
 
 use rand::SeedableRng;
-use rand_chacha::ChaCha20Rng;
 use turtl::{dsa, kem, slh_dsa};
 
-fn rng(seed: u64) -> ChaCha20Rng {
-    ChaCha20Rng::seed_from_u64(seed)
+/// The same ChaCha20 seed, as a generator turtl takes (rand_core 0.10)...
+fn rng(seed: u8) -> rand::rngs::ChaCha20Rng {
+    rand::rngs::ChaCha20Rng::from_seed([seed; 32])
+}
+
+/// ...and as one the reference crates take (rand_core 0.6). Both must give the
+/// same stream, or the comparisons below would fail for that reason alone:
+/// `generators_agree` checks that they do.
+fn ref_rng(seed: u8) -> rand_chacha_06::ChaCha20Rng {
+    <rand_chacha_06::ChaCha20Rng as rand_chacha_06::rand_core::SeedableRng>::from_seed([seed; 32])
+}
+
+#[test]
+fn generators_agree() {
+    use rand::Rng as _;
+    use rand_chacha_06::rand_core::RngCore as _;
+    let (mut a, mut b) = ([0u8; 1000], [0u8; 1000]);
+    rng(1).fill_bytes(&mut a);
+    ref_rng(1).fill_bytes(&mut b);
+    assert_eq!(a, b);
 }
 
 #[test]
@@ -19,7 +36,7 @@ fn ml_kem_matches_the_reference() {
     let ps = kem::ParameterSet::MlKem768;
 
     let pair = kem::KeyPair::generate_with_rng(ps, &mut rng(1)).unwrap();
-    let (ek, dk) = r::KG::try_keygen_with_rng(&mut rng(1)).unwrap();
+    let (ek, dk) = r::KG::try_keygen_with_rng(&mut ref_rng(1)).unwrap();
     assert_eq!(pair.public_key().as_bytes(), ek.into_bytes());
     assert_eq!(pair.private_key().as_bytes(), dk.into_bytes());
     let same = kem::keypair::generate_with_rng(ps, &mut rng(1)).unwrap();
@@ -28,7 +45,7 @@ fn ml_kem_matches_the_reference() {
     let pk = pair.public_key();
     let (ct, ss) = kem::encapsulate_with_rng(&pk, &mut rng(2)).unwrap();
     let ek = r::EncapsKey::try_from_bytes(pk.as_bytes().try_into().unwrap()).unwrap();
-    let (ref_ss, ref_ct) = ek.try_encaps_with_rng(&mut rng(2)).unwrap();
+    let (ref_ss, ref_ct) = ek.try_encaps_with_rng(&mut ref_rng(2)).unwrap();
     assert_eq!(ct.as_bytes(), ref_ct.into_bytes());
     assert_eq!(ss.as_bytes(), &ref_ss.into_bytes());
     assert_eq!(kem::decapsulate(&pair.private_key(), &ct).unwrap(), ss);
@@ -41,14 +58,14 @@ fn ml_dsa_matches_the_reference() {
     let ps = dsa::ParameterSet::MlDsa65;
 
     let pair = dsa::KeyPair::generate_with_rng(ps, &mut rng(3)).unwrap();
-    let (rpk, rsk) = r::KG::try_keygen_with_rng(&mut rng(3)).unwrap();
+    let (rpk, rsk) = r::KG::try_keygen_with_rng(&mut ref_rng(3)).unwrap();
     assert_eq!(pair.public_key().as_bytes(), rpk.into_bytes());
     assert_eq!(pair.private_key().as_bytes(), rsk.clone().into_bytes());
 
     let (msg, ctx) = (b"message".as_slice(), b"context".as_slice());
     let sk = pair.private_key();
     let sig = dsa::sign_with_rng(&sk, msg, ctx, &mut rng(4)).unwrap();
-    let ref_sig = rsk.try_sign_with_rng(&mut rng(4), msg, ctx).unwrap();
+    let ref_sig = rsk.try_sign_with_rng(&mut ref_rng(4), msg, ctx).unwrap();
     assert_eq!(sig.as_bytes(), ref_sig);
     assert!(dsa::verify(&pair.public_key(), msg, &sig, ctx).unwrap());
     // Hedged: another draw, another signature.
@@ -67,7 +84,7 @@ fn ml_dsa_matches_the_reference() {
     let hash = dsa::HashFunction::SHAKE256;
     let sig = dsa::hash_sign_with_rng(&sk, msg, ctx, hash, &mut rng(6)).unwrap();
     let ref_sig = rsk
-        .try_hash_sign_with_rng(&mut rng(6), &digest, ctx, &fips204::pre_hash::SHAKE_256)
+        .try_hash_sign_with_rng(&mut ref_rng(6), &digest, ctx, &fips204::pre_hash::SHAKE_256)
         .unwrap();
     assert_eq!(sig.as_bytes(), ref_sig);
     assert!(dsa::hash_verify(&pair.public_key(), msg, &sig, ctx, hash).unwrap());
@@ -80,14 +97,16 @@ fn slh_dsa_matches_the_reference() {
     let ps = slh_dsa::ParameterSet::SlhDsaSha2_128f;
 
     let pair = slh_dsa::KeyPair::generate_with_rng(ps, &mut rng(7)).unwrap();
-    let (rpk, rsk) = r::try_keygen_with_rng(&mut rng(7)).unwrap();
+    let (rpk, rsk) = r::try_keygen_with_rng(&mut ref_rng(7)).unwrap();
     assert_eq!(pair.public_key().as_bytes(), rpk.into_bytes());
     assert_eq!(pair.private_key().as_bytes(), rsk.clone().into_bytes());
 
     let (msg, ctx) = (b"message".as_slice(), b"context".as_slice());
     let sk = pair.private_key();
     let sig = slh_dsa::sign_with_rng(&sk, msg, ctx, &mut rng(8)).unwrap();
-    let ref_sig = rsk.try_sign_with_rng(&mut rng(8), msg, ctx, true).unwrap();
+    let ref_sig = rsk
+        .try_sign_with_rng(&mut ref_rng(8), msg, ctx, true)
+        .unwrap();
     assert_eq!(sig.as_bytes(), ref_sig);
     assert!(slh_dsa::verify(&pair.public_key(), msg, &sig, ctx).unwrap());
 
@@ -101,7 +120,7 @@ fn slh_dsa_matches_the_reference() {
 #[cfg(feature = "xwing")]
 #[test]
 fn xwing_draws_the_seeds_it_documents() {
-    use rand::RngCore;
+    use rand::Rng as _;
     use turtl::xwing;
     let pair = xwing::KeyPair::generate_with_rng(&mut rng(11)).unwrap();
     let mut seed = [0u8; 32];
@@ -227,16 +246,16 @@ fn every_pre_hash_matches_the_reference() {
 
     use fips204::traits::{KeyGen as _, Signer as _};
     let pair = dsa::KeyPair::generate_with_rng(dsa::ParameterSet::MlDsa44, &mut rng(20)).unwrap();
-    let (_, rsk) = fips204::ml_dsa_44::KG::try_keygen_with_rng(&mut rng(20)).unwrap();
+    let (_, rsk) = fips204::ml_dsa_44::KG::try_keygen_with_rng(&mut ref_rng(20)).unwrap();
     let slh = slh_dsa::ParameterSet::SlhDsaShake128f;
     let spair = slh_dsa::KeyPair::generate_with_rng(slh, &mut rng(21)).unwrap();
-    let (_, rssk) = fips205::slh_dsa_shake_128f::try_keygen_with_rng(&mut rng(21)).unwrap();
+    let (_, rssk) = fips205::slh_dsa_shake_128f::try_keygen_with_rng(&mut ref_rng(21)).unwrap();
     for (i, (hash, digest, oid204, oid205)) in cases.into_iter().enumerate() {
-        let seed = 30 + i as u64;
+        let seed = 30 + i as u8;
         let sk = pair.private_key();
         let sig = dsa::hash_sign_with_rng(&sk, msg, ctx, hash, &mut rng(seed)).unwrap();
         let expected = rsk
-            .try_hash_sign_with_rng(&mut rng(seed), &digest, ctx, &oid204)
+            .try_hash_sign_with_rng(&mut ref_rng(seed), &digest, ctx, &oid204)
             .unwrap();
         assert_eq!(sig.as_bytes(), expected, "HashML-DSA {hash:?}");
 
@@ -244,7 +263,7 @@ fn every_pre_hash_matches_the_reference() {
         let sig = slh_dsa::hash_sign_with_rng(&sk, msg, ctx, hash, &mut rng(seed)).unwrap();
         let expected = fips205::traits::Signer::try_hash_sign_with_rng(
             &rssk,
-            &mut rng(seed),
+            &mut ref_rng(seed),
             &digest,
             ctx,
             &oid205,

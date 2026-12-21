@@ -3,8 +3,8 @@
 //! `tests/data/pkcs8/`, and against malformed and inconsistent keys.
 #![cfg(feature = "pkcs8")]
 
-use rand::{Rng, SeedableRng};
-use rand_chacha::ChaCha20Rng;
+use rand::rngs::ChaCha20Rng;
+use rand::{RngExt, SeedableRng};
 use turtl::pkcs8::der::asn1::{AnyRef, BitStringRef, OctetStringRef};
 use turtl::pkcs8::der::{Decode, Encode};
 use turtl::pkcs8::spki::{DecodePublicKey, EncodePublicKey};
@@ -350,15 +350,15 @@ fn damaged_encodings_never_panic() {
         let original = data(name);
         for _ in 0..rounds {
             let mut der = original.clone();
-            match rng.gen_range(0..3) {
+            match rng.random_range(0..3) {
                 0 => {
-                    let i = rng.gen_range(0..der.len());
-                    der[i] ^= 1 << rng.gen_range(0..8);
+                    let i = rng.random_range(0..der.len());
+                    der[i] ^= 1 << rng.random_range(0..8);
                 }
-                1 => der.truncate(rng.gen_range(0..der.len())),
+                1 => der.truncate(rng.random_range(0..der.len())),
                 _ => {
-                    let i = rng.gen_range(0..der.len().min(40));
-                    der[i] = rng.gen();
+                    let i = rng.random_range(0..der.len().min(40));
+                    der[i] = rng.random();
                 }
             }
             let _ = kem::KeyPair::from_pkcs8_der(&der);

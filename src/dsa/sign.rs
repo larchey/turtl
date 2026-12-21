@@ -5,7 +5,7 @@
 use super::internal::{ml_dsa_hash_sign_internal, ml_dsa_sign_internal, pure_message_prefix};
 use super::{HashFunction, PrivateKey, Signature, SigningMode};
 use crate::error::{Error, Result};
-use rand::{CryptoRng, RngCore};
+use rand_core::TryCryptoRng;
 use zeroize::Zeroizing;
 
 /// Sign a message using ML-DSA
@@ -27,7 +27,7 @@ pub fn sign_with_rng<R>(
     rng: &mut R,
 ) -> Result<Signature>
 where
-    R: RngCore + CryptoRng,
+    R: TryCryptoRng + ?Sized,
 {
     let rnd = rng_randomness(rng)?;
     sign_with_randomness(private_key, message, context, &rnd)
@@ -75,7 +75,7 @@ pub fn hash_sign_with_rng<R>(
     rng: &mut R,
 ) -> Result<Signature>
 where
-    R: RngCore + CryptoRng,
+    R: TryCryptoRng + ?Sized,
 {
     let rnd = rng_randomness(rng)?;
     hash_sign_with_randomness(private_key, message, context, hash_function, &rnd)
@@ -109,14 +109,14 @@ fn mode_randomness(mode: SigningMode) -> Result<Zeroizing<[u8; 32]>> {
     match mode {
         SigningMode::Deterministic => Ok(Zeroizing::new([0u8; 32])),
         #[cfg(feature = "getrandom")]
-        SigningMode::Hedged => rng_randomness(&mut rand::rngs::OsRng),
+        SigningMode::Hedged => rng_randomness(&mut getrandom::SysRng),
         #[cfg(not(feature = "getrandom"))]
         SigningMode::Hedged => Err(Error::RandomnessError),
     }
 }
 
 /// Fresh randomness from `rng`.
-fn rng_randomness<R: RngCore + CryptoRng>(rng: &mut R) -> Result<Zeroizing<[u8; 32]>> {
+fn rng_randomness<R: TryCryptoRng + ?Sized>(rng: &mut R) -> Result<Zeroizing<[u8; 32]>> {
     let mut rnd = Zeroizing::new([0u8; 32]);
     rng.try_fill_bytes(rnd.as_mut())
         .map_err(|_| Error::RandomnessError)?;

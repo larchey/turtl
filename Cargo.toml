@@ -17,7 +17,8 @@ all-features = true
 rustdoc-args = ["--cfg", "docsrs"]
 
 [dependencies]
-rand = { version = "0.8.6", default-features = false }
+rand_core = { version = "0.10.1", default-features = false }
+getrandom = { version = "0.4.4", default-features = false, features = ["sys_rng"], optional = true }
 sha3 = { version = "0.10.9", default-features = false, features = ["zeroize"] }
 sha2 = { version = "0.11.3", default-features = false, features = ["zeroize"] }
 pkcs8 = { version = "0.11.0", features = ["alloc", "pem"], optional = true }
@@ -32,7 +33,7 @@ std = ["getrandom"]
 # `generate`, `encapsulate` and hedged signing with the operating system's random
 # number generator, through the `getrandom` crate. Without it, use the
 # `*_with_rng` functions, or the deterministic ones.
-getrandom = ["rand/getrandom"]
+getrandom = ["dep:getrandom"]
 # X-Wing hybrid KEM (draft-connolly-cfrg-xwing-kem-11). Off by default while the draft is open.
 xwing = ["dep:x25519-dalek"]
 # PKCS #8 and SubjectPublicKeyInfo key encodings (RFC 9881, 9909 and 9935).
@@ -40,7 +41,9 @@ pkcs8 = ["dep:pkcs8"]
 
 [dev-dependencies]
 criterion = "0.5"
-rand_chacha = "0.3"
+rand = { version = "0.10.5", default-features = false, features = ["chacha", "std", "sys_rng"] }
+# The reference crates below take rand_core 0.6 generators.
+rand_chacha_06 = { package = "rand_chacha", version = "0.3" }
 hex = "0.4"
 serde_json = "1"
 # Reference FIPS implementations, used ONLY for interoperability cross-checks in tests/examples.

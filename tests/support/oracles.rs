@@ -398,7 +398,13 @@ macro_rules! slh_oracle {
                 let sk = kp.private_key().as_bytes().try_into().unwrap();
                 let sig = r::PrivateKey::try_from_bytes(sk)
                     .unwrap()
-                    .try_sign_with_rng(&mut rand::rngs::OsRng, FIXED_MSG, SLH_CTX, false)
+                    .try_sign_with_rng(
+                        // Deterministic signing (`false`) draws nothing from it.
+                        &mut <rand_chacha_06::ChaCha20Rng as rand_chacha_06::rand_core::SeedableRng>::from_seed([0; 32]),
+                        FIXED_MSG,
+                        SLH_CTX,
+                        false,
+                    )
                     .unwrap();
                 (kp.public_key().as_bytes().try_into().unwrap(), sig.to_vec())
             });

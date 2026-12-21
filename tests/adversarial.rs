@@ -14,8 +14,8 @@ mod oracles;
 
 use fips203::traits::{Encaps as _, KeyGen as _, SerDes as _};
 use fips204::traits::{KeyGen as _, SerDes as _};
-use rand::{Rng, RngCore, SeedableRng};
-use rand_chacha::ChaCha20Rng;
+use rand::rngs::ChaCha20Rng;
+use rand::{Rng, RngExt, SeedableRng};
 
 fn iters() -> usize {
     std::env::var("TURTL_ADV_ITERS")
@@ -37,48 +37,48 @@ fn rng(stream: u64) -> ChaCha20Rng {
 /// Structure-aware mutation of a genuine encoding.
 fn mutate(rng: &mut ChaCha20Rng, base: &[u8]) -> Vec<u8> {
     let mut v = base.to_vec();
-    match rng.gen_range(0..8) {
+    match rng.random_range(0..8) {
         // single bit flip
         0 => {
-            let i = rng.gen_range(0..v.len());
-            v[i] ^= 1 << rng.gen_range(0..8);
+            let i = rng.random_range(0..v.len());
+            v[i] ^= 1 << rng.random_range(0..8);
         }
         // a few random byte edits
         1 => {
-            for _ in 0..rng.gen_range(1..8) {
-                let i = rng.gen_range(0..v.len());
-                v[i] = rng.gen();
+            for _ in 0..rng.random_range(1..8) {
+                let i = rng.random_range(0..v.len());
+                v[i] = rng.random();
             }
         }
         // saturate a 12-bit/packed field (pushes coefficients out of range)
         2 => {
-            let i = rng.gen_range(0..v.len().saturating_sub(1));
+            let i = rng.random_range(0..v.len().saturating_sub(1));
             v[i] = 0xFF;
             v[i + 1] |= 0x0F;
         }
         // overwrite a run with 0xFF / 0x00
         3 | 4 => {
-            let fill = if rng.gen() { 0xFF } else { 0x00 };
-            let start = rng.gen_range(0..v.len());
-            let end = (start + rng.gen_range(1..64)).min(v.len());
+            let fill = if rng.random() { 0xFF } else { 0x00 };
+            let start = rng.random_range(0..v.len());
+            let end = (start + rng.random_range(1..64)).min(v.len());
             v[start..end].fill(fill);
         }
         // tail edits (hint / z / t0 regions live at the end)
         5 => {
             let n = v.len();
-            for _ in 0..rng.gen_range(1..4) {
-                let i = n - 1 - rng.gen_range(0..n.min(96));
-                v[i] = rng.gen();
+            for _ in 0..rng.random_range(1..4) {
+                let i = n - 1 - rng.random_range(0..n.min(96));
+                v[i] = rng.random();
             }
         }
         // fully random bytes of the right length
         6 => rng.fill_bytes(&mut v),
         // wrong length
         _ => {
-            if rng.gen() {
-                v.truncate(rng.gen_range(0..v.len()));
+            if rng.random() {
+                v.truncate(rng.random_range(0..v.len()));
             } else {
-                v.push(rng.gen());
+                v.push(rng.random());
             }
         }
     }
@@ -134,13 +134,17 @@ macro_rules! dsa_suite {
 
             for i in 0..iters() {
                 // sparse edits of a genuine signature (mode 1), with a context
-                let ctx_len = if i % 4 == 0 { rng.gen_range(0..8) } else { 0u8 };
+                let ctx_len = if i % 4 == 0 {
+                    rng.random_range(0..8)
+                } else {
+                    0u8
+                };
                 let mut input = vec![$sel, 1, ctx_len];
-                input.extend((0..ctx_len).map(|_| rng.gen::<u8>()));
-                for _ in 0..rng.gen_range(1..6) {
-                    let pos: u16 = rng.gen();
+                input.extend((0..ctx_len).map(|_| rng.random::<u8>()));
+                for _ in 0..rng.random_range(1..6) {
+                    let pos: u16 = rng.random();
                     input.extend_from_slice(&pos.to_le_bytes());
-                    input.push(rng.gen_range(1..=255));
+                    input.push(rng.random_range(1..=255));
                 }
                 oracles::dsa_verify(&input);
 
@@ -184,9 +188,9 @@ fn adversarial_slh_dsa() {
         assert!(oracles::slh_verify(&[&[sel, 3][..], b"ctx"].concat()));
         // Slow, and any edit changes nearly every hash: fewer rounds will do.
         for _ in 0..iters().div_ceil(4) {
-            let mut input = vec![sel, rng.gen()];
-            let len = rng.gen_range(0..16);
-            input.extend((0..len).map(|_| rng.gen::<u8>()));
+            let mut input = vec![sel, rng.random()];
+            let len = rng.random_range(0..16);
+            input.extend((0..len).map(|_| rng.random::<u8>()));
             oracles::fuzz_slh_verify(&input);
         }
         // Too long a context
@@ -213,7 +217,7 @@ fn fuzz_entry_points_reach_the_algorithms() {
         let n = iters().max(48) * 4;
         let mut reached = [0usize; 3];
         for i in 0..n {
-            let mut data = vec![0u8; rng.gen_range(2..48)];
+            let mut data = vec![0u8; rng.random_range(2..48)];
             rng.fill_bytes(&mut data);
             data[0] = (i % 3) as u8;
             reached[i % 3] += entry(&data) as usize;

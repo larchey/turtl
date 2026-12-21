@@ -12,8 +12,8 @@
 //! dudect treats |t| > 4.5 as evidence of a leak; we fail at 10 to stay robust
 //! against shared-runner noise and report the statistic either way.
 
-use rand::{Rng, SeedableRng};
-use rand_chacha::ChaCha20Rng;
+use rand::rngs::ChaCha20Rng;
+use rand::{RngExt, SeedableRng};
 use std::hint::black_box;
 use std::time::Instant;
 use turtl::{dsa, kem};
@@ -63,7 +63,7 @@ fn measure<'a, T>(
     let mut times = [Vec::new(), Vec::new()];
     const WARM_UP: usize = 200;
     for i in 0..WARM_UP + samples() {
-        let class: bool = rng.gen();
+        let class: bool = rng.random();
         let [a, b] = inputs();
         let mask = black_box(class as u8).wrapping_neg();
         let bytes = a.iter().zip(b).map(|(x, y)| (x & !mask) | (y & mask));

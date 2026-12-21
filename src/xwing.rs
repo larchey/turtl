@@ -32,7 +32,7 @@
 use crate::kem::{self, ParameterSet::MlKem768, SharedSecret};
 use crate::{Error, Result};
 use alloc::vec::Vec;
-use rand::{CryptoRng, RngCore};
+use rand_core::TryCryptoRng;
 use sha3::digest::{ExtendableOutput, Update, XofReader};
 use sha3::{Digest, Sha3_256, Shake256};
 use x25519_dalek::{x25519, X25519_BASEPOINT_BYTES};
@@ -173,7 +173,7 @@ impl KeyPair {
     #[cfg(feature = "getrandom")]
     #[cfg_attr(docsrs, doc(cfg(feature = "getrandom")))]
     pub fn generate() -> Result<Self> {
-        Self::generate_with_rng(&mut rand::rngs::OsRng)
+        Self::generate_with_rng(&mut getrandom::SysRng)
     }
 
     /// Generate a key pair from a seed drawn from `rng`.
@@ -181,7 +181,7 @@ impl KeyPair {
     /// # Errors
     ///
     /// `Error::RandomnessError` if `rng` fails.
-    pub fn generate_with_rng<R: RngCore + CryptoRng>(rng: &mut R) -> Result<Self> {
+    pub fn generate_with_rng<R: TryCryptoRng + ?Sized>(rng: &mut R) -> Result<Self> {
         let mut seed = Zeroizing::new([0u8; 32]);
         rng.try_fill_bytes(seed.as_mut())
             .map_err(|_| Error::RandomnessError)?;
@@ -250,7 +250,7 @@ fn combiner(ss_m: &SharedSecret, ss_x: &[u8; 32], ct_x: &[u8], pk_x: &[u8]) -> S
 #[cfg(feature = "getrandom")]
 #[cfg_attr(docsrs, doc(cfg(feature = "getrandom")))]
 pub fn encapsulate(public_key: &PublicKey) -> Result<(Ciphertext, SharedSecret)> {
-    encapsulate_with_rng(public_key, &mut rand::rngs::OsRng)
+    encapsulate_with_rng(public_key, &mut getrandom::SysRng)
 }
 
 /// Encapsulate a fresh shared secret to `public_key`, with randomness from
@@ -259,7 +259,7 @@ pub fn encapsulate(public_key: &PublicKey) -> Result<(Ciphertext, SharedSecret)>
 /// # Errors
 ///
 /// `Error::RandomnessError` if `rng` fails.
-pub fn encapsulate_with_rng<R: RngCore + CryptoRng>(
+pub fn encapsulate_with_rng<R: TryCryptoRng + ?Sized>(
     public_key: &PublicKey,
     rng: &mut R,
 ) -> Result<(Ciphertext, SharedSecret)> {

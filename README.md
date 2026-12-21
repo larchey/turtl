@@ -62,9 +62,9 @@ let (ciphertext, secret) = turtl::kem::encapsulate_with_rng(&pair.public_key(), 
 let signature = turtl::dsa::sign_with_rng(&private_key, message, context, &mut rng)?;
 ```
 
-`rng` is any `rand_core` 0.6 `RngCore + CryptoRng`. Deterministic signing and the
-`*_deterministic` and `from_seed` functions work without one. Hedged signing through `sign` returns
-`Error::RandomnessError` without the `getrandom` feature.
+`rng` is any `rand_core` 0.10 `TryCryptoRng`, re-exported as `turtl::rand_core`; every `CryptoRng`
+qualifies. Deterministic signing and the `*_deterministic` and `from_seed` functions work without
+one. Hedged signing through `sign` returns `Error::RandomnessError` without the `getrandom` feature.
 
 ## Quick Examples
 

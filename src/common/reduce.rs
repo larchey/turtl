@@ -102,7 +102,7 @@ pub const fn to_montgomery(x: i32, q: i32) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rand::{Rng, SeedableRng};
+    use rand::{RngExt, SeedableRng};
 
     fn check(q: i32, x: i64) {
         assert_eq!(
@@ -114,7 +114,7 @@ mod tests {
 
     #[test]
     fn ct_mod_matches_rem_euclid() {
-        let mut rng = rand_chacha::ChaCha20Rng::seed_from_u64(1);
+        let mut rng = rand::rngs::ChaCha20Rng::seed_from_u64(1);
         for q in [Q_KEM, Q_DSA] {
             let qq = q as i64;
             for x in [
@@ -141,14 +141,14 @@ mod tests {
                 check(q, x);
             }
             for _ in 0..200_000 {
-                check(q, rng.gen_range(-(1i64 << 62) + 1..(1i64 << 62)));
-                check(q, rng.gen_range(-qq * qq..qq * qq));
+                check(q, rng.random_range(-(1i64 << 62) + 1..(1i64 << 62)));
+                check(q, rng.random_range(-qq * qq..qq * qq));
             }
         }
     }
 
     fn check_const<const Q: i32>() {
-        let mut rng = rand_chacha::ChaCha20Rng::seed_from_u64(2);
+        let mut rng = rand::rngs::ChaCha20Rng::seed_from_u64(2);
         let q = Q as i64;
         let edges = [
             0,
@@ -171,12 +171,12 @@ mod tests {
         }
         let limit = q << 31;
         for i in 0..400_000 {
-            let x: i32 = rng.gen();
+            let x: i32 = rng.random();
             assert_eq!(reduce::<Q>(x) as i64, (x as i64).rem_euclid(q), "x={x}");
             let a = match i {
                 0 => limit - 1,
                 1 => 1 - limit,
-                _ => rng.gen_range(1 - limit..limit),
+                _ => rng.random_range(1 - limit..limit),
             };
             let r = montgomery::<Q>(a) as i64;
             assert!(r.abs() < q, "a={a}");
@@ -184,7 +184,7 @@ mod tests {
                 ((r as i128) << 32).rem_euclid(q as i128),
                 (a as i128).rem_euclid(q as i128)
             );
-            let (x, y) = (rng.gen_range(0..Q), rng.gen_range(-Q..Q));
+            let (x, y) = (rng.random_range(0..Q), rng.random_range(-Q..Q));
             assert!(to_montgomery(x, Q).abs() <= Q / 2, "not centred");
             let product = montgomery::<Q>(to_montgomery(x, Q) as i64 * y as i64) as i64;
             assert_eq!(product.rem_euclid(q), (x as i64 * y as i64).rem_euclid(q));
