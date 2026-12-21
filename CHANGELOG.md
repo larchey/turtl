@@ -32,17 +32,19 @@ All notable changes to this project are documented in this file. The format foll
   `fips203`/`fips204`/`fips205` reference crates give. CI builds turtl for `thumbv7em-none-eabihf`.
 - The Wycheproof ML-DSA signing cases with given signing randomness now run, through
   `dsa::sign_with_rng`.
-
 - A fuzz target for PKCS #8 and SubjectPublicKeyInfo decoding (`fuzz/fuzz_targets/pkcs8.rs`), seeded
   with the RFCs' example keys: no panic, and every accepted key must encode and decode unchanged.
 - HashML-DSA and HashSLH-DSA are checked byte for byte against the `fips204` and `fips205`
   reference crates for every pre-hash function, which covers each OID and digest length.
-
 - SHA-2 pre-hashes for HashML-DSA and HashSLH-DSA: `HashFunction::SHA2_256`, `SHA2_384`,
   `SHA2_512` and `SHA2_512_256`, and `SHA3_384`. Each matches the `fips204` and `fips205`
   reference crates byte for byte. The 224-bit hashes the standards also name are left out: at 112
   bits of collision strength they suit no parameter set.
 - `HashFunction::collision_strength` and `slh_dsa::ParameterSet::lambda`.
+- `kem::shell::Shell::derive_key`, the KMAC256 key derivation function of NIST SP 800-108r1
+  (§4.4): KMAC256 keyed with the shared secret, over a caller's context, with a caller's label
+  as customization string. It returns any length of key, wiped on drop. KMAC256 matches NIST's
+  SP 800-185 samples and pycryptodome at every padding boundary.
 
 ### Changed
 
@@ -52,6 +54,9 @@ All notable changes to this project are documented in this file. The format foll
   the parameter set's λ (FIPS 204 §5.4, FIPS 205 §10.2.2), with the new `Error::HashTooWeak`.
   SHA3-256 and SHAKE128 no longer work with ML-DSA-65, ML-DSA-87 or the 192- and 256-bit SLH-DSA
   sets; use SHA-512, SHA3-512 or SHAKE256 there.
+- `Shell::derive_encryption_key`, `derive_authentication_key`, `derive_key_pair` and
+  `derive_key_for_context` are deprecated. They use an ad hoc SHAKE256(label || secret)
+  construction and return keys that are not wiped; their outputs are unchanged.
 - **Breaking:** the `*_with_rng` functions take a `rand_core` 0.10 `TryCryptoRng` (any `CryptoRng`
   qualifies) in place of a `rand` 0.8 `RngCore + CryptoRng`, matching current RustCrypto crates
   such as `x25519-dalek` 3 and `signature` 3. turtl re-exports the crate as `turtl::rand_core`.

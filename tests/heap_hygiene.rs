@@ -124,7 +124,9 @@ fn kem_leaves_no_secrets_in_freed_memory() {
         assert_eq!(hits, [0], "{ps:?} rejected private key [s-hat]");
 
         let shell = kem::shell::Shell::new(ss.clone());
+        #[allow(deprecated)]
         let hits = leaks(&[&key], || {
+            shell.derive_key::<64>(b"app", b"session");
             shell.derive_encryption_key();
             shell.derive_key_for_context(b"app").unwrap();
         });

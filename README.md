@@ -84,10 +84,11 @@ fn main() -> turtl::Result<()> {
     let receiver_secret = decapsulate(&keypair.private_key(), &ciphertext)?;
     assert_eq!(sender_secret, receiver_secret);
 
-    // Derive purpose-specific keys from the shared secret.
+    // Derive purpose-specific keys from the shared secret (the KMAC256 KDF of
+    // NIST SP 800-108r1). They are wiped when dropped.
     let shell = Shell::new(receiver_secret);
-    let _encryption_key = shell.derive_encryption_key();
-    let _authentication_key = shell.derive_authentication_key();
+    let _encryption_key = shell.derive_key::<32>(b"MyApp v1 encryption key", b"");
+    let _authentication_key = shell.derive_key::<32>(b"MyApp v1 authentication key", b"");
     Ok(())
 }
 ```
@@ -193,7 +194,7 @@ which is much smaller, keep the seed and call `kem::encode_seed_pkcs8` or `dsa::
 src/
 ├── lib.rs
 ├── error.rs
-├── kem/            ML-KEM (FIPS 203): keys, encaps/decaps, Shell KDF helper
+├── kem/            ML-KEM (FIPS 203): keys, encaps/decaps, Shell (SP 800-108r1 KDF)
 │   └── internal/   K-PKE and the *_internal algorithms
 ├── dsa/            ML-DSA (FIPS 204): keys, sign/verify, Stamp helper
 │   └── internal/   KeyGen/Sign/Verify internals, encodings, sampling
