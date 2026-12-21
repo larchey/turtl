@@ -629,7 +629,15 @@ impl Signature {
 /// # Reference
 ///
 /// FIPS 204 Section 5.4 - HashML-DSA
+///
+/// The signature is only as strong as the hash. FIPS 204 Section 5.4 and FIPS
+/// 205 Section 10.2.2 ask for a hash with at least the collision strength of the
+/// parameter set, which turtl does not enforce: SHA-224, SHA-512/224 and
+/// SHA3-224 suit only the category 1 sets, and SHA-256, SHA-512/256, SHA3-256
+/// and SHAKE128 only categories 1 and 2 (ML-DSA-44, SLH-DSA-*-128*). The others
+/// suit every set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum HashFunction {
     /// SHA3-256 hash function with 256-bit output
     SHA3_256,
@@ -639,6 +647,22 @@ pub enum HashFunction {
     SHAKE128,
     /// SHAKE256 extendable-output function with 512-bit output
     SHAKE256,
+    /// SHA-224 (FIPS 180-4)
+    SHA2_224,
+    /// SHA-256 (FIPS 180-4)
+    SHA2_256,
+    /// SHA-384 (FIPS 180-4)
+    SHA2_384,
+    /// SHA-512 (FIPS 180-4)
+    SHA2_512,
+    /// SHA-512/224 (FIPS 180-4)
+    SHA2_512_224,
+    /// SHA-512/256 (FIPS 180-4)
+    SHA2_512_256,
+    /// SHA3-224 (FIPS 202)
+    SHA3_224,
+    /// SHA3-384 (FIPS 202)
+    SHA3_384,
 }
 
 /// Generate a new ML-DSA key pair.

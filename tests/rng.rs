@@ -150,6 +150,7 @@ fn hedged_signing_needs_getrandom() {
 #[test]
 fn every_pre_hash_matches_the_reference() {
     use dsa::HashFunction as H;
+    use sha2::Digest as _;
     use sha3::digest::{Digest, ExtendableOutput, Update, XofReader};
     let msg = b"pre-hashed message".as_slice();
     let ctx = b"ctx".as_slice();
@@ -158,9 +159,9 @@ fn every_pre_hash_matches_the_reference() {
         reader.read(&mut out);
         out
     };
-    // The hash, the digest the references sign, and their OIDs for it.
+    // The hash, the digest the references sign, and their name for its OID.
     type Case = (H, Vec<u8>, [u8; 11], [u8; 11]);
-    let cases: [Case; 4] = [
+    let cases: Vec<Case> = vec![
         (
             H::SHA3_256,
             sha3::Sha3_256::digest(msg).to_vec(),
@@ -190,6 +191,54 @@ fn every_pre_hash_matches_the_reference() {
             ),
             fips204::pre_hash::SHAKE_256,
             fips205::pre_hash::SHAKE_256,
+        ),
+        (
+            H::SHA3_224,
+            sha3::Sha3_224::digest(msg).to_vec(),
+            fips204::pre_hash::SHA3_224,
+            fips205::pre_hash::SHA3_224,
+        ),
+        (
+            H::SHA3_384,
+            sha3::Sha3_384::digest(msg).to_vec(),
+            fips204::pre_hash::SHA3_384,
+            fips205::pre_hash::SHA3_384,
+        ),
+        (
+            H::SHA2_224,
+            sha2::Sha224::digest(msg).to_vec(),
+            fips204::pre_hash::SHA2_224,
+            fips205::pre_hash::SHA2_224,
+        ),
+        (
+            H::SHA2_256,
+            sha2::Sha256::digest(msg).to_vec(),
+            fips204::pre_hash::SHA2_256,
+            fips205::pre_hash::SHA2_256,
+        ),
+        (
+            H::SHA2_384,
+            sha2::Sha384::digest(msg).to_vec(),
+            fips204::pre_hash::SHA2_384,
+            fips205::pre_hash::SHA2_384,
+        ),
+        (
+            H::SHA2_512,
+            sha2::Sha512::digest(msg).to_vec(),
+            fips204::pre_hash::SHA2_512,
+            fips205::pre_hash::SHA2_512,
+        ),
+        (
+            H::SHA2_512_224,
+            sha2::Sha512_224::digest(msg).to_vec(),
+            fips204::pre_hash::SHA2_512_224,
+            fips205::pre_hash::SHA2_512_224,
+        ),
+        (
+            H::SHA2_512_256,
+            sha2::Sha512_256::digest(msg).to_vec(),
+            fips204::pre_hash::SHA2_512_256,
+            fips205::pre_hash::SHA2_512_256,
         ),
     ];
 

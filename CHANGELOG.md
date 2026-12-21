@@ -38,7 +38,15 @@ All notable changes to this project are documented in this file. The format foll
 - HashML-DSA and HashSLH-DSA are checked byte for byte against the `fips204` and `fips205`
   reference crates for every pre-hash function, which covers each OID and digest length.
 
+- SHA-2 pre-hashes for HashML-DSA and HashSLH-DSA: `HashFunction::SHA2_224`, `SHA2_256`,
+  `SHA2_384`, `SHA2_512`, `SHA2_512_224` and `SHA2_512_256`, and `SHA3_224` and `SHA3_384`, the
+  NIST hash algorithms that FIPS 204 and FIPS 205 allow. Each matches the `fips204` and `fips205`
+  reference crates byte for byte.
+
 ### Changed
+
+- `HashFunction` is `#[non_exhaustive]`, so more pre-hashes can follow without another breaking
+  change. A `match` on it needs a wildcard arm.
 
 - `rand` and `sha3` are used without their default features, so `rand` no longer brings in `std`.
   A build with `default-features = false` now leaves out `generate`, `key_gen` and `encapsulate`,
