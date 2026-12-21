@@ -140,7 +140,7 @@ pub(crate) fn encapsulate_internal<R>(
     rng: &mut R,
 ) -> Result<(Ciphertext, SharedSecret)>
 where
-    R: rand::RngCore + rand::CryptoRng,
+    R: rand_core::TryCryptoRng + ?Sized,
 {
     // A random 32-byte message
     let mut m = Zeroizing::new([0u8; 32]);

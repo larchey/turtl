@@ -19,7 +19,8 @@
 //! * Private keys and shared secrets zeroize their buffers on drop
 //! * Simple, developer-friendly API
 //! * `#![no_std]` with `alloc`: without the default `std` feature, the
-//!   `*_with_rng` functions take the random number generator
+//!   `*_with_rng` functions take the random number generator, any
+//!   [`rand_core::TryCryptoRng`] (rand_core 0.10)
 //! * No `unsafe` code
 //!
 //! ## Security
@@ -87,6 +88,11 @@ mod encoding;
 #[cfg(feature = "pkcs8")]
 #[cfg_attr(docsrs, doc(cfg(feature = "pkcs8")))]
 pub use pkcs8;
+/// The `rand_core` crate (0.10) whose [`TryCryptoRng`](rand_core::TryCryptoRng)
+/// the `*_with_rng` functions take. Every
+/// [`CryptoRng`](rand_core::CryptoRng) qualifies, as does
+/// `getrandom::SysRng`.
+pub use rand_core;
 
 // Internal arithmetic, public only so the benchmarks can reach it. Not a
 // supported API.

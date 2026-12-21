@@ -52,7 +52,11 @@ All notable changes to this project are documented in this file. The format foll
   the parameter set's λ (FIPS 204 §5.4, FIPS 205 §10.2.2), with the new `Error::HashTooWeak`.
   SHA3-256 and SHAKE128 no longer work with ML-DSA-65, ML-DSA-87 or the 192- and 256-bit SLH-DSA
   sets; use SHA-512, SHA3-512 or SHAKE256 there.
-
+- **Breaking:** the `*_with_rng` functions take a `rand_core` 0.10 `TryCryptoRng` (any `CryptoRng`
+  qualifies) in place of a `rand` 0.8 `RngCore + CryptoRng`, matching current RustCrypto crates
+  such as `x25519-dalek` 3 and `signature` 3. turtl re-exports the crate as `turtl::rand_core`.
+  The `rand` dependency is replaced by `rand_core` 0.10, and the operating system's generator is
+  `getrandom` 0.4's `SysRng`.
 - `rand` and `sha3` are used without their default features, so `rand` no longer brings in `std`.
   A build with `default-features = false` now leaves out `generate`, `key_gen` and `encapsulate`,
   and hedged signing in it returns `Error::RandomnessError`: add the `std` or `getrandom` feature

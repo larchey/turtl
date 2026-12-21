@@ -7,8 +7,8 @@
 #![allow(clippy::needless_range_loop)]
 
 use criterion::{black_box, criterion_group, criterion_main, BenchmarkId, Criterion};
-use rand::{Rng, SeedableRng};
-use rand_chacha::ChaCha20Rng;
+use rand::rngs::ChaCha20Rng;
+use rand::{RngExt, SeedableRng};
 use turtl::common::ntt::NTTContext;
 use turtl::common::ntt::NTTType; // Added explicit import for NTTType
 use turtl::common::poly::Polynomial;
@@ -156,7 +156,7 @@ fn generate_random_polynomial(rng: &mut ChaCha20Rng) -> Polynomial {
     let q = 8380417; // ML-KEM/ML-DSA modulus
 
     for i in 0..256 {
-        poly.coeffs[i] = rng.gen_range(0..q);
+        poly.coeffs[i] = rng.random_range(0..q);
     }
 
     poly
@@ -169,7 +169,7 @@ fn generate_sparse_polynomial(rng: &mut ChaCha20Rng, non_zero_count: usize) -> P
     // Choose random positions for non-zero coefficients
     let mut positions = Vec::new();
     while positions.len() < non_zero_count {
-        let pos = rng.gen_range(0..256);
+        let pos = rng.random_range(0..256);
         if !positions.contains(&pos) {
             positions.push(pos);
         }
@@ -177,7 +177,7 @@ fn generate_sparse_polynomial(rng: &mut ChaCha20Rng, non_zero_count: usize) -> P
 
     // Set chosen positions to random values
     for &pos in &positions {
-        poly.coeffs[pos] = rng.gen_range(0..q);
+        poly.coeffs[pos] = rng.random_range(0..q);
     }
 
     poly
@@ -188,7 +188,7 @@ fn generate_dense_polynomial(rng: &mut ChaCha20Rng) -> Polynomial {
 
     // Use only small values (0, 1, -1)
     for i in 0..256 {
-        poly.coeffs[i] = rng.gen_range(-1..=1);
+        poly.coeffs[i] = rng.random_range(-1..=1);
     }
 
     poly

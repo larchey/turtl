@@ -680,7 +680,7 @@ pub fn encapsulate_with_rng<R>(
     rng: &mut R,
 ) -> Result<(Ciphertext, SharedSecret)>
 where
-    R: rand::RngCore + rand::CryptoRng,
+    R: rand_core::TryCryptoRng + ?Sized,
 {
     encapsulate::encapsulate_with_rng(public_key, rng)
 }

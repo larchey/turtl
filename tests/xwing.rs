@@ -4,8 +4,8 @@
 
 use fips203::ml_kem_768 as r;
 use fips203::traits::{Decaps as _, Encaps as _, KeyGen as _, SerDes as _};
-use rand::{Rng, RngCore, SeedableRng};
-use rand_chacha::ChaCha20Rng;
+use rand::rngs::ChaCha20Rng;
+use rand::{Rng, RngExt, SeedableRng};
 use sha3::digest::{ExtendableOutput, Update, XofReader};
 use sha3::{Digest, Sha3_256, Shake256};
 use turtl::xwing::{self, Ciphertext, KeyPair, PrivateKey, PublicKey};
@@ -91,7 +91,7 @@ fn reference_decapsulate(key: &Reference, ct: &[u8]) -> [u8; 32] {
 fn matches_a_construction_from_the_reference_crates() {
     let mut rng = ChaCha20Rng::seed_from_u64(0x7769);
     for _ in 0..if cfg!(debug_assertions) { 20 } else { 200 } {
-        let seed: [u8; 32] = rng.gen();
+        let seed: [u8; 32] = rng.random();
         let mut eseed = [0u8; 64];
         rng.fill_bytes(&mut eseed);
         let reference = reference_keygen(&seed);

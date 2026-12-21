@@ -44,7 +44,7 @@ pub use params::ParameterSet;
 use crate::dsa::internal::{prehash_message, pure_message_prefix};
 use crate::error::{Error, Result};
 use alloc::{format, vec::Vec};
-use rand::{CryptoRng, RngCore};
+use rand_core::TryCryptoRng;
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 /// SLH-DSA public key: PK.seed and PK.root
@@ -200,7 +200,7 @@ impl KeyPair {
     #[cfg(feature = "getrandom")]
     #[cfg_attr(docsrs, doc(cfg(feature = "getrandom")))]
     pub fn generate(parameter_set: ParameterSet) -> Result<Self> {
-        Self::generate_with_rng(parameter_set, &mut rand::rngs::OsRng)
+        Self::generate_with_rng(parameter_set, &mut getrandom::SysRng)
     }
 
     /// Generate a key pair with the given random number generator
@@ -210,13 +210,12 @@ impl KeyPair {
     /// `Error::RandomnessError` if the generator fails
     pub fn generate_with_rng<R>(parameter_set: ParameterSet, rng: &mut R) -> Result<Self>
     where
-        R: RngCore + CryptoRng,
+        R: TryCryptoRng + ?Sized,
     {
         let n = parameter_set.seed_size();
         let mut seeds = Zeroizing::new([0u8; 96]);
         let seeds = &mut seeds[..3 * n];
-        rng.try_fill_bytes(seeds)
-            .map_err(|_| Error::RandomnessError)?;
+        fill(rng, seeds)?;
         Self::from_seeds(
             &seeds[..n],
             &seeds[n..2 * n],
@@ -340,10 +339,10 @@ pub fn sign_with_rng<R>(
     rng: &mut R,
 ) -> Result<Signature>
 where
-    R: RngCore + CryptoRng,
+    R: TryCryptoRng + ?Sized,
 {
     let prefix = pure_message_prefix(context)?;
-    sign_internal(private_key, &[&prefix, message], Some(rng))
+    sign_internal(private_key, &[&prefix, message], |r| fill(rng, r))
 }
 
 /// Verify a signature made by [`sign`]
@@ -405,7 +404,7 @@ pub fn hash_sign_with_rng<R>(
     rng: &mut R,
 ) -> Result<Signature>
 where
-    R: RngCore + CryptoRng,
+    R: TryCryptoRng + ?Sized,
 {
     let message = prehash_message(
         message,
@@ -413,7 +412,7 @@ where
         hash_function,
         private_key.parameter_set.lambda(),
     )?;
-    sign_internal(private_key, &[&message], Some(rng))
+    sign_internal(private_key, &[&message], |r| fill(rng, r))
 }
 
 /// Verify a signature made by [`hash_sign`]
@@ -448,19 +447,22 @@ fn sign_with_mode(
     mode: SigningMode,
 ) -> Result<Signature> {
     match mode {
-        SigningMode::Deterministic => sign_internal(private_key, message, None),
+        SigningMode::Deterministic => sign_internal(private_key, message, |_| Ok(())),
         #[cfg(feature = "getrandom")]
-        SigningMode::Hedged => sign_internal(private_key, message, Some(&mut rand::rngs::OsRng)),
+        SigningMode::Hedged => {
+            sign_internal(private_key, message, |r| fill(&mut getrandom::SysRng, r))
+        }
         #[cfg(not(feature = "getrandom"))]
         SigningMode::Hedged => Err(Error::RandomnessError),
     }
 }
 
-/// Signs with randomness from `rng`, or deterministically without one.
+/// Signs with the randomness `randomize` writes over PK.seed, or deterministically
+/// when it leaves PK.seed in place.
 fn sign_internal(
     private_key: &PrivateKey,
     message: &[&[u8]],
-    rng: Option<&mut dyn RngCore>,
+    randomize: impl FnOnce(&mut [u8]) -> Result<()>,
 ) -> Result<Signature> {
     let parameter_set = private_key.parameter_set;
     let n = parameter_set.seed_size();
@@ -468,10 +470,7 @@ fn sign_internal(
     let mut opt_rand = [0u8; 32];
     let opt_rand = &mut opt_rand[..n];
     opt_rand.copy_from_slice(&private_key.public_key()?.bytes[..n]);
-    if let Some(rng) = rng {
-        rng.try_fill_bytes(opt_rand)
-            .map_err(|_| Error::RandomnessError)?;
-    }
+    randomize(opt_rand)?;
     let bytes = internal::sign(
         parameter_set.params(),
         &private_key.bytes,
@@ -480,6 +479,11 @@ fn sign_internal(
     )
     .ok_or(Error::InvalidPrivateKey)?;
     Signature::new(bytes, parameter_set)
+}
+
+/// Fills `dst` from `rng`; any failure is [`Error::RandomnessError`].
+fn fill<R: TryCryptoRng + ?Sized>(rng: &mut R, dst: &mut [u8]) -> Result<()> {
+    rng.try_fill_bytes(dst).map_err(|_| Error::RandomnessError)
 }
 
 fn verify_internal(

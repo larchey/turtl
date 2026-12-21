@@ -463,23 +463,32 @@ fn test_kem_private_key_coefficient_range() {
 /// An RNG that always fails.
 struct BrokenRng;
 
-impl rand::RngCore for BrokenRng {
-    fn next_u32(&mut self) -> u32 {
-        panic!("infallible RNG call")
-    }
-    fn next_u64(&mut self) -> u64 {
-        panic!("infallible RNG call")
-    }
-    fn fill_bytes(&mut self, _: &mut [u8]) {
-        panic!("infallible RNG call")
-    }
-    fn try_fill_bytes(&mut self, _: &mut [u8]) -> Result<(), rand::Error> {
-        let code = core::num::NonZeroU32::new(rand::Error::CUSTOM_START).unwrap();
-        Err(rand::Error::from(code))
+/// The error it fails with.
+#[derive(Debug)]
+struct Broken;
+
+impl core::fmt::Display for Broken {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("broken generator")
     }
 }
 
-impl rand::CryptoRng for BrokenRng {}
+impl core::error::Error for Broken {}
+
+impl rand::TryRng for BrokenRng {
+    type Error = Broken;
+    fn try_next_u32(&mut self) -> Result<u32, Broken> {
+        Err(Broken)
+    }
+    fn try_next_u64(&mut self) -> Result<u64, Broken> {
+        Err(Broken)
+    }
+    fn try_fill_bytes(&mut self, _: &mut [u8]) -> Result<(), Broken> {
+        Err(Broken)
+    }
+}
+
+impl rand::TryCryptoRng for BrokenRng {}
 
 /// RNG failure is reported as an error, not a panic (FIPS 203/204 return ⊥).
 #[test]

@@ -150,25 +150,23 @@ fn ml_dsa_verify() {
 /// A generator that gives out exactly the bytes it was made with, once.
 struct Fixed(Vec<u8>);
 
-impl rand::RngCore for Fixed {
-    fn next_u32(&mut self) -> u32 {
+impl rand::TryRng for Fixed {
+    type Error = core::convert::Infallible;
+    fn try_next_u32(&mut self) -> core::result::Result<u32, Self::Error> {
         unimplemented!("signing draws bytes")
     }
-    fn next_u64(&mut self) -> u64 {
+    fn try_next_u64(&mut self) -> core::result::Result<u64, Self::Error> {
         unimplemented!("signing draws bytes")
     }
-    fn fill_bytes(&mut self, dest: &mut [u8]) {
+    fn try_fill_bytes(&mut self, dest: &mut [u8]) -> core::result::Result<(), Self::Error> {
         assert_eq!(dest.len(), self.0.len(), "rnd is 32 bytes");
         dest.copy_from_slice(&self.0);
         self.0.clear();
-    }
-    fn try_fill_bytes(&mut self, dest: &mut [u8]) -> core::result::Result<(), rand::Error> {
-        self.fill_bytes(dest);
         Ok(())
     }
 }
 
-impl rand::CryptoRng for Fixed {}
+impl rand::TryCryptoRng for Fixed {}
 
 /// Signing must give the expected signature: deterministic, or hedged with the
 /// case's randomness. Cases that supply only mu have no public entry point in

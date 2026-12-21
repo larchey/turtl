@@ -808,7 +808,7 @@ pub fn sign_with_rng<R>(
     rng: &mut R,
 ) -> Result<Signature>
 where
-    R: rand::RngCore + rand::CryptoRng,
+    R: rand_core::TryCryptoRng + ?Sized,
 {
     sign::sign_with_rng(private_key, message, context, rng)
 }
@@ -969,7 +969,7 @@ pub fn hash_sign_with_rng<R>(
     rng: &mut R,
 ) -> Result<Signature>
 where
-    R: rand::RngCore + rand::CryptoRng,
+    R: rand_core::TryCryptoRng + ?Sized,
 {
     sign::hash_sign_with_rng(private_key, message, context, hash_function, rng)
 }

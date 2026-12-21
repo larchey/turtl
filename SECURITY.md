@@ -38,8 +38,8 @@ turtl is checked against the `fips203`, `fips204` and `fips205` reference implem
 
 ### Dependencies
 
-Runtime dependencies are `sha3`, `sha2` (SLH-DSA SHA-2 sets), `rand` (generator traits, and the
-OS generator through `getrandom` with the default `std` feature) and `zeroize`, plus
+Runtime dependencies are `sha3`, `sha2` (SLH-DSA SHA-2 sets), `rand_core` (generator traits),
+`getrandom` (the OS generator, with the default `std` feature) and `zeroize`, plus
 `x25519-dalek` with the optional `xwing` feature and `pkcs8` (with `der`, `spki`, `const-oid`,
 `pem-rfc7468` and `base64ct`) with the optional `pkcs8` feature. CI runs `cargo audit` against the
 RustSec advisory database on every change and daily, and checks packaging with `--locked`.

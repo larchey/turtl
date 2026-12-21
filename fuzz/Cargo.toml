@@ -13,7 +13,8 @@ turtl = { path = "..", features = ["pkcs8"] }
 fips203 = "0.4"
 fips204 = "0.5.1"
 fips205 = "0.5.0"
-rand = "0.8.6"
+# A rand_core 0.6 generator for the reference crates (tests/support/oracles.rs).
+rand_chacha_06 = { package = "rand_chacha", version = "0.3" }
 
 # Not part of the parent workspace.
 [workspace]
