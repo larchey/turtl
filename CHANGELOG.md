@@ -15,6 +15,8 @@ All notable changes to this project are documented in this file. The format foll
   the timing and Valgrind tests, and is not a supported API.
 - The packaged crate now includes the PKCS #8 and X-Wing tests and their data, so every test that
   ships passes from the package.
+- Dependency floors that actually build: `zeroize` 1.8 (1.5 no longer resolved with the other
+  dependencies). A new CI job tests with every direct dependency at its lowest allowed version.
 
 ## [2.0.1] - 2026-12-21
 

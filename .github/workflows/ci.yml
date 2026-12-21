@@ -125,6 +125,21 @@ jobs:
           cargo +1.88 test --release --all-features
           cargo +1.88 build --lib --no-default-features --features xwing,pkcs8
 
+  minimal-versions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
+        with:
+          toolchain: "nightly,1.88"
+      - name: Test with the lowest dependency versions Cargo.toml allows
+        run: |
+          # Users resolve turtl's version ranges themselves, so the lower ends
+          # must really work: pin each direct dependency to its floor.
+          cargo +nightly update -Z direct-minimal-versions
+          cargo +1.88 test --release --all-features
+          cargo +1.88 build --lib --no-default-features --features xwing,pkcs8
+
   audit:
     runs-on: ubuntu-latest
     steps:
