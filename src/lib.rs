@@ -75,6 +75,9 @@ extern crate std;
 pub mod dsa;
 pub mod error;
 pub mod kem;
+// Constant-time helpers, public only so the timing and Valgrind tests can reach
+// them. Not a supported API.
+#[doc(hidden)]
 pub mod security;
 pub mod slh_dsa;
 #[cfg(feature = "xwing")]

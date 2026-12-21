@@ -5,6 +5,10 @@ o/\.
 A pure-Rust implementation of NIST's post-quantum standards: **ML-KEM** (FIPS 203),
 **ML-DSA** (FIPS 204) and **SLH-DSA** (FIPS 205).
 
+> **turtl has not had an independent security audit.** It is tested against NIST's vectors, the
+> reference implementations and continuous fuzzing, but no outside party has reviewed it. Weigh
+> that before you rely on it; see [SECURITY.md](SECURITY.md).
+
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/License-MIT%20OR%20Apache--2.0-blue.svg)](#license)
 [![CI](https://github.com/larchey/turtl/actions/workflows/ci.yml/badge.svg)](https://github.com/larchey/turtl/actions/workflows/ci.yml)
 [![Adversarial](https://github.com/larchey/turtl/actions/workflows/adversarial.yml/badge.svg)](https://github.com/larchey/turtl/actions/workflows/adversarial.yml)
@@ -39,12 +43,12 @@ an independent audit, and it has no power/EM countermeasures), and how to report
 
 ## Installation
 
-turtl is not on crates.io yet; depend on it from git:
-
 ```toml
 [dependencies]
-turtl = { git = "https://github.com/larchey/turtl" }
+turtl = "2"
 ```
+
+Optional features: `xwing` (the X-Wing hybrid KEM) and `pkcs8` (PKCS #8 and SPKI key encodings).
 
 ### Without the standard library
 
@@ -53,7 +57,7 @@ system's random number generator, through `getrandom`, for `generate`, `encapsul
 signing. On a target without one, turn the default features off and pass a generator:
 
 ```toml
-turtl = { git = "https://github.com/larchey/turtl", default-features = false }
+turtl = { version = "2", default-features = false }
 ```
 
 ```rust,ignore
@@ -165,7 +169,7 @@ X-Wing (`turtl::xwing`) is a hybrid: its shared secret holds as long as ML-KEM-7
 It follows draft-connolly-cfrg-xwing-kem-11, which is not yet an RFC, so it is off by default:
 
 ```toml
-turtl = { git = "https://github.com/larchey/turtl", features = ["xwing"] }
+turtl = { version = "2", features = ["xwing"] }
 ```
 
 ## Key encodings (`pkcs8` feature)
