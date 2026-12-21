@@ -499,6 +499,14 @@ pub(crate) fn prehash_message(
         // FIPS 204: SHAKE128 with 256-bit output, SHAKE256 with 512-bit output.
         HashFunction::SHAKE128 => hash::shake128(message, 32),
         HashFunction::SHAKE256 => hash::shake256(message, 64),
+        HashFunction::SHA2_224 => <sha2::Sha224 as sha2::Digest>::digest(message).to_vec(),
+        HashFunction::SHA2_256 => <sha2::Sha256 as sha2::Digest>::digest(message).to_vec(),
+        HashFunction::SHA2_384 => <sha2::Sha384 as sha2::Digest>::digest(message).to_vec(),
+        HashFunction::SHA2_512 => <sha2::Sha512 as sha2::Digest>::digest(message).to_vec(),
+        HashFunction::SHA2_512_224 => <sha2::Sha512_224 as sha2::Digest>::digest(message).to_vec(),
+        HashFunction::SHA2_512_256 => <sha2::Sha512_256 as sha2::Digest>::digest(message).to_vec(),
+        HashFunction::SHA3_224 => <sha3::Sha3_224 as sha3::Digest>::digest(message).to_vec(),
+        HashFunction::SHA3_384 => <sha3::Sha3_384 as sha3::Digest>::digest(message).to_vec(),
     };
 
     let mut m_prime = Vec::with_capacity(2 + context.len() + oid.len() + digest.len());
@@ -545,7 +553,21 @@ pub(crate) fn ml_dsa_hash_verify_internal(
 
 /// Get OID for hash function in DER encoding
 fn get_hash_function_oid(hash_function: HashFunction) -> Vec<u8> {
+    // The DER encoding of 2.16.840.1.101.3.4.2.n (NIST hash algorithms).
+    let nist_hash = |n: u8| {
+        vec![
+            0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, n,
+        ]
+    };
     match hash_function {
+        HashFunction::SHA2_256 => nist_hash(0x01),
+        HashFunction::SHA2_384 => nist_hash(0x02),
+        HashFunction::SHA2_512 => nist_hash(0x03),
+        HashFunction::SHA2_224 => nist_hash(0x04),
+        HashFunction::SHA2_512_224 => nist_hash(0x05),
+        HashFunction::SHA2_512_256 => nist_hash(0x06),
+        HashFunction::SHA3_224 => nist_hash(0x07),
+        HashFunction::SHA3_384 => nist_hash(0x09),
         // id-sha3-256: 2.16.840.1.101.3.4.2.8
         HashFunction::SHA3_256 => vec![
             0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x08,
