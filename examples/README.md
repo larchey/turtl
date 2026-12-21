@@ -22,7 +22,7 @@ Run any example with `cargo run --release --example <name>`.
   need reproducible signatures. Deterministic signing is for testing and known-answer checks.
 - Use a context string to separate signatures made for different purposes with the same key.
 - Treat the 32-byte ML-KEM shared secret as key material: derive working keys from it (for
-  example with `kem::shell::Shell`) rather than using it directly in several places.
+  example with `kem::shell::Shell::derive_key`, the KMAC256 KDF of NIST SP 800-108r1) rather than using it directly in several places.
 - Private keys and shared secrets are zeroized when dropped; copies you make with `as_bytes()`
   are yours to protect.
 

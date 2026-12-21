@@ -48,6 +48,7 @@ fn randomized_operations_use_fresh_randomness() {
     }
 }
 
+#[allow(deprecated)] // Shell::derive_key_for_context
 #[test]
 fn context_limits_are_inclusive() {
     let sk = dsa::KeyPair::generate(DSA[0]).unwrap().private_key();
