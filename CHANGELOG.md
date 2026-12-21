@@ -6,6 +6,14 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-20
+
+### Security
+
+- `dsa::KeyPair::from_keys` compared t0 with an early-exit loop, so how long it took to reject a
+  key showed where its t0 first differed from the one derived from s1 and s2. The comparison is
+  now constant-time.
+
 ### Added
 
 - The six SLH-DSA SHA-2 parameter sets (FIPS 205 §11.2), `SlhDsaSha2_128s` to `SlhDsaSha2_256f`.
@@ -48,35 +56,35 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Changed
 
-- `HashFunction` is `#[non_exhaustive]`, so more pre-hashes can follow without another breaking
-  change. A `match` on it needs a wildcard arm.
-- **Breaking:** pre-hash signing and verification refuse a hash with less collision strength than
-  the parameter set's λ (FIPS 204 §5.4, FIPS 205 §10.2.2), with the new `Error::HashTooWeak`.
-  SHA3-256 and SHAKE128 no longer work with ML-DSA-65, ML-DSA-87 or the 192- and 256-bit SLH-DSA
-  sets; use SHA-512, SHA3-512 or SHAKE256 there.
-- `Shell::derive_encryption_key`, `derive_authentication_key`, `derive_key_pair` and
-  `derive_key_for_context` are deprecated. They use an ad hoc SHAKE256(label || secret)
-  construction and return keys that are not wiped; their outputs are unchanged.
 - **Breaking:** the `*_with_rng` functions take a `rand_core` 0.10 `TryCryptoRng` (any `CryptoRng`
   qualifies) in place of a `rand` 0.8 `RngCore + CryptoRng`, matching current RustCrypto crates
   such as `x25519-dalek` 3 and `signature` 3. turtl re-exports the crate as `turtl::rand_core`.
   The `rand` dependency is replaced by `rand_core` 0.10, and the operating system's generator is
   `getrandom` 0.4's `SysRng`.
-- `rand` and `sha3` are used without their default features, so `rand` no longer brings in `std`.
-  A build with `default-features = false` now leaves out `generate`, `key_gen` and `encapsulate`,
-  and hedged signing in it returns `Error::RandomnessError`: add the `std` or `getrandom` feature
-  to keep them, or use the `*_with_rng` functions.
+- **Breaking:** pre-hash signing and verification refuse a hash with less collision strength than
+  the parameter set's λ (FIPS 204 §5.4, FIPS 205 §10.2.2), with the new `Error::HashTooWeak`.
+  SHA3-256 and SHAKE128 no longer work with ML-DSA-65, ML-DSA-87 or the 192- and 256-bit SLH-DSA
+  sets; use SHA-512, SHA3-512 or SHAKE256 there.
+- **Breaking:** `HashFunction` is `#[non_exhaustive]`, so more pre-hashes can follow without
+  another breaking change. A `match` on it needs a wildcard arm.
+- **Breaking:** a build with `default-features = false` now leaves out `generate`, `key_gen` and
+  `encapsulate`, and hedged signing in it returns `Error::RandomnessError`: add the `std` or
+  `getrandom` feature to keep them, or use the `*_with_rng` functions. `sha3` is used without its
+  default features.
 - `fuzz/Cargo.lock` was out of date (missing `sha2`), so `cargo audit` checked a stale lockfile. It
   is updated, and CI now fails if it falls behind again.
 - The Valgrind check runs with `--expensive-definedness-checks=yes`, which tracks single bits
   exactly. The default approximation reports a branch in `x25519-dalek` that goes the same way for
   every secret.
 
+### Deprecated
+
+- `Shell::derive_encryption_key`, `derive_authentication_key`, `derive_key_pair` and
+  `derive_key_for_context` are deprecated. They use an ad hoc SHAKE256(label || secret)
+  construction and return keys that are not wiped; their outputs are unchanged.
+
 ### Fixed
 
-- `dsa::KeyPair::from_keys` compared t0 with an early-exit loop, so how long it took to reject a
-  key showed where its t0 first differed from the one derived from s1 and s2. The comparison is
-  now constant-time.
 - The Valgrind check now covers `kem::KeyPair::from_keys` and `dsa::KeyPair::from_keys`, through
   key import. The ML-KEM pairwise check, already a constant-time comparison, marks its outcome as
   public.
