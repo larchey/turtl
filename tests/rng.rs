@@ -55,18 +55,19 @@ fn ml_dsa_matches_the_reference() {
     let other = dsa::sign_with_rng(&sk, msg, ctx, &mut rng(5)).unwrap();
     assert_ne!(other.as_bytes(), sig.as_bytes());
 
-    // HashML-DSA with SHAKE128: the reference takes the 32-byte digest.
-    let mut digest = [0u8; 32];
+    // HashML-DSA with SHAKE256 (SHAKE128 is too weak for ML-DSA-65): the
+    // reference takes the 64-byte digest.
+    let mut digest = [0u8; 64];
     {
         use sha3::digest::{ExtendableOutput, Update, XofReader};
-        let mut shake = sha3::Shake128::default();
+        let mut shake = sha3::Shake256::default();
         shake.update(msg);
         shake.finalize_xof().read(&mut digest);
     }
-    let hash = dsa::HashFunction::SHAKE128;
+    let hash = dsa::HashFunction::SHAKE256;
     let sig = dsa::hash_sign_with_rng(&sk, msg, ctx, hash, &mut rng(6)).unwrap();
     let ref_sig = rsk
-        .try_hash_sign_with_rng(&mut rng(6), &digest, ctx, &fips204::pre_hash::SHAKE_128)
+        .try_hash_sign_with_rng(&mut rng(6), &digest, ctx, &fips204::pre_hash::SHAKE_256)
         .unwrap();
     assert_eq!(sig.as_bytes(), ref_sig);
     assert!(dsa::hash_verify(&pair.public_key(), msg, &sig, ctx, hash).unwrap());
@@ -193,22 +194,10 @@ fn every_pre_hash_matches_the_reference() {
             fips205::pre_hash::SHAKE_256,
         ),
         (
-            H::SHA3_224,
-            sha3::Sha3_224::digest(msg).to_vec(),
-            fips204::pre_hash::SHA3_224,
-            fips205::pre_hash::SHA3_224,
-        ),
-        (
             H::SHA3_384,
             sha3::Sha3_384::digest(msg).to_vec(),
             fips204::pre_hash::SHA3_384,
             fips205::pre_hash::SHA3_384,
-        ),
-        (
-            H::SHA2_224,
-            sha2::Sha224::digest(msg).to_vec(),
-            fips204::pre_hash::SHA2_224,
-            fips205::pre_hash::SHA2_224,
         ),
         (
             H::SHA2_256,
@@ -227,12 +216,6 @@ fn every_pre_hash_matches_the_reference() {
             sha2::Sha512::digest(msg).to_vec(),
             fips204::pre_hash::SHA2_512,
             fips205::pre_hash::SHA2_512,
-        ),
-        (
-            H::SHA2_512_224,
-            sha2::Sha512_224::digest(msg).to_vec(),
-            fips204::pre_hash::SHA2_512_224,
-            fips205::pre_hash::SHA2_512_224,
         ),
         (
             H::SHA2_512_256,

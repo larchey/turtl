@@ -107,6 +107,17 @@ pub enum Error {
     /// # When This Occurs
     /// - When a seed passed to `KeyPair::from_seed` is not 32 bytes
     InvalidParameter(String),
+
+    /// The pre-hash function is weaker than the parameter set.
+    ///
+    /// FIPS 204 Section 5.4 and FIPS 205 Section 10.2.2 ask for a pre-hash
+    /// with at least λ bits of collision strength (128, 192 or 256 for the
+    /// parameter set). See [`HashFunction`](crate::dsa::HashFunction).
+    ///
+    /// # When This Occurs
+    /// - When pre-hash signing or verifying, for example with SHA-256 and
+    ///   ML-DSA-65 or SLH-DSA-SHAKE-256f
+    HashTooWeak,
 }
 
 impl fmt::Display for Error {
@@ -121,6 +132,7 @@ impl fmt::Display for Error {
             Self::InvalidParameterSet => write!(f, "invalid parameter set"),
             Self::EncodingError(s) => write!(f, "encoding error: {}", s),
             Self::InvalidParameter(s) => write!(f, "invalid parameter: {}", s),
+            Self::HashTooWeak => write!(f, "pre-hash function too weak for the parameter set"),
         }
     }
 }

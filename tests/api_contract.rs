@@ -108,3 +108,91 @@ fn errors_have_messages() {
     let e = Error::InvalidParameter("why".into()).to_string();
     assert_eq!(e, "invalid parameter: why");
 }
+
+/// Every pre-hash turtl offers, with its collision strength in bits.
+const HASHES: [(HashFunction, usize); 9] = [
+    (HashFunction::SHA2_256, 128),
+    (HashFunction::SHA2_512_256, 128),
+    (HashFunction::SHA3_256, 128),
+    (HashFunction::SHAKE128, 128),
+    (HashFunction::SHA2_384, 192),
+    (HashFunction::SHA3_384, 192),
+    (HashFunction::SHA2_512, 256),
+    (HashFunction::SHA3_512, 256),
+    (HashFunction::SHAKE256, 256),
+];
+
+/// FIPS 204 Section 5.4: HashML-DSA needs a hash with λ bits of collision
+/// strength. Weaker ones fail in every entry point, signing and verifying;
+/// strong enough ones work.
+#[test]
+fn hash_ml_dsa_rejects_weak_hashes() {
+    let (msg, ctx) = (&b"message"[..], &b"ctx"[..]);
+    for (ps, lambda) in DSA.into_iter().zip([128, 192, 256]) {
+        assert_eq!(ps.lambda(), lambda);
+        let pair = dsa::KeyPair::from_seed(&[3; 32], ps).unwrap();
+        let (pk, sk) = (pair.public_key(), pair.private_key());
+        let any_sig = dsa::sign(&sk, msg, ctx, SigningMode::Deterministic).unwrap();
+        for (hash, strength) in HASHES {
+            assert_eq!(hash.collision_strength(), strength, "{hash:?}");
+            let signed = dsa::hash_sign(&sk, msg, ctx, hash, SigningMode::Deterministic);
+            let hedged = dsa::hash_sign(&sk, msg, ctx, hash, SigningMode::Hedged);
+            let stamped = dsa::stamp::Stamp::new(sk.clone()).stamp_document_with_hash(msg, hash);
+            if strength >= lambda {
+                let sig = signed.unwrap();
+                assert_eq!(dsa::hash_verify(&pk, msg, &sig, ctx, hash), Ok(true));
+                assert!(hedged.is_ok() && stamped.is_ok(), "{ps:?} {hash:?}");
+            } else {
+                for result in [signed, hedged, stamped] {
+                    assert_eq!(result.unwrap_err(), Error::HashTooWeak, "{ps:?} {hash:?}");
+                }
+                assert_eq!(
+                    dsa::hash_verify(&pk, msg, &any_sig, ctx, hash),
+                    Err(Error::HashTooWeak),
+                    "{ps:?} {hash:?}"
+                );
+            }
+        }
+    }
+}
+
+/// FIPS 205 Section 10.2.2: the same for HashSLH-DSA, with λ = 8n.
+#[test]
+fn hash_slh_dsa_rejects_weak_hashes() {
+    use turtl::slh_dsa::{self, ParameterSet as P};
+    let (msg, ctx) = (&b"message"[..], &b"ctx"[..]);
+    for (ps, lambda) in [
+        (P::SlhDsaShake128f, 128),
+        (P::SlhDsaSha2_192f, 192),
+        (P::SlhDsaShake256f, 256),
+    ] {
+        assert_eq!(ps.lambda(), lambda);
+        let n = ps.seed_size();
+        let pair =
+            slh_dsa::KeyPair::from_seeds(&[1; 32][..n], &[2; 32][..n], &[3; 32][..n], ps).unwrap();
+        let (pk, sk) = (pair.public_key(), pair.private_key());
+        let any_sig = slh_dsa::sign(&sk, msg, ctx, SigningMode::Deterministic).unwrap();
+        for (hash, strength) in HASHES {
+            let signed = slh_dsa::hash_sign(&sk, msg, ctx, hash, SigningMode::Deterministic);
+            if strength >= lambda {
+                let sig = signed.unwrap();
+                assert_eq!(
+                    slh_dsa::hash_verify(&pk, msg, &sig, ctx, hash),
+                    Ok(true),
+                    "{ps:?} {hash:?}"
+                );
+            } else {
+                assert_eq!(signed.unwrap_err(), Error::HashTooWeak, "{ps:?} {hash:?}");
+                assert_eq!(
+                    slh_dsa::hash_sign(&sk, msg, ctx, hash, SigningMode::Hedged).unwrap_err(),
+                    Error::HashTooWeak
+                );
+                assert_eq!(
+                    slh_dsa::hash_verify(&pk, msg, &any_sig, ctx, hash),
+                    Err(Error::HashTooWeak),
+                    "{ps:?} {hash:?}"
+                );
+            }
+        }
+    }
+}
