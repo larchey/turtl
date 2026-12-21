@@ -74,7 +74,46 @@ fn prehash(s: &str) -> Option<HashFunction> {
     }
 }
 
+/// ACVP pairs every pre-hash with every parameter set. turtl refuses a hash
+/// weaker than the set's λ (FIPS 204 Section 5.4, FIPS 205 Section 10.2.2),
+/// so those vectors must fail with `HashTooWeak` instead.
+fn too_weak(mode: &str, lambda: usize) -> bool {
+    prehash(mode).is_some_and(|h| h.collision_strength() < lambda)
+}
+
 fn check(f: &[&str]) {
+    let weak = match f[0] {
+        "dg" | "dv" => too_weak(f[2], dsa_set(f[1]).lambda()),
+        "sg" | "sv" => too_weak(f[2], slh_set(f[1]).lambda()),
+        _ => false,
+    };
+    if weak {
+        let h = prehash(f[2]).unwrap();
+        let (msg, ctx) = (unhex(f[4]), unhex(f[5]));
+        let err = match f[0] {
+            "dg" => dsa::PrivateKey::new(unhex(f[3]), dsa_set(f[1]))
+                .and_then(|sk| dsa::hash_sign(&sk, &msg, &ctx, h, SigningMode::Deterministic))
+                .map(|_| ()),
+            "dv" => dsa::PublicKey::new(unhex(f[3]), dsa_set(f[1])).and_then(|pk| {
+                let sig = dsa::Signature::new(unhex(f[6]), dsa_set(f[1]))?;
+                dsa::hash_verify(&pk, &msg, &sig, &ctx, h).map(|_| ())
+            }),
+            "sg" => slh_dsa::PrivateKey::new(unhex(f[3]), slh_set(f[1]))
+                .and_then(|sk| slh_dsa::hash_sign(&sk, &msg, &ctx, h, SigningMode::Deterministic))
+                .map(|_| ()),
+            _ => slh_dsa::PublicKey::new(unhex(f[3]), slh_set(f[1])).and_then(|pk| {
+                let sig = slh_dsa::Signature::new(unhex(f[6]), slh_set(f[1]))?;
+                slh_dsa::hash_verify(&pk, &msg, &sig, &ctx, h).map(|_| ())
+            }),
+        };
+        // A malformed signature in a "dv"/"sv" case is rejected first.
+        let malformed = matches!(err, Err(turtl::Error::InvalidSignature)) && f[7] == "0";
+        assert!(
+            err == Err(turtl::Error::HashTooWeak) || malformed,
+            "{f:?}: {err:?}"
+        );
+        return;
+    }
     match f[0] {
         "kk" => {
             let kp = kem::KeyPair::from_seeds(&seed(f[2]), &seed(f[3]), kem_set(f[1])).unwrap();
@@ -186,4 +225,30 @@ fn nist_acvp_vectors() {
         "dg", "dk", "dv", "kd", "kdc", "ke", "kec", "kk", "sg", "sk", "sv",
     ];
     assert_eq!(kinds, BTreeSet::from(expected));
+    // Every pre-hash still has vectors at a strength turtl accepts, for both
+    // algorithms, so refusing the weak pairings loses no hash's coverage.
+    for (kinds, lambda) in [
+        (
+            ["dg", "dv"],
+            &(|f: &[&str]| dsa_set(f[1]).lambda()) as &dyn Fn(&[&str]) -> usize,
+        ),
+        (["sg", "sv"], &|f: &[&str]| slh_set(f[1]).lambda()),
+    ] {
+        for kind in kinds {
+            let modes: BTreeSet<&str> = vectors
+                .iter()
+                .filter(|(_, f)| f[0] == kind && f[2] != "pure" && !too_weak(f[2], lambda(f)))
+                .map(|(_, f)| f[2])
+                .collect();
+            let all: BTreeSet<&str> = vectors
+                .iter()
+                .filter(|(_, f)| f[0] == kind && f[2] != "pure")
+                .map(|(_, f)| f[2])
+                .collect();
+            assert_eq!(
+                modes, all,
+                "{kind}: a pre-hash has only weak-pairing vectors"
+            );
+        }
+    }
 }

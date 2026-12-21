@@ -105,10 +105,11 @@ RustSec advisory database on every change and daily, and checks packaging with `
 - **Zeroization covers the heap, not everything.** Values moved by the compiler can leave copies on
   the stack or in registers. The Keccak and SHA-2 states are wiped, but the SHA-3 library's input
   and output buffers are not.
-- **Pre-hash strength is the caller's choice.** FIPS 204 and FIPS 205 ask for a pre-hash with at
-  least the parameter set's λ bits of collision strength, and turtl does not enforce it.
-  SHA-224, SHA-512/224 and SHA3-224 (112 bits) are not enough for any parameter set; SHA-384 and
-  SHA3-384 not for the 256-bit sets. `HashFunction`'s documentation has the table.
+- **Pre-hash strength is enforced, not chosen.** FIPS 204 and FIPS 205 ask for a pre-hash with at
+  least the parameter set's λ bits of collision strength. turtl refuses a weaker one, signing and
+  verifying, with `Error::HashTooWeak`, and leaves out the 112-bit SHA-224, SHA-512/224 and
+  SHA3-224 altogether. A signature another implementation made with SHA3-256 under ML-DSA-65, for
+  example, does not verify in turtl. `HashFunction`'s documentation has the table.
 - **Needs `alloc`.** The crate is `no_std` but allocates; without the `std` feature there is no OS
   generator, and the `*_with_rng` functions take one.
 - Byte buffers returned to the caller (for example `PrivateKey::as_bytes` copies the caller

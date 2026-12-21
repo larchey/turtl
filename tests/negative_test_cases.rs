@@ -393,12 +393,18 @@ fn test_verify_malformed_hint_returns_false() {
 #[test]
 fn test_hash_sign_all_prehash_functions() {
     use turtl::dsa::HashFunction;
-    let keypair = DsaKeyPair::from_seed(&TEST_SEED_2, DsaParameterSet::MlDsa65).unwrap();
+    // ML-DSA-44, the one set every pre-hash is strong enough for.
+    let keypair = DsaKeyPair::from_seed(&TEST_SEED_2, DsaParameterSet::MlDsa44).unwrap();
     let all = [
         HashFunction::SHA3_256,
+        HashFunction::SHA3_384,
         HashFunction::SHA3_512,
         HashFunction::SHAKE128,
         HashFunction::SHAKE256,
+        HashFunction::SHA2_256,
+        HashFunction::SHA2_384,
+        HashFunction::SHA2_512,
+        HashFunction::SHA2_512_256,
     ];
     for hf in all {
         let sig = dsa::hash_sign(

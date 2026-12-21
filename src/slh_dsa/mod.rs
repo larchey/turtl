@@ -373,7 +373,8 @@ pub fn verify(
 ///
 /// # Errors
 ///
-/// As for [`sign`]
+/// As for [`sign`], and `Error::HashTooWeak` if the hash is weaker than the
+/// parameter set (see [`HashFunction`])
 pub fn hash_sign(
     private_key: &PrivateKey,
     message: &[u8],
@@ -381,7 +382,12 @@ pub fn hash_sign(
     hash_function: HashFunction,
     mode: SigningMode,
 ) -> Result<Signature> {
-    let message = prehash_message(message, context, hash_function)?;
+    let message = prehash_message(
+        message,
+        context,
+        hash_function,
+        private_key.parameter_set.lambda(),
+    )?;
     sign_with_mode(private_key, &[&message], mode)
 }
 
@@ -389,7 +395,8 @@ pub fn hash_sign(
 ///
 /// # Errors
 ///
-/// As for [`sign_with_rng`]
+/// As for [`sign_with_rng`], and `Error::HashTooWeak` if the hash is weaker
+/// than the parameter set (see [`HashFunction`])
 pub fn hash_sign_with_rng<R>(
     private_key: &PrivateKey,
     message: &[u8],
@@ -400,7 +407,12 @@ pub fn hash_sign_with_rng<R>(
 where
     R: RngCore + CryptoRng,
 {
-    let message = prehash_message(message, context, hash_function)?;
+    let message = prehash_message(
+        message,
+        context,
+        hash_function,
+        private_key.parameter_set.lambda(),
+    )?;
     sign_internal(private_key, &[&message], Some(rng))
 }
 
@@ -410,7 +422,8 @@ where
 ///
 /// # Errors
 ///
-/// As for [`verify`]
+/// As for [`verify`], and `Error::HashTooWeak` if the hash is weaker than the
+/// parameter set (see [`HashFunction`])
 pub fn hash_verify(
     public_key: &PublicKey,
     message: &[u8],
@@ -418,7 +431,12 @@ pub fn hash_verify(
     context: &[u8],
     hash_function: HashFunction,
 ) -> Result<bool> {
-    let message = prehash_message(message, context, hash_function)?;
+    let message = prehash_message(
+        message,
+        context,
+        hash_function,
+        public_key.parameter_set.lambda(),
+    )?;
     verify_internal(public_key, &[&message], signature)
 }
 

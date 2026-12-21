@@ -103,6 +103,12 @@ impl ParameterSet {
         self.params().n
     }
 
+    /// Security strength in bits, 8n: the collision strength a pre-hash
+    /// needs (FIPS 205 Section 10.2.2).
+    pub const fn lambda(&self) -> usize {
+        8 * self.params().n
+    }
+
     /// Public key size in bytes
     pub const fn public_key_size(&self) -> usize {
         2 * self.params().n

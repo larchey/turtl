@@ -482,14 +482,20 @@ pub(crate) fn pure_message_prefix(context: &[u8]) -> Result<Vec<u8>> {
 }
 
 /// Build the HashML-DSA message M' = 1 || |ctx| || ctx || OID(PH) || PH(M)
-/// (FIPS 204 Algorithm 4, lines 10-23).
+/// (FIPS 204 Algorithm 4, lines 10-23), for a parameter set of strength
+/// `lambda` bits: a hash with less collision strength is refused (FIPS 204
+/// Section 5.4, FIPS 205 Section 10.2.2).
 pub(crate) fn prehash_message(
     message: &[u8],
     context: &[u8],
     hash_function: HashFunction,
+    lambda: usize,
 ) -> Result<Vec<u8>> {
     if context.len() > 255 {
         return Err(Error::ContextTooLong);
+    }
+    if hash_function.collision_strength() < lambda {
+        return Err(Error::HashTooWeak);
     }
 
     let oid = get_hash_function_oid(hash_function);
@@ -499,13 +505,10 @@ pub(crate) fn prehash_message(
         // FIPS 204: SHAKE128 with 256-bit output, SHAKE256 with 512-bit output.
         HashFunction::SHAKE128 => hash::shake128(message, 32),
         HashFunction::SHAKE256 => hash::shake256(message, 64),
-        HashFunction::SHA2_224 => <sha2::Sha224 as sha2::Digest>::digest(message).to_vec(),
         HashFunction::SHA2_256 => <sha2::Sha256 as sha2::Digest>::digest(message).to_vec(),
         HashFunction::SHA2_384 => <sha2::Sha384 as sha2::Digest>::digest(message).to_vec(),
         HashFunction::SHA2_512 => <sha2::Sha512 as sha2::Digest>::digest(message).to_vec(),
-        HashFunction::SHA2_512_224 => <sha2::Sha512_224 as sha2::Digest>::digest(message).to_vec(),
         HashFunction::SHA2_512_256 => <sha2::Sha512_256 as sha2::Digest>::digest(message).to_vec(),
-        HashFunction::SHA3_224 => <sha3::Sha3_224 as sha3::Digest>::digest(message).to_vec(),
         HashFunction::SHA3_384 => <sha3::Sha3_384 as sha3::Digest>::digest(message).to_vec(),
     };
 
@@ -527,7 +530,7 @@ pub(crate) fn ml_dsa_hash_sign_internal(
     rnd: &[u8; 32],
     parameter_set: ParameterSet,
 ) -> Result<Vec<u8>> {
-    let m_prime = prehash_message(message, context, hash_function)?;
+    let m_prime = prehash_message(message, context, hash_function, parameter_set.lambda())?;
     ml_dsa_sign_internal(private_key_bytes, &[&m_prime], rnd, parameter_set)
 }
 
@@ -540,7 +543,7 @@ pub(crate) fn ml_dsa_hash_verify_internal(
     hash_function: HashFunction,
     parameter_set: ParameterSet,
 ) -> Result<bool> {
-    let m_prime = prehash_message(message, context, hash_function)?;
+    let m_prime = prehash_message(message, context, hash_function, parameter_set.lambda())?;
     ml_dsa_verify_internal(
         public_key_bytes,
         &[&m_prime],
@@ -563,10 +566,7 @@ fn get_hash_function_oid(hash_function: HashFunction) -> Vec<u8> {
         HashFunction::SHA2_256 => nist_hash(0x01),
         HashFunction::SHA2_384 => nist_hash(0x02),
         HashFunction::SHA2_512 => nist_hash(0x03),
-        HashFunction::SHA2_224 => nist_hash(0x04),
-        HashFunction::SHA2_512_224 => nist_hash(0x05),
         HashFunction::SHA2_512_256 => nist_hash(0x06),
-        HashFunction::SHA3_224 => nist_hash(0x07),
         HashFunction::SHA3_384 => nist_hash(0x09),
         // id-sha3-256: 2.16.840.1.101.3.4.2.8
         HashFunction::SHA3_256 => vec![
@@ -1529,7 +1529,7 @@ mod prehash_tests {
             (HashFunction::SHAKE256, 0x0C, hash::shake256(msg, 64)),
         ];
         for (hf, last_arc, digest) in cases {
-            let m = prehash_message(msg, ctx, hf).unwrap();
+            let m = prehash_message(msg, ctx, hf, 128).unwrap();
             let mut expected = vec![1u8, 3];
             expected.extend_from_slice(ctx);
             expected.extend_from_slice(&[
@@ -1543,7 +1543,7 @@ mod prehash_tests {
     #[test]
     fn prehash_rejects_long_context() {
         assert!(matches!(
-            prehash_message(b"m", &[0u8; 256], HashFunction::SHAKE128),
+            prehash_message(b"m", &[0u8; 256], HashFunction::SHAKE128, 128),
             Err(Error::ContextTooLong)
         ));
     }

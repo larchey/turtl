@@ -592,18 +592,20 @@ impl Signature {
 ///
 /// The signature is only as strong as the hash. FIPS 204 Section 5.4 and
 /// FIPS 205 Section 10.2.2 ask for at least λ bits of collision and second
-/// preimage strength, where λ is 128, 192 or 256 for the parameter set. turtl
-/// does not enforce it:
+/// preimage strength, where λ is 128, 192 or 256 for the parameter set, and
+/// turtl enforces it: a weaker hash fails with
+/// [`Error::HashTooWeak`], when signing and when
+/// verifying.
 ///
-/// | Collision strength | Hash functions | Enough for |
+/// | Collision strength | Hash functions | Parameter sets |
 /// |---|---|---|
-/// | 112 bits | SHA-224, SHA-512/224, SHA3-224 | no parameter set |
 /// | 128 bits | SHA-256, SHA-512/256, SHA3-256, SHAKE128 | ML-DSA-44, SLH-DSA-*-128* |
 /// | 192 bits | SHA-384, SHA3-384 | the above, ML-DSA-65, SLH-DSA-*-192* |
 /// | 256 bits | SHA-512, SHA3-512, SHAKE256 | every parameter set |
 ///
-/// The 112-bit hashes are there for interoperability, because the standards
-/// define their OIDs.
+/// The 224-bit hashes whose OIDs the standards also define (SHA-224,
+/// SHA-512/224, SHA3-224) have 112 bits of collision strength, too little
+/// for any parameter set, so turtl leaves them out.
 ///
 /// # Example
 ///
@@ -651,22 +653,31 @@ pub enum HashFunction {
     SHAKE128,
     /// SHAKE256 extendable-output function with 512-bit output
     SHAKE256,
-    /// SHA-224 (FIPS 180-4)
-    SHA2_224,
     /// SHA-256 (FIPS 180-4)
     SHA2_256,
     /// SHA-384 (FIPS 180-4)
     SHA2_384,
     /// SHA-512 (FIPS 180-4)
     SHA2_512,
-    /// SHA-512/224 (FIPS 180-4)
-    SHA2_512_224,
     /// SHA-512/256 (FIPS 180-4)
     SHA2_512_256,
-    /// SHA3-224 (FIPS 202)
-    SHA3_224,
     /// SHA3-384 (FIPS 202)
     SHA3_384,
+}
+
+impl HashFunction {
+    /// Collision strength in bits: half the digest length.
+    ///
+    /// Pre-hash signing and verification need at least the parameter set's
+    /// λ ([`ParameterSet::lambda`], or 8n for SLH-DSA) and fail with
+    /// [`Error::HashTooWeak`] otherwise.
+    pub const fn collision_strength(&self) -> usize {
+        match self {
+            Self::SHA2_256 | Self::SHA2_512_256 | Self::SHA3_256 | Self::SHAKE128 => 128,
+            Self::SHA2_384 | Self::SHA3_384 => 192,
+            Self::SHA2_512 | Self::SHA3_512 | Self::SHAKE256 => 256,
+        }
+    }
 }
 
 /// Generate a new ML-DSA key pair.
@@ -885,6 +896,7 @@ pub fn verify(
 /// # Errors
 ///
 /// - `Error::ContextTooLong` if the context exceeds 255 bytes
+/// - `Error::HashTooWeak` if the hash is weaker than the parameter set (see [`HashFunction`])
 /// - `Error::RandomnessError` if RNG fails (only in Hedged mode)
 ///
 /// # Example
@@ -947,6 +959,7 @@ pub fn hash_sign(
 /// # Errors
 ///
 /// - `Error::ContextTooLong` if the context has more than 255 bytes
+/// - `Error::HashTooWeak` if the hash is weaker than the parameter set (see [`HashFunction`])
 /// - `Error::RandomnessError` if `rng` fails
 pub fn hash_sign_with_rng<R>(
     private_key: &PrivateKey,
@@ -982,6 +995,7 @@ where
 /// # Errors
 ///
 /// - `Error::ContextTooLong` if the context exceeds 255 bytes
+/// - `Error::HashTooWeak` if the hash is weaker than the parameter set (see [`HashFunction`])
 /// - `Error::InvalidParameterSet` if the key and the signature have different parameter sets
 ///
 /// # Example

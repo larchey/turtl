@@ -38,15 +38,20 @@ All notable changes to this project are documented in this file. The format foll
 - HashML-DSA and HashSLH-DSA are checked byte for byte against the `fips204` and `fips205`
   reference crates for every pre-hash function, which covers each OID and digest length.
 
-- SHA-2 pre-hashes for HashML-DSA and HashSLH-DSA: `HashFunction::SHA2_224`, `SHA2_256`,
-  `SHA2_384`, `SHA2_512`, `SHA2_512_224` and `SHA2_512_256`, and `SHA3_224` and `SHA3_384`, the
-  NIST hash algorithms that FIPS 204 and FIPS 205 allow. Each matches the `fips204` and `fips205`
-  reference crates byte for byte.
+- SHA-2 pre-hashes for HashML-DSA and HashSLH-DSA: `HashFunction::SHA2_256`, `SHA2_384`,
+  `SHA2_512` and `SHA2_512_256`, and `SHA3_384`. Each matches the `fips204` and `fips205`
+  reference crates byte for byte. The 224-bit hashes the standards also name are left out: at 112
+  bits of collision strength they suit no parameter set.
+- `HashFunction::collision_strength` and `slh_dsa::ParameterSet::lambda`.
 
 ### Changed
 
 - `HashFunction` is `#[non_exhaustive]`, so more pre-hashes can follow without another breaking
   change. A `match` on it needs a wildcard arm.
+- **Breaking:** pre-hash signing and verification refuse a hash with less collision strength than
+  the parameter set's λ (FIPS 204 §5.4, FIPS 205 §10.2.2), with the new `Error::HashTooWeak`.
+  SHA3-256 and SHAKE128 no longer work with ML-DSA-65, ML-DSA-87 or the 192- and 256-bit SLH-DSA
+  sets; use SHA-512, SHA3-512 or SHAKE256 there.
 
 - `rand` and `sha3` are used without their default features, so `rand` no longer brings in `std`.
   A build with `default-features = false` now leaves out `generate`, `key_gen` and `encapsulate`,
