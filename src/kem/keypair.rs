@@ -80,24 +80,6 @@ impl KeyPair {
         seed_to_keypair(d, z, parameter_set)
     }
 
-    /// Create a key pair from a single 32-byte seed, used as both `d` and `z`.
-    ///
-    /// FIPS 203 generates `d` and `z` separately, so use [`KeyPair::from_seeds`]
-    /// with two independent seeds instead. To recreate a key pair that was made
-    /// with this function, pass the same seed to `from_seeds` twice.
-    #[deprecated(
-        since = "1.1.0",
-        note = "uses one seed as both `d` and `z`; use `from_seeds` with two independent seeds"
-    )]
-    pub fn from_seed(seed: &[u8], parameter_set: ParameterSet) -> Result<Self> {
-        let seed_array: Zeroizing<[u8; 32]> = Zeroizing::new(
-            seed.try_into()
-                .map_err(|_| Error::InvalidParameter("seed must be exactly 32 bytes".into()))?,
-        );
-
-        seed_to_keypair(&seed_array, &seed_array, parameter_set)
-    }
-
     /// Get the public key
     pub fn public_key(&self) -> PublicKey {
         self.public_key.clone()

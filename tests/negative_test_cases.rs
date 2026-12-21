@@ -533,25 +533,6 @@ fn test_rng_failure_is_an_error() {
     }
 }
 
-/// Key pairs made with the deprecated `from_seed` can be recreated with
-/// `from_seeds`, as its documentation says.
-#[test]
-#[allow(deprecated)]
-fn deprecated_kem_from_seed_matches_from_seeds() {
-    use turtl::kem::KeyPair;
-    for ps in [
-        KemParameterSet::MlKem512,
-        KemParameterSet::MlKem768,
-        KemParameterSet::MlKem1024,
-    ] {
-        let old = KeyPair::from_seed(&TEST_SEED_1, ps).unwrap();
-        let new = KeyPair::from_seeds(&TEST_SEED_1, &TEST_SEED_1, ps).unwrap();
-        assert_eq!(old.public_key().as_bytes(), new.public_key().as_bytes());
-        assert_eq!(old.private_key().as_bytes(), new.private_key().as_bytes());
-        assert!(KeyPair::from_seed(&TEST_SEED_1[..31], ps).is_err());
-    }
-}
-
 /// A key pair must consist of two keys that belong together.
 #[test]
 fn key_pairs_reject_a_foreign_public_key() {
