@@ -27,8 +27,10 @@
 //!
 //! Secret-dependent arithmetic is branch-free and division-free, secrets are zeroized on drop,
 //! and conformance is checked against reference implementations, including adversarial
-//! differential fuzzing. See `SECURITY.md` for the evidence and the remaining limitations
-//! (notably: no independent audit yet).
+//! differential fuzzing. See [SECURITY.md](https://github.com/larchey/turtl/blob/main/SECURITY.md)
+//! for the evidence and the remaining limitations.
+//!
+//! **turtl has not had an independent security audit.** Weigh that before you rely on it.
 //!
 //! ## Examples
 //!
