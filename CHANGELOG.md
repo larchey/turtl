@@ -6,6 +6,15 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+### Removed
+
+- The deprecated APIs:
+  - `kem::KeyPair::from_seed`, which used one seed as both `d` and `z`: use `from_seeds`.
+  - `kem::ParameterSet::d`: ML-KEM has no such parameter.
+  - The fixed-purpose `kem::shell::Shell` methods (`derive_encryption_key`,
+    `derive_authentication_key`, `derive_key_pair` and `derive_key_for_context`): use
+    `Shell::derive_key`.
+
 ## [2.0.0] - 2026-12-20
 
 ### Security

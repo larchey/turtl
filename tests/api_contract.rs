@@ -48,17 +48,12 @@ fn randomized_operations_use_fresh_randomness() {
     }
 }
 
-#[allow(deprecated)] // Shell::derive_key_for_context
 #[test]
 fn context_limits_are_inclusive() {
     let sk = dsa::KeyPair::generate(DSA[0]).unwrap().private_key();
     let stamp = |n| dsa::stamp::Stamp::new(sk.clone()).with_context(&vec![1; n]);
     assert!(stamp(255).is_ok());
     assert_eq!(stamp(256).unwrap_err(), Error::ContextTooLong);
-
-    let shell = kem::shell::Shell::new(kem::SharedSecret::new([5; 32]));
-    assert!(shell.derive_key_for_context(&[1; 64]).is_ok());
-    assert!(shell.derive_key_for_context(&[1; 65]).is_err());
 }
 
 #[test]

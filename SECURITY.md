@@ -112,6 +112,6 @@ RustSec advisory database on every change and daily, and checks packaging with `
   example, does not verify in turtl. `HashFunction`'s documentation has the table.
 - **Needs `alloc`.** The crate is `no_std` but allocates; without the `std` feature there is no OS
   generator, and the `*_with_rng` functions take one.
-- Byte buffers returned to the caller (for example `PrivateKey::as_bytes` copies the caller
-  makes, or keys from the deprecated fixed-purpose `Shell` methods) are the caller's
-  responsibility to zeroize. `Shell::derive_key` returns its key in a `Zeroizing` wrapper.
+- Byte buffers returned to the caller (for example the copies the caller makes of
+  `PrivateKey::as_bytes`) are the caller's responsibility to zeroize. `Shell::derive_key` returns
+  its key in a `Zeroizing` wrapper.
