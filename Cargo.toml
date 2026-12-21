@@ -3,14 +3,16 @@ name = "turtl"
 version = "2.0.1"
 edition = "2021"
 authors = ["Charl <charley.hoffm@gmail.com>"]
-description = "Trusted Uniform Rust Toolkit for Lattice-cryptography - Post-Quantum Cryptography Implementation"
+description = "Pure-Rust post-quantum cryptography: ML-KEM (FIPS 203), ML-DSA (FIPS 204), SLH-DSA (FIPS 205) and the X-Wing hybrid KEM"
 repository = "https://github.com/larchey/turtl"
 license = "MIT OR Apache-2.0"
 readme = "README.md"
 rust-version = "1.88"
-exclude = [".github/", "fuzz/", "CLAUDE.md", "rust-toolchain.toml", "tests/acvp.rs", "tests/data/", "tests/wycheproof.rs", "tests/ctgrind.rs", "tests/xwing.rs", "tests/pkcs8.rs"]
+# The ACVP vectors (2 MB) stay in the repository; every other test ships and passes
+# from the packaged crate.
+exclude = [".github/", "fuzz/", "CLAUDE.md", "rust-toolchain.toml", "tests/acvp.rs", "tests/data/acvp.txt", "tests/wycheproof.rs", "tests/ctgrind.rs"]
 keywords = ["cryptography", "post-quantum", "lattice", "kem", "signature"]
-categories = ["cryptography"]
+categories = ["cryptography", "no-std"]
 
 [package.metadata.docs.rs]
 all-features = true
