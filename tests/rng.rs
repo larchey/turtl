@@ -143,3 +143,82 @@ fn hedged_signing_needs_getrandom() {
     assert_eq!(hedged.unwrap_err(), turtl::error::Error::RandomnessError);
     assert!(slh_dsa::sign(&sk, b"m", b"", dsa::SigningMode::Deterministic).is_ok());
 }
+
+/// HashML-DSA and HashSLH-DSA with every pre-hash turtl offers: with the same
+/// randomness, the reference crates must give the same signature, which
+/// checks each OID and digest length.
+#[test]
+fn every_pre_hash_matches_the_reference() {
+    use dsa::HashFunction as H;
+    use sha3::digest::{Digest, ExtendableOutput, Update, XofReader};
+    let msg = b"pre-hashed message".as_slice();
+    let ctx = b"ctx".as_slice();
+    let xof = |mut reader: Box<dyn XofReader>, n: usize| {
+        let mut out = vec![0u8; n];
+        reader.read(&mut out);
+        out
+    };
+    // The hash, the digest the references sign, and their OIDs for it.
+    type Case = (H, Vec<u8>, [u8; 11], [u8; 11]);
+    let cases: [Case; 4] = [
+        (
+            H::SHA3_256,
+            sha3::Sha3_256::digest(msg).to_vec(),
+            fips204::pre_hash::SHA3_256,
+            fips205::pre_hash::SHA3_256,
+        ),
+        (
+            H::SHA3_512,
+            sha3::Sha3_512::digest(msg).to_vec(),
+            fips204::pre_hash::SHA3_512,
+            fips205::pre_hash::SHA3_512,
+        ),
+        (
+            H::SHAKE128,
+            xof(
+                Box::new(sha3::Shake128::default().chain(msg).finalize_xof()),
+                32,
+            ),
+            fips204::pre_hash::SHAKE_128,
+            fips205::pre_hash::SHAKE_128,
+        ),
+        (
+            H::SHAKE256,
+            xof(
+                Box::new(sha3::Shake256::default().chain(msg).finalize_xof()),
+                64,
+            ),
+            fips204::pre_hash::SHAKE_256,
+            fips205::pre_hash::SHAKE_256,
+        ),
+    ];
+
+    use fips204::traits::{KeyGen as _, Signer as _};
+    let pair = dsa::KeyPair::generate_with_rng(dsa::ParameterSet::MlDsa44, &mut rng(20)).unwrap();
+    let (_, rsk) = fips204::ml_dsa_44::KG::try_keygen_with_rng(&mut rng(20)).unwrap();
+    let slh = slh_dsa::ParameterSet::SlhDsaShake128f;
+    let spair = slh_dsa::KeyPair::generate_with_rng(slh, &mut rng(21)).unwrap();
+    let (_, rssk) = fips205::slh_dsa_shake_128f::try_keygen_with_rng(&mut rng(21)).unwrap();
+    for (i, (hash, digest, oid204, oid205)) in cases.into_iter().enumerate() {
+        let seed = 30 + i as u64;
+        let sk = pair.private_key();
+        let sig = dsa::hash_sign_with_rng(&sk, msg, ctx, hash, &mut rng(seed)).unwrap();
+        let expected = rsk
+            .try_hash_sign_with_rng(&mut rng(seed), &digest, ctx, &oid204)
+            .unwrap();
+        assert_eq!(sig.as_bytes(), expected, "HashML-DSA {hash:?}");
+
+        let sk = spair.private_key();
+        let sig = slh_dsa::hash_sign_with_rng(&sk, msg, ctx, hash, &mut rng(seed)).unwrap();
+        let expected = fips205::traits::Signer::try_hash_sign_with_rng(
+            &rssk,
+            &mut rng(seed),
+            &digest,
+            ctx,
+            &oid205,
+            true,
+        )
+        .unwrap();
+        assert_eq!(sig.as_bytes(), expected, "HashSLH-DSA {hash:?}");
+    }
+}
