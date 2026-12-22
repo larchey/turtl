@@ -6,6 +6,10 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+### Changed
+
+- The crate's author is Charlock LLC.
+
 ## [2.0.2] - 2026-12-21
 
 ### Changed
