@@ -10,6 +10,7 @@ All notable changes to this project are documented in this file. The format foll
 
 - Ready for crates.io: a description that covers SLH-DSA and X-Wing, the `no-std` category, and
   installation instructions that use the crates.io version.
+- `authors` lists a name only, with no email address.
 - The README now states up front that turtl has not had an independent audit.
 - `turtl::security` is hidden from the documentation like `turtl::common`: it is public only for
   the timing and Valgrind tests, and is not a supported API.
