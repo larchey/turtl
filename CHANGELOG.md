@@ -6,6 +6,8 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+## [2.0.2] - 2026-12-21
+
 ### Changed
 
 - Ready for crates.io: a description that covers SLH-DSA and X-Wing, the `no-std` category, and
