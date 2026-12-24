@@ -50,7 +50,7 @@ hex = "0.4"
 serde_json = "1"
 # Reference FIPS implementations, used ONLY for interoperability cross-checks in tests/examples.
 fips203 = "0.4.3"
-fips204 = "0.5.1"
+fips204 = "0.5.2"
 fips205 = "0.5.0"
 
 # Optimize the dependencies, not turtl: SLH-DSA makes millions of hash calls, so
