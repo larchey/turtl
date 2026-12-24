@@ -27,7 +27,8 @@ Each oracle reads its first input byte as the parameter-set selector and panics 
   signature, for every SHAKE set. The verdict must match the reference, and only the genuine input
   may verify.
 
-`fuzz/fuzz_targets/p384_ecdh.rs` checks P-384 against RustCrypto's `p384` crate in the same way:
+`fuzz/fuzz_targets/ecdh.rs` checks P-256 and P-384 against RustCrypto's `p256` and `p384` crates
+in the same way:
 both must accept the same secret keys and SEC 1 encodings, raw or edited, decode them to the same
 point and compute the same shared secret.
 

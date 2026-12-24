@@ -312,24 +312,33 @@ fn dsa_sign_different_secret() {
     check("ML-DSA-65 sign", t);
 }
 
-/// P-384 ECDH with a sparse secret (one set bit, so nearly every window is
-/// zero and adds the identity) vs. a dense one: an unprotected ladder or
-/// window method would take visibly different times.
-#[cfg(feature = "p384")]
-#[test]
-#[ignore]
-fn p384_ecdh_sparse_vs_dense_secret() {
-    use turtl::p384::SecretKey;
-    let mut sparse = [0u8; 48];
-    sparse[47] = 1;
-    let dense = [0x7b; 48];
-    let peer = SecretKey::from_bytes(&[0x2a; 48]).unwrap().public_key();
-    let t = measure(
-        || [&sparse, &dense],
-        |d| SecretKey::from_bytes(&d).unwrap(),
-        |key| {
-            black_box(key.diffie_hellman(black_box(&peer)).unwrap());
-        },
-    );
-    check("P-384 ECDH sparse/dense secret", t);
+/// ECDH with a sparse secret (one set bit, so nearly every window is zero
+/// and adds the identity) vs. a dense one: an unprotected ladder or window
+/// method would take visibly different times.
+#[cfg(feature = "ecdh")]
+macro_rules! ecdh_timing {
+    ($test:ident, $curve:ident, $len:literal, $name:literal) => {
+        #[test]
+        #[ignore]
+        fn $test() {
+            use turtl::ecdh::$curve::SecretKey;
+            let mut sparse = [0u8; $len];
+            sparse[$len - 1] = 1;
+            let dense = [0x7b; $len];
+            let peer = SecretKey::from_bytes(&[0x2a; $len]).unwrap().public_key();
+            let t = measure(
+                || [&sparse, &dense],
+                |d| SecretKey::from_bytes(&d).unwrap(),
+                |key| {
+                    black_box(key.diffie_hellman(black_box(&peer)).unwrap());
+                },
+            );
+            check(concat!($name, " ECDH sparse/dense secret"), t);
+        }
+    };
 }
+
+#[cfg(feature = "ecdh")]
+ecdh_timing!(p256_ecdh_sparse_vs_dense_secret, p256, 32, "P-256");
+#[cfg(feature = "ecdh")]
+ecdh_timing!(p384_ecdh_sparse_vs_dense_secret, p384, 48, "P-384");
