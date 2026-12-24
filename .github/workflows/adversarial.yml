@@ -61,7 +61,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [kem_decaps, kem_encaps, kem_dk, dsa_verify, dsa_pk, dsa_sk, slh_verify, pkcs8]
+        target: [kem_decaps, kem_encaps, kem_dk, dsa_verify, dsa_pk, dsa_sk, slh_verify, pkcs8, p384_ecdh]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
@@ -98,4 +98,4 @@ jobs:
       - name: Timing-leakage t-tests
         env:
           TURTL_TIMING_SAMPLES: "50000"
-        run: cargo test --release --test timing_leakage -- --ignored --test-threads=1 --nocapture
+        run: cargo test --release --all-features --test timing_leakage -- --ignored --test-threads=1 --nocapture
