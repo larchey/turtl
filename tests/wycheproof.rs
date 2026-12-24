@@ -286,3 +286,38 @@ wycheproof_ecdh!(
     "1.3.132.0.34",
     48
 );
+
+/// Wycheproof's 518 X25519 cases: twist points, low-order points,
+/// non-canonical u-coordinates, edge-case scalars. Every case is checked
+/// exactly, the "acceptable" ones included: turtl must give Wycheproof's
+/// shared secret, and refuse the all-zero ones (RFC 7748 §6.1).
+#[cfg(feature = "ecdh")]
+#[test]
+#[ignore = "needs the Wycheproof vectors"]
+fn x25519_ecdh() {
+    use turtl::ecdh::x25519::{PublicKey, SecretKey};
+    let file = load("x25519_test.json");
+    let mut ran = 0;
+    for group in file["testGroups"].as_array().unwrap() {
+        for t in group["tests"].as_array().unwrap() {
+            let shared = bytes(t, "shared");
+            let secret = SecretKey::from_bytes(&bytes(t, "private")).unwrap();
+            let peer = PublicKey::from_bytes(&bytes(t, "public")).unwrap();
+            let got = secret.diffie_hellman(&peer);
+            if shared.iter().all(|&b| b == 0) {
+                assert!(t["flags"].to_string().contains("ZeroSharedSecret"));
+                assert_eq!(
+                    got.unwrap_err(),
+                    turtl::Error::InvalidPublicKey,
+                    "#{}",
+                    t["tcId"]
+                );
+            } else {
+                assert_eq!(got.unwrap().as_bytes()[..], shared[..], "#{}", t["tcId"]);
+            }
+            ran += 1;
+        }
+    }
+    println!("x25519_test.json: {ran} run");
+    assert_eq!(ran, file["numberOfTests"].as_u64().unwrap());
+}

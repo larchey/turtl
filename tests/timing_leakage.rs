@@ -342,3 +342,23 @@ macro_rules! ecdh_timing {
 ecdh_timing!(p256_ecdh_sparse_vs_dense_secret, p256, 32, "P-256");
 #[cfg(feature = "ecdh")]
 ecdh_timing!(p384_ecdh_sparse_vs_dense_secret, p384, 48, "P-384");
+
+/// X25519 with a sparse clamped scalar vs. a dense one: the ladder runs all
+/// 255 steps either way.
+#[cfg(feature = "ecdh")]
+#[test]
+#[ignore]
+fn x25519_sparse_vs_dense_secret() {
+    use turtl::ecdh::x25519::SecretKey;
+    let sparse = [0u8; 32];
+    let dense = [0xff; 32];
+    let peer = SecretKey::from_bytes(&[0x2a; 32]).unwrap().public_key();
+    let t = measure(
+        || [&sparse, &dense],
+        |d| SecretKey::from_bytes(&d).unwrap(),
+        |key| {
+            black_box(key.diffie_hellman(black_box(&peer)).unwrap());
+        },
+    );
+    check("X25519 sparse/dense secret", t);
+}

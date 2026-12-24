@@ -1,8 +1,12 @@
 //! P-256 and P-384 against RustCrypto's independent `p256` and `p384`: both
 //! must accept the same secret keys and public key encodings, decode them to
-//! the same point, and compute the same shared secret.
+//! the same point, and compute the same shared secret. X25519 against
+//! `x25519-dalek`: the same public key and shared secret for any 32-byte
+//! scalar and u-coordinate, and turtl refuses exactly the all-zero results.
 //!
-//! Input: a mode byte (bit 7 picks P-384 over P-256), a field-sized scalar,
+//! Input: a mode byte (bit 6 picks X25519; otherwise bit 7 picks P-384 over
+//! P-256). For X25519, a 32-byte scalar and a 32-byte u-coordinate. For the
+//! NIST curves, a field-sized scalar,
 //! then either a raw SEC 1 encoding (bit 0 set) or the scalar of a valid peer
 //! whose encoding is then mutated (bit 1: compressed; bit 2: flip the bit
 //! named by the next byte).
@@ -78,11 +82,38 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+fn x25519(rest: &[u8]) {
+    use turtl::ecdh::x25519::{PublicKey, SecretKey};
+    let mut k = [0u8; 32];
+    let mut u = [0u8; 32];
+    let n = rest.len().min(32);
+    k[..n].copy_from_slice(&rest[..n]);
+    let rest = &rest[n..];
+    let m = rest.len().min(32);
+    u[..m].copy_from_slice(&rest[..m]);
+
+    let ours = SecretKey::from_bytes(&k).unwrap();
+    assert_eq!(
+        ours.public_key().to_bytes(),
+        x25519_dalek::x25519(k, x25519_dalek::X25519_BASEPOINT_BYTES)
+    );
+    let expected = x25519_dalek::x25519(k, u);
+    match ours.diffie_hellman(&PublicKey::from_bytes(&u).unwrap()) {
+        Ok(shared) => {
+            assert_ne!(expected, [0; 32]);
+            assert_eq!(shared.as_bytes(), &expected, "k {} u {}", hex(&k), hex(&u));
+        }
+        Err(_) => assert_eq!(expected, [0; 32], "k {} u {}", hex(&k), hex(&u)),
+    }
+}
+
 libfuzzer_sys::fuzz_target!(|data: &[u8]| {
     let Some((&mode, rest)) = data.split_first() else {
         return;
     };
-    if mode & 0x80 == 0 {
+    if mode & 0x40 != 0 {
+        x25519(rest);
+    } else if mode & 0x80 == 0 {
         p256(mode, rest);
     } else {
         p384(mode, rest);

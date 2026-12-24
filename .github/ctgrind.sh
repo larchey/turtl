@@ -12,12 +12,9 @@ for opt in "$@"; do
   # Fail if the feature-gated tests were compiled out.
   list=$("$bin" --ignored --list)
   for t in xwing_has_no_secret_dependent_branch_or_index p256_has_no_secret_dependent_branch_or_index \
-      p384_has_no_secret_dependent_branch_or_index \
+      p384_has_no_secret_dependent_branch_or_index x25519_has_no_secret_dependent_branch_or_index \
       pkcs8_import_has_no_secret_dependent_branch_or_index; do
     grep -q "$t" <<<"$list" || { echo "missing test $t"; exit 1; }
   done
-  # Exact definedness tracking: the default approximation flags rustc's
-  # `Option<bool>` None check (is the byte 2?) on a secret bit in
-  # curve25519-dalek's ladder, a branch that goes the same way for 0 and 1.
-  valgrind --expensive-definedness-checks=yes "$bin" --ignored --test-threads=1
+  valgrind "$bin" --ignored --test-threads=1
 done
