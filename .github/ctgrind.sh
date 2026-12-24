@@ -11,7 +11,8 @@ for opt in "$@"; do
     | jq -r 'select(.target.name? == "ctgrind") | .executable // empty')
   # Fail if the feature-gated tests were compiled out.
   list=$("$bin" --ignored --list)
-  for t in xwing_has_no_secret_dependent_branch_or_index p384_has_no_secret_dependent_branch_or_index \
+  for t in xwing_has_no_secret_dependent_branch_or_index p256_has_no_secret_dependent_branch_or_index \
+      p384_has_no_secret_dependent_branch_or_index \
       pkcs8_import_has_no_secret_dependent_branch_or_index; do
     grep -q "$t" <<<"$list" || { echo "missing test $t"; exit 1; }
   done

@@ -9,13 +9,14 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
-turtl = { path = "..", features = ["pkcs8", "p384"] }
+turtl = { path = "..", features = ["pkcs8", "ecdh"] }
 fips203 = "0.4"
 fips204 = "0.5.2"
 fips205 = "0.5.0"
 # A rand_core 0.6 generator for the reference crates (tests/support/oracles.rs).
 rand_chacha_06 = { package = "rand_chacha", version = "0.3" }
-# RustCrypto's P-384, the reference for fuzz_targets/p384_ecdh.rs.
+# RustCrypto's P-256 and P-384, the references for fuzz_targets/ecdh.rs.
+rustcrypto_p256 = { package = "p256", version = "0.14", default-features = false, features = ["arithmetic", "ecdh"] }
 rustcrypto_p384 = { package = "p384", version = "0.14", default-features = false, features = ["arithmetic", "ecdh"] }
 
 # Not part of the parent workspace.
@@ -82,8 +83,8 @@ doc = false
 bench = false
 
 [[bin]]
-name = "p384_ecdh"
-path = "fuzz_targets/p384_ecdh.rs"
+name = "ecdh"
+path = "fuzz_targets/ecdh.rs"
 test = false
 doc = false
 bench = false

@@ -26,7 +26,7 @@ jobs:
       - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
       - name: Formatting
         run: cargo fmt -- --check
-      # Optional features (X-Wing, P-384) are tested too; clippy also checks the
+      # Optional features (X-Wing, ECDH) are tested too; clippy also checks the
       # default build on its own.
       - name: Clippy
         run: |
@@ -103,13 +103,13 @@ jobs:
       - name: Build for thumbv7em-none-eabihf
         run: |
           cargo build --release --no-default-features --target thumbv7em-none-eabihf
-          cargo build --release --no-default-features --features xwing,pkcs8,p384 --target thumbv7em-none-eabihf
+          cargo build --release --no-default-features --features xwing,pkcs8,ecdh --target thumbv7em-none-eabihf
       - name: Clippy without default features
-        run: cargo clippy --lib --test rng --no-default-features --features xwing,pkcs8,p384 -- -D warnings
+        run: cargo clippy --lib --test rng --no-default-features --features xwing,pkcs8,ecdh -- -D warnings
       - name: Tests without default features
-        run: cargo test --release --no-default-features --features xwing,pkcs8,p384 --lib --test rng
+        run: cargo test --release --no-default-features --features xwing,pkcs8,ecdh --lib --test rng
       - name: Docs without default features
-        run: cargo doc --no-deps --no-default-features --features xwing,pkcs8,p384
+        run: cargo doc --no-deps --no-default-features --features xwing,pkcs8,ecdh
         env:
           RUSTDOCFLAGS: -D warnings
 
@@ -123,7 +123,7 @@ jobs:
       - name: Build and test on the minimum supported Rust version
         run: |
           cargo +1.88 test --release --all-features
-          cargo +1.88 build --lib --no-default-features --features xwing,pkcs8,p384
+          cargo +1.88 build --lib --no-default-features --features xwing,pkcs8,ecdh
 
   minimal-versions:
     runs-on: ubuntu-latest
@@ -138,7 +138,7 @@ jobs:
           # must really work: pin each direct dependency to its floor.
           cargo +nightly update -Z direct-minimal-versions
           cargo +1.88 test --release --all-features
-          cargo +1.88 build --lib --no-default-features --features xwing,pkcs8,p384
+          cargo +1.88 build --lib --no-default-features --features xwing,pkcs8,ecdh
 
   audit:
     runs-on: ubuntu-latest

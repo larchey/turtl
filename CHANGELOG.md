@@ -8,10 +8,12 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Added
 
-- `p384`: P-384 (secp384r1) key generation, SEC 1 public key encoding with full validation, and
-  ECDH, behind the new `p384` feature. Constant-time, with no new dependency. Checked against
-  NIST's CAVP vectors, Wycheproof's ECDH vectors and RustCrypto's `p384`, under Valgrind, and by a
-  new fuzz target, `p384_ecdh`.
+- `ecdh`: classical P-256 and P-384 (secp256r1, secp384r1) key generation, SEC 1 public key
+  encoding with full validation, and ECDH, behind the new off-by-default `ecdh` feature. Written in
+  turtl, constant-time, with no new dependency. Not post-quantum safe on its own: it is for hybrids
+  with ML-KEM and for peers that offer nothing else. Checked against NIST's CAVP vectors,
+  Wycheproof's ECDH vectors and RustCrypto's `p256` and `p384`, under Valgrind, and by a new fuzz
+  target, `ecdh`.
 
 ## [2.0.3] - 2026-12-21
 

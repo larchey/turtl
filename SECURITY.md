@@ -30,9 +30,10 @@ turtl is checked against the `fips203`, `fips204` and `fips205` reference implem
   malformed hints, norm violations and long rejection loops. Cases with given signing randomness
   run through `dsa::sign_with_rng`. Cases that need an external mu are skipped, as the public API
   has no entry point for it.
-- **P-384** (`tests/p384.rs`, `tests/wycheproof.rs`): NIST's CAVP ECC CDH vectors; Wycheproof's
-  1,837 secp384r1 ECDH cases, among them invalid-curve points and edge cases of the doubling and
-  addition formulas; and agreement with RustCrypto's independent `p384` crate on public keys,
+- **P-256 and P-384** (`tests/ecdh.rs`, `tests/wycheproof.rs`): NIST's CAVP ECC CDH vectors;
+  Wycheproof's 2,804 secp256r1 and secp384r1 ECDH cases, among them invalid-curve points and edge
+  cases of the doubling and addition formulas; and agreement with RustCrypto's independent `p256`
+  and `p384` crates on public keys,
   shared secrets and which encodings are accepted, for random keys and some 800 edge-case scalars.
   The field arithmetic is checked against arbitrary-precision arithmetic on values at carry
   boundaries.
@@ -46,7 +47,7 @@ turtl is checked against the `fips203`, `fips204` and `fips205` reference implem
 
 Runtime dependencies are `sha3`, `sha2` (SLH-DSA SHA-2 sets), `rand_core` (generator traits),
 `getrandom` (the OS generator, with the default `std` feature) and `zeroize`, plus
-`x25519-dalek` with the optional `xwing` feature (the `p384` feature needs no dependency) and `pkcs8` (with `der`, `spki`, `const-oid`,
+`x25519-dalek` with the optional `xwing` feature (the `ecdh` feature needs no dependency) and `pkcs8` (with `der`, `spki`, `const-oid`,
 `pem-rfc7468` and `base64ct`) with the optional `pkcs8` feature. CI runs `cargo audit` against the
 RustSec advisory database on every change and daily, and checks packaging with `--locked`.
 
@@ -62,10 +63,11 @@ RustSec advisory database on every change and daily, and checks packaging with `
   `PrivateKey::new` and `KeyPair::from_keys`. When the seed and the expanded key are both present,
   the expanded key must be the one the seed gives (a constant-time comparison). A publicKey field
   must match. SubjectPublicKeyInfo import runs the checks of `PublicKey::new`.
-- `p384::PublicKey::from_sec1_bytes`: full public key validation (SP 800-56A §5.6.2.3.3): an
+- `ecdh::p256::PublicKey::from_sec1_bytes` and the same for P-384: full public key validation (SP 800-56A §5.6.2.3.3): an
   uncompressed or compressed SEC 1 encoding, both coordinates below p, on the curve, and not the
   identity. With cofactor 1 this also rules out small-subgroup points.
-- `p384::SecretKey::from_bytes`: exactly 48 bytes, with 1 ≤ d < n.
+- `ecdh::p256::SecretKey::from_bytes` and the same for P-384: exactly 32 or 48 bytes, with
+  1 ≤ d < n.
 - `dsa::verify` / `hash_verify` return `Ok(false)` for any malformed or invalid signature.
 - A failing random number generator returns `Error::RandomnessError`, and so does hedged signing
   through `sign` or `hash_sign` without the `getrandom` feature: it never falls back to
@@ -79,7 +81,8 @@ RustSec advisory database on every change and daily, and checks packaging with `
 - Branch-free on secret data: the NTT, polynomial arithmetic, ML-KEM Compress and message
   encoding, implicit-rejection selection, ML-DSA `Decompose`, `Power2Round`, `MakeHint` and
   infinity norms.
-- P-384 field arithmetic is branch-free Montgomery arithmetic on 64-bit limbs; carries and
+- P-256 and P-384 share one implementation (`src/ecc/`), generic over the field size. Field
+  arithmetic is branch-free Montgomery arithmetic on 64-bit limbs; carries and
   borrows become masks. Scalar multiplication is a fixed 4-bit window with the complete
   Renes–Costello–Batina formulas, so there are no special cases, and each table entry is read by
   scanning all sixteen under a mask. Inversion and square roots use fixed public exponents.
@@ -89,7 +92,7 @@ RustSec advisory database on every change and daily, and checks packaging with `
   control that the harness must detect. The nightly adversarial workflow runs them. It also covers
   ML-DSA-65: loading a private key, and signing with different secrets.
 - `tests/ctgrind.rs` runs key generation, key loading, encapsulation and decapsulation under Valgrind with the secrets
-  marked as undefined, and the same for ML-DSA and SLH-DSA, X-Wing, P-384 public keys and ECDH, and PKCS #8 key
+  marked as undefined, and the same for ML-DSA and SLH-DSA, X-Wing, P-256 and P-384 public keys and ECDH, and PKCS #8 key
   import. CI fails if the compiled code has a branch or a
   memory index that depends on them, on x86-64 at four optimization levels and on 64-bit ARM at two.
   Values that the algorithms reveal are marked in the source with `declassify`.

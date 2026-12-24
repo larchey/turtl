@@ -280,37 +280,56 @@ fn xwing_has_no_secret_dependent_branch_or_index() {
     }
 }
 
-#[cfg(feature = "p384")]
-#[test]
-#[ignore = "run under valgrind"]
-fn p384_has_no_secret_dependent_branch_or_index() {
-    use turtl::p384::{PublicKey, SecretKey};
-    // Scalars whose nibbles cover every table entry.
-    let mut scalars = [[0u8; 48]; 3];
-    for (i, b) in scalars[0].iter_mut().enumerate() {
-        *b = (i * 0x11) as u8 & 0x7f;
-    }
-    scalars[1] = [0x3c; 48];
-    scalars[2][47] = 1;
-    let peer = SecretKey::from_bytes(&[0x2a; 48]).unwrap().public_key();
-    let peer = PublicKey::from_sec1_bytes(&peer.to_uncompressed()).unwrap();
-    for scalar in &scalars {
-        let keygen = errors(|| {
-            secret(scalar);
-            let key = SecretKey::from_bytes(scalar).unwrap();
-            black_box(key.public_key());
-            public(scalar);
-        });
-        assert_eq!(keygen, 0, "P-384 public key");
-        let ecdh = errors(|| {
-            secret(scalar);
-            let key = SecretKey::from_bytes(scalar).unwrap();
-            black_box(key.diffie_hellman(&peer).unwrap());
-            public(scalar);
-        });
-        assert_eq!(ecdh, 0, "P-384 ECDH");
-    }
+#[cfg(feature = "ecdh")]
+macro_rules! ecdh_ctgrind {
+    ($test:ident, $curve:path, $len:literal, $name:literal) => {
+        #[test]
+        #[ignore = "run under valgrind"]
+        fn $test() {
+            use $curve::{PublicKey, SecretKey};
+            // Scalars whose nibbles cover every table entry.
+            let mut scalars = [[0u8; $len]; 3];
+            for (i, b) in scalars[0].iter_mut().enumerate() {
+                *b = (i * 0x11) as u8 & 0x7f;
+            }
+            scalars[1] = [0x3c; $len];
+            scalars[2][$len - 1] = 1;
+            let peer = SecretKey::from_bytes(&[0x2a; $len]).unwrap().public_key();
+            let peer = PublicKey::from_sec1_bytes(&peer.to_uncompressed()).unwrap();
+            for scalar in &scalars {
+                let keygen = errors(|| {
+                    secret(scalar);
+                    let key = SecretKey::from_bytes(scalar).unwrap();
+                    black_box(key.public_key());
+                    public(scalar);
+                });
+                assert_eq!(keygen, 0, concat!($name, " public key"));
+                let ecdh = errors(|| {
+                    secret(scalar);
+                    let key = SecretKey::from_bytes(scalar).unwrap();
+                    black_box(key.diffie_hellman(&peer).unwrap());
+                    public(scalar);
+                });
+                assert_eq!(ecdh, 0, concat!($name, " ECDH"));
+            }
+        }
+    };
 }
+
+#[cfg(feature = "ecdh")]
+ecdh_ctgrind!(
+    p256_has_no_secret_dependent_branch_or_index,
+    turtl::ecdh::p256,
+    32,
+    "P-256"
+);
+#[cfg(feature = "ecdh")]
+ecdh_ctgrind!(
+    p384_has_no_secret_dependent_branch_or_index,
+    turtl::ecdh::p384,
+    48,
+    "P-384"
+);
 
 #[cfg(feature = "pkcs8")]
 #[test]
