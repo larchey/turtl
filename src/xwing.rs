@@ -25,17 +25,17 @@
 //!   derive them again.
 //! - The ML-KEM-768 half of a public key passes the FIPS 203 §7.2 modulus check
 //!   in [`PublicKey::new`], as the draft requires before encapsulation.
-//! - X25519 comes from `x25519-dalek`, which is constant-time. As in the draft,
-//!   an all-zero X25519 result is not rejected: the combiner still hashes in the
-//!   ML-KEM secret.
+//! - X25519 is turtl's own (the same code as `turtl::ecdh::x25519`), and
+//!   constant-time. As in the draft, an all-zero X25519 result is not
+//!   rejected: the combiner still hashes in the ML-KEM secret.
 
+use crate::ecc::x25519::{x25519, BASEPOINT};
 use crate::kem::{self, ParameterSet::MlKem768, SharedSecret};
 use crate::{Error, Result};
 use alloc::vec::Vec;
 use rand_core::TryCryptoRng;
 use sha3::digest::{ExtendableOutput, Update, XofReader};
 use sha3::{Digest, Sha3_256, Shake256};
-use x25519_dalek::{x25519, X25519_BASEPOINT_BYTES};
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 /// Size of a private key (the seed) in bytes.
@@ -148,7 +148,7 @@ impl PrivateKey {
         let (d, z, x25519_secret) = (part(0), part(1), part(2));
         let ml_kem = kem::KeyPair::from_seeds(&d, &z, MlKem768)?;
         let mut bytes = ml_kem.public_key().as_bytes().to_vec();
-        bytes.extend_from_slice(&x25519(*x25519_secret, X25519_BASEPOINT_BYTES));
+        bytes.extend_from_slice(&x25519(&x25519_secret, &BASEPOINT));
         Ok(Self {
             seed: Zeroizing::new(*seed),
             ml_kem: ml_kem.private_key(),
@@ -277,11 +277,11 @@ pub fn encapsulate_deterministic(
     seed: &[u8; ENCAPSULATION_SEED_SIZE],
 ) -> Result<(Ciphertext, SharedSecret)> {
     let message: &[u8; 32] = seed[..32].try_into().expect("32 bytes");
-    let ephemeral = Zeroizing::new(seed[32..].try_into().expect("32 bytes"));
+    let ephemeral: Zeroizing<[u8; 32]> = Zeroizing::new(seed[32..].try_into().expect("32 bytes"));
     let pk_x = public_key.x25519();
     let (ct_m, ss_m) = kem::encapsulate_deterministic(&public_key.ml_kem()?, message)?;
-    let ct_x = x25519(*ephemeral, X25519_BASEPOINT_BYTES);
-    let ss_x = Zeroizing::new(x25519(*ephemeral, pk_x));
+    let ct_x = x25519(&ephemeral, &BASEPOINT);
+    let ss_x = Zeroizing::new(x25519(&ephemeral, &pk_x));
     let shared = combiner(&ss_m, &ss_x, &ct_x, &pk_x);
     let mut bytes = ct_m.as_bytes().to_vec();
     bytes.extend_from_slice(&ct_x);
@@ -296,7 +296,7 @@ pub fn decapsulate(private_key: &PrivateKey, ciphertext: &Ciphertext) -> Result<
     let ct_m = kem::Ciphertext::new(ct_m.to_vec(), MlKem768)?;
     let ss_m = kem::decapsulate(&private_key.ml_kem, &ct_m)?;
     let ct_x: [u8; 32] = ct_x.try_into().expect("length checked");
-    let ss_x = Zeroizing::new(x25519(*private_key.x25519, ct_x));
+    let ss_x = Zeroizing::new(x25519(&private_key.x25519, &ct_x));
     Ok(combiner(
         &ss_m,
         &ss_x,

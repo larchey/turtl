@@ -30,7 +30,9 @@ Each oracle reads its first input byte as the parameter-set selector and panics 
 `fuzz/fuzz_targets/ecdh.rs` checks P-256 and P-384 against RustCrypto's `p256` and `p384` crates
 in the same way:
 both must accept the same secret keys and SEC 1 encodings, raw or edited, decode them to the same
-point and compute the same shared secret.
+point and compute the same shared secret. It also checks X25519 against `x25519-dalek`: the same
+public key and shared secret for any scalar and u-coordinate, with turtl refusing exactly the
+all-zero results.
 
 Raw fuzzer bytes rarely have the exact length an oracle needs, so the `fuzz_*` entry points reshape
 them into correctly sized variations of genuine keys, ciphertexts and signatures. The

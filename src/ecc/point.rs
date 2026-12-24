@@ -10,13 +10,13 @@
 //! So scalar multiplication needs no special cases, and no branch on secret
 //! data.
 
-use super::field::{mask_is_zero, Fe, Modulus};
+use super::field::{mask_is_zero, Fe, SqrtModulus};
 use crate::security::declassify::declassify;
 
 /// The constants of a curve over a field of N limbs.
 pub(crate) trait Curve<const N: usize>: Copy + 'static {
     /// The field.
-    type F: Modulus<N>;
+    type F: SqrtModulus<N>;
     /// The coefficient b, in Montgomery form.
     const B: [u64; N];
     /// The base point G, in Montgomery form.

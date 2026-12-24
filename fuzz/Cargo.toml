@@ -18,6 +18,7 @@ rand_chacha_06 = { package = "rand_chacha", version = "0.3" }
 # RustCrypto's P-256 and P-384, the references for fuzz_targets/ecdh.rs.
 rustcrypto_p256 = { package = "p256", version = "0.14", default-features = false, features = ["arithmetic", "ecdh"] }
 rustcrypto_p384 = { package = "p384", version = "0.14", default-features = false, features = ["arithmetic", "ecdh"] }
+x25519-dalek = { version = "3.0.0", default-features = false }
 
 # Not part of the parent workspace.
 [workspace]

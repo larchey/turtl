@@ -74,7 +74,7 @@ SHA-256; H, T, H_msg and PRF_msg use SHA-512 at security categories 3 and 5.
 | Decapsulate                            | `decapsulate`                                          |
 | Combiner                               | `combiner`                                             |
 
-ML-KEM-768 is turtl's own; X25519 is `x25519-dalek`. The private key keeps the ML-KEM and X25519
+ML-KEM-768 and X25519 are both turtl's own; X25519 is `src/ecc/x25519.rs`. The private key keeps the ML-KEM and X25519
 keys it derives from the seed, so decapsulation does not run key generation again. The ML-KEM
 public key check of FIPS 203 §7.2 runs in `PublicKey::new`.
 

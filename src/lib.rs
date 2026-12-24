@@ -12,8 +12,8 @@
 //! * SLH-DSA with all twelve parameter sets, SHAKE and SHA-2
 //! * X-Wing, the ML-KEM-768 + X25519 hybrid KEM (draft-connolly-cfrg-xwing-kem-11),
 //!   behind the `xwing` feature
-//! * P-256 and P-384 ECDH, constant-time and in turtl itself, behind the `ecdh` feature.
-//!   They are not post-quantum safe on their own
+//! * P-256, P-384 and X25519 ECDH, constant-time and in turtl itself, behind the `ecdh`
+//!   feature. They are not post-quantum safe on their own
 //! * PKCS #8 and SubjectPublicKeyInfo key encodings, DER and PEM (RFC 9935, 9881, 9909),
 //!   behind the `pkcs8` feature
 //! * FIPS 203/204/205 conformance is cross-checked against reference implementations:
@@ -81,9 +81,9 @@ pub mod error;
 pub mod kem;
 // Constant-time helpers, public only so the timing and Valgrind tests can reach
 // them. Not a supported API.
-#[cfg(feature = "ecdh")]
+#[cfg(any(feature = "ecdh", feature = "xwing"))]
 mod ecc;
-/// Classical elliptic-curve Diffie–Hellman: P-256 and P-384.
+/// Classical elliptic-curve Diffie–Hellman: P-256, P-384 and X25519.
 ///
 /// **Not post-quantum safe.** These curves fall to a quantum computer. They
 /// are here for hybrid key exchange with ML-KEM and for peers that offer
@@ -91,7 +91,7 @@ mod ecc;
 #[cfg(feature = "ecdh")]
 #[cfg_attr(docsrs, doc(cfg(feature = "ecdh")))]
 pub mod ecdh {
-    pub use crate::ecc::{p256, p384};
+    pub use crate::ecc::{p256, p384, x25519};
 }
 #[doc(hidden)]
 pub mod security;

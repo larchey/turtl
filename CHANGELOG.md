@@ -14,6 +14,17 @@ All notable changes to this project are documented in this file. The format foll
   with ML-KEM and for peers that offer nothing else. Checked against NIST's CAVP vectors,
   Wycheproof's ECDH vectors and RustCrypto's `p256` and `p384`, under Valgrind, and by a new fuzz
   target, `ecdh`.
+- `ecdh::x25519`: X25519 (RFC 7748), written in turtl on the same constant-time field arithmetic.
+  `diffie_hellman` refuses the all-zero result of a small-order peer key. Checked against RFC
+  7748's vectors, all of Wycheproof's X25519 cases and `x25519-dalek`, under Valgrind, by dudect and
+  by the `ecdh` fuzz target.
+
+### Changed
+
+- X-Wing uses turtl's own X25519. `x25519-dalek` is no longer a dependency (only a dev-dependency,
+  to check against), so the `xwing` feature adds none. The Valgrind check no longer needs
+  `--expensive-definedness-checks`, which was there only for a branch in `curve25519-dalek`; it
+  now runs with Valgrind's defaults, clean at every optimization level.
 
 ## [2.0.3] - 2026-12-21
 

@@ -1,7 +1,8 @@
 //! Classical elliptic-curve Diffie–Hellman on the NIST prime curves P-256
-//! and P-384, written in turtl with no outside dependency.
+//! and P-384 and on Curve25519 (X25519), written in turtl with no outside
+//! dependency.
 //!
-//! Neither curve is post-quantum safe on its own. turtl has them for the
+//! None of them is post-quantum safe on its own. turtl has them for the
 //! classical half of hybrid key exchange with ML-KEM, and for talking to peers
 //! that offer nothing else.
 //!
@@ -11,12 +12,22 @@
 //!   fixed-window scalar multiplication.
 //! - `p256`, `p384`: each curve's constants and its key types, made by
 //!   [`nist_ecdh!`].
+//! - `x25519`: the Montgomery ladder of RFC 7748 on the same field
+//!   arithmetic. X-Wing uses it, so it is built with either the `ecdh` or the
+//!   `xwing` feature.
+
+// With only `xwing`, X25519 needs part of the field code and none of the rest.
+#![cfg_attr(not(feature = "ecdh"), allow(dead_code, unused_macros, unused_imports))]
 
 pub(crate) mod field;
+#[cfg(feature = "ecdh")]
 pub(crate) mod point;
 
+#[cfg(feature = "ecdh")]
 pub mod p256;
+#[cfg(feature = "ecdh")]
 pub mod p384;
+pub mod x25519;
 
 /// The number of draws key generation makes before giving up: a draw is
 /// refused with probability at most 2^−32 (P-256) or about 2^−190 (P-384),

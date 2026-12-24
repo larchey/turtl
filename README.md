@@ -18,7 +18,7 @@ A pure-Rust implementation of NIST's post-quantum standards: **ML-KEM** (FIPS 20
 - ML-KEM-512 / 768 / 1024, ML-DSA-44 / 65 / 87 and all twelve SLH-DSA sets (SHAKE and SHA-2)
 - Optional X-Wing hybrid KEM (ML-KEM-768 + X25519, draft-connolly-cfrg-xwing-kem-11) behind the
   `xwing` feature
-- Optional classical ECDH on P-256 and P-384, constant-time and written in turtl, behind the
+- Optional classical ECDH on P-256, P-384 and X25519, constant-time and written in turtl, behind the
   `ecdh` feature. **Not post-quantum safe on its own**: it is for hybrids with ML-KEM and for peers
   that offer nothing else
 - Optional PKCS #8 and SubjectPublicKeyInfo key encodings (RFC 9935, 9881, 9909), DER and PEM,
@@ -51,7 +51,7 @@ an independent audit, and it has no power/EM countermeasures), and how to report
 turtl = "2"
 ```
 
-Optional features: `xwing` (the X-Wing hybrid KEM), `ecdh` (classical P-256 and P-384 ECDH) and `pkcs8` (PKCS #8 and
+Optional features: `xwing` (the X-Wing hybrid KEM), `ecdh` (classical P-256, P-384 and X25519 ECDH) and `pkcs8` (PKCS #8 and
 SPKI key encodings).
 
 ### Without the standard library
@@ -178,16 +178,19 @@ turtl = { version = "2", features = ["xwing"] }
 
 ### Classical ECDH (`ecdh` feature)
 
-| Curve | Security          | Public Key           | Secret Key | Shared Secret |
-|-------|-------------------|----------------------|------------|---------------|
-| P-256 | classical only    | 65 B (33 compressed) | 32 B       | 32 B          |
-| P-384 | classical only    | 97 B (49 compressed) | 48 B       | 48 B          |
+| Curve  | Security       | Public Key           | Secret Key | Shared Secret |
+|--------|----------------|----------------------|------------|---------------|
+| P-256  | classical only | 65 B (33 compressed) | 32 B       | 32 B          |
+| P-384  | classical only | 97 B (49 compressed) | 48 B       | 48 B          |
+| X25519 | classical only | 32 B                 | 32 B       | 32 B          |
 
-**Not post-quantum safe.** A quantum computer breaks both curves. `turtl::ecdh::p256` and
-`turtl::ecdh::p384` are elliptic-curve Diffie–Hellman (SP 800-56A), written in turtl with no
-outside dependency, for the classical half of a hybrid with ML-KEM (TLS 1.3's
-`SecP256r1MLKEM768` and `SecP384r1MLKEM1024`) and for peers that offer nothing else. Public keys
-are fully validated when parsed. There is no ECDSA.
+**Not post-quantum safe.** A quantum computer breaks all three. `turtl::ecdh::p256` and
+`turtl::ecdh::p384` are elliptic-curve Diffie–Hellman (SP 800-56A) and `turtl::ecdh::x25519` is
+X25519 (RFC 7748), all written in turtl with no outside dependency, for the classical half of a
+hybrid with ML-KEM (X-Wing, and TLS 1.3's `X25519MLKEM768`, `SecP256r1MLKEM768` and
+`SecP384r1MLKEM1024`) and for peers that offer nothing else. P-256 and P-384 public keys are fully
+validated when parsed; X25519 refuses the all-zero result that a small-order peer key gives. There
+is no ECDSA or EdDSA.
 
 ```rust,ignore
 use turtl::ecdh::p384::{PublicKey, SecretKey};

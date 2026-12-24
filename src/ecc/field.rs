@@ -23,8 +23,12 @@ pub(crate) trait Modulus<const N: usize>: Copy + 'static {
     const R2: [u64; N];
     /// p − 2, the exponent of Fermat inversion.
     const P_MINUS_2: [u64; N];
-    /// (p + 1) / 4: p ≡ 3 (mod 4) for every curve here, so a^((p+1)/4) is a
-    /// square root of a whenever a has one.
+}
+
+/// A prime field with p ≡ 3 (mod 4), where a^((p+1)/4) is a square root of a
+/// whenever a has one: the fields of P-256 and P-384.
+pub(crate) trait SqrtModulus<const N: usize>: Modulus<N> {
+    /// (p + 1) / 4.
     const SQRT_EXP: [u64; N];
 }
 
@@ -222,14 +226,6 @@ impl<const N: usize, M: Modulus<N>> Fe<N, M> {
         self.pow_public(&M::P_MINUS_2)
     }
 
-    /// A square root and a mask that is all ones if it is one (self is a
-    /// square), zero if not.
-    pub(crate) fn sqrt(&self) -> (Self, u64) {
-        let root = self.pow_public(&M::SQRT_EXP);
-        let ok = root.square().ct_eq(self);
-        (root, ok)
-    }
-
     /// All ones if equal, zero if not.
     pub(crate) fn ct_eq(&self, rhs: &Self) -> u64 {
         let mut diff = 0;
@@ -288,6 +284,16 @@ impl<const N: usize, M: Modulus<N>> Fe<N, M> {
     }
 }
 
+impl<const N: usize, M: SqrtModulus<N>> Fe<N, M> {
+    /// A square root and a mask that is all ones if it is one (self is a
+    /// square), zero if not.
+    pub(crate) fn sqrt(&self) -> (Self, u64) {
+        let root = self.pow_public(&M::SQRT_EXP);
+        let ok = root.square().ct_eq(self);
+        (root, ok)
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -313,8 +319,37 @@ pub(crate) mod tests {
         assert_eq!(limbs(&M::R), &r % &p, "R");
         assert_eq!(limbs(&M::R2), (&r * &r) % &p, "R2");
         assert_eq!(limbs(&M::P_MINUS_2), &p - 2u8, "P_MINUS_2");
+    }
+
+    /// The square root exponent is (p + 1) / 4 with p ≡ 3 (mod 4), and
+    /// square roots work: every square has one, and −1 has none.
+    pub(crate) fn check_sqrt<const N: usize, M: SqrtModulus<N>>() {
+        use num_bigint::BigUint;
+        use rand::rngs::ChaCha20Rng;
+        use rand::{Rng, SeedableRng};
+        let p = BigUint::from_bytes_be(&p_bytes::<N, M>());
+        let mut exp = std::vec![0u8; 8 * N];
+        limbs_to_be(&M::SQRT_EXP, &mut exp);
         assert_eq!(&p % 4u8, BigUint::from(3u8), "p ≡ 3 (mod 4)");
-        assert_eq!(limbs(&M::SQRT_EXP), (&p + 1u8) / 4u8, "SQRT_EXP");
+        assert_eq!(BigUint::from_bytes_be(&exp), (&p + 1u8) / 4u8, "SQRT_EXP");
+        let mut rng = ChaCha20Rng::seed_from_u64(0x5927 + N as u64);
+        for k in 0..300u64 {
+            let mut limbs = [0u64; N];
+            for limb in &mut limbs {
+                *limb = rng.next_u64();
+            }
+            limbs[0] ^= k;
+            let a = Fe::<N, M>::from_montgomery(limbs).mul(&Fe::ONE);
+            let square = a.square();
+            let (root, ok) = square.sqrt();
+            assert_eq!(ok, u64::MAX, "a square has a root");
+            assert_eq!(root.square().ct_eq(&square), u64::MAX, "root² = a²");
+            // −a² is not a square, as −1 is not.
+            if square.is_zero() == 0 {
+                assert_eq!(square.neg().sqrt().1, 0, "−a² has no root");
+            }
+        }
+        assert_eq!(Fe::<N, M>::ONE.neg().sqrt().1, 0);
     }
 
     /// Every operation against arbitrary-precision arithmetic, on inputs
@@ -384,9 +419,6 @@ pub(crate) mod tests {
                 check(fa.invert(), a.modpow(&(&p - 2u8), &p), "invert");
             }
             assert_eq!(fa.is_odd(), u64::from(a.bit(0)), "is_odd");
-            let (root, ok) = fa.square().sqrt();
-            assert_eq!(ok, u64::MAX);
-            check(root.square(), &a * &a, "sqrt");
             // Each value against a few others, including its neighbours.
             for j in [
                 0,
@@ -402,8 +434,6 @@ pub(crate) mod tests {
                 assert_eq!(fa.ct_eq(&fb) == u64::MAX, a == b, "ct_eq");
             }
         }
-        // −1 is not a square, as p ≡ 3 (mod 4).
-        assert_eq!(Fe::<N, M>::ONE.neg().sqrt().1, 0);
         assert_eq!(Fe::<N, M>::ZERO.invert().is_zero(), u64::MAX);
     }
 

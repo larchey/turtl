@@ -331,6 +331,35 @@ ecdh_ctgrind!(
     "P-384"
 );
 
+#[cfg(feature = "ecdh")]
+#[test]
+#[ignore = "run under valgrind"]
+fn x25519_has_no_secret_dependent_branch_or_index() {
+    use turtl::ecdh::x25519::{PublicKey, SecretKey};
+    let peer = SecretKey::from_bytes(&[0x2a; 32]).unwrap().public_key();
+    let peer = PublicKey::from_bytes(&peer.to_bytes()).unwrap();
+    let mut alternating = [0u8; 32];
+    for (i, b) in alternating.iter_mut().enumerate() {
+        *b = (i * 0x5b) as u8;
+    }
+    for scalar in [[0u8; 32], [0xff; 32], alternating] {
+        let keygen = errors(|| {
+            secret(&scalar);
+            let key = SecretKey::from_bytes(&scalar).unwrap();
+            black_box(key.public_key());
+            public(&scalar);
+        });
+        assert_eq!(keygen, 0, "X25519 public key");
+        let ecdh = errors(|| {
+            secret(&scalar);
+            let key = SecretKey::from_bytes(&scalar).unwrap();
+            black_box(key.diffie_hellman(&peer).unwrap());
+            public(&scalar);
+        });
+        assert_eq!(ecdh, 0, "X25519");
+    }
+}
+
 #[cfg(feature = "pkcs8")]
 #[test]
 #[ignore = "run under valgrind"]

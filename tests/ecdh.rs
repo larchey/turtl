@@ -1,5 +1,6 @@
-//! P-256 and P-384 ECDH: NIST's CAVP vectors, a differential check against
-//! RustCrypto's independent `p256` and `p384` crates, and API checks.
+//! P-256, P-384 and X25519: NIST's CAVP vectors and RFC 7748's, differential
+//! checks against RustCrypto's independent `p256` and `p384` crates and
+//! against `x25519-dalek`, and API checks.
 //! Wycheproof's ECDH vectors run in `tests/wycheproof.rs`.
 #![cfg(feature = "ecdh")]
 
@@ -369,3 +370,244 @@ curve_tests!(
     "ffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf581a0db248b0a77aecec196accc52973",
     "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeffffffff0000000000000000ffffffff"
 );
+
+mod x25519 {
+    use super::*;
+    use turtl::ecdh::x25519::{PublicKey, SecretKey};
+
+    /// turtl's X25519 through the public API; `None` for the refused
+    /// all-zero result.
+    fn turtl_x25519(k: &[u8; 32], u: &[u8; 32]) -> Option<[u8; 32]> {
+        let secret = SecretKey::from_bytes(k).unwrap();
+        let peer = PublicKey::from_bytes(u).unwrap();
+        match secret.diffie_hellman(&peer) {
+            Ok(shared) => Some(*shared.as_bytes()),
+            Err(e) => {
+                assert_eq!(e, Error::InvalidPublicKey);
+                None
+            }
+        }
+    }
+
+    fn dalek(k: &[u8; 32], u: &[u8; 32]) -> Option<[u8; 32]> {
+        let out = x25519_dalek::x25519(*k, *u);
+        (out != [0; 32]).then_some(out)
+    }
+
+    /// RFC 7748 §5.2, copied from the RFC text.
+    #[test]
+    fn rfc7748_vectors() {
+        for (k, u, out) in [
+            (
+                "a546e36bf0527c9d3b16154b82465edd62144c0ac1fc5a18506a2244ba449ac4",
+                "e6db6867583030db3594c1a424b15f7c726624ec26b3353b10a903a6d0ab1c4c",
+                "c3da55379de9c6908e94ea4df28d084f32eccf03491c71f754b4075577a28552",
+            ),
+            (
+                "4b66e9d4d1b4673c5ad22691957d6af5c11b6421e0ea01d42ca4169e7918ba0d",
+                "e5210f12786811d3f4b7959d0538ae2c31dbe7106fc03c3efc4cd549c715a493",
+                "95cbde9476e8907d7aade45cb4b873f88b595a68799fa152e6f8f7647aac7957",
+            ),
+        ] {
+            assert_eq!(
+                turtl_x25519(&hex_array(k), &hex_array(u)),
+                Some(hex_array(out))
+            );
+        }
+    }
+
+    /// RFC 7748 §5.2's iteration: k = u = 9, then repeatedly u, k = k,
+    /// X25519(k, u).
+    fn iterate(n: usize) -> [u8; 32] {
+        let mut k = [0u8; 32];
+        k[0] = 9;
+        let mut u = k;
+        for _ in 0..n {
+            let r = turtl_x25519(&k, &u).unwrap();
+            u = k;
+            k = r;
+        }
+        k
+    }
+
+    #[test]
+    fn rfc7748_iterated() {
+        assert_eq!(
+            iterate(1),
+            hex_array("422c8e7a6227d7bca1350b3e2bb7279f7897b87bb6854b783c60e80311ae3079")
+        );
+        assert_eq!(
+            iterate(1000),
+            hex_array("684cf59ba83309552800ef566f2f4d3c1c3887c49360e3875f2eb94d99532c51")
+        );
+    }
+
+    /// The million-step iteration: about three minutes in release mode.
+    #[test]
+    #[ignore = "slow"]
+    fn rfc7748_iterated_million() {
+        assert_eq!(
+            iterate(1_000_000),
+            hex_array("7c3911e0ab2586fd864497297e575e6f3bc601c0883c30df5f4dd2d24f665424")
+        );
+    }
+
+    /// RFC 7748 §6.1.
+    #[test]
+    fn rfc7748_diffie_hellman() {
+        let alice = SecretKey::from_bytes(&hex_array::<32>(
+            "77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a",
+        ))
+        .unwrap();
+        let bob = SecretKey::from_bytes(&hex_array::<32>(
+            "5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb",
+        ))
+        .unwrap();
+        let alice_public = alice.public_key();
+        let bob_public = bob.public_key();
+        assert_eq!(
+            alice_public.to_bytes(),
+            hex_array("8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a")
+        );
+        assert_eq!(
+            bob_public.to_bytes(),
+            hex_array("de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f")
+        );
+        let shared =
+            hex_array::<32>("4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742");
+        assert_eq!(
+            alice.diffie_hellman(&bob_public).unwrap().as_bytes(),
+            &shared
+        );
+        assert_eq!(
+            bob.diffie_hellman(&alice_public).unwrap().as_bytes(),
+            &shared
+        );
+    }
+
+    /// u-coordinates at the edges: small values, values around p and 2^255,
+    /// the top bit set, and the points of small order (which give zero).
+    fn edge_us() -> Vec<[u8; 32]> {
+        let le = |s: &str| hex_array::<32>(s);
+        let mut us = vec![
+            le("0000000000000000000000000000000000000000000000000000000000000000"),
+            le("0100000000000000000000000000000000000000000000000000000000000000"),
+            le("0900000000000000000000000000000000000000000000000000000000000000"),
+            // p − 1, p, p + 1, 2^255 − 1, 2^256 − 1
+            le("ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f"),
+            le("edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f"),
+            le("eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f"),
+            le("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f"),
+            le("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"),
+            // Points of order 8 (and those plus p).
+            le("e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b800"),
+            le("5f9c95bca3508c24b1d0b1559c83ef5b04445cc4581c8e86d8224eddd09f1157"),
+            le("cdeb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b880"),
+            le("4c9c95bca3508c24b1d0b1559c83ef5b04445cc4581c8e86d8224eddd09f11d7"),
+            le("d9ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"),
+            le("daffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"),
+            le("dbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"),
+        ];
+        for k in 0..64u64 {
+            let mut u = [0u8; 32];
+            u[..8].copy_from_slice(&k.to_le_bytes());
+            us.push(u);
+            u[31] = 0x80; // top bit set: ignored
+            us.push(u);
+        }
+        us
+    }
+
+    fn edge_scalars() -> Vec<[u8; 32]> {
+        let mut ks = vec![[0u8; 32], [0xff; 32]];
+        for bit in 0..256 {
+            let mut k = [0u8; 32];
+            k[bit / 8] = 1 << (bit % 8);
+            ks.push(k);
+        }
+        for byte in [0x01, 0x55, 0x7f, 0x80, 0xaa, 0xfe] {
+            ks.push([byte; 32]);
+        }
+        ks
+    }
+
+    #[test]
+    fn agrees_with_dalek_on_edge_inputs() {
+        let mut rng = ChaCha20Rng::seed_from_u64(25519);
+        let us = edge_us();
+        let ks = edge_scalars();
+        let mut zero = 0;
+        for u in &us {
+            for k in ks.iter().step_by(7).chain([&rng.random::<[u8; 32]>()]) {
+                let got = turtl_x25519(k, u);
+                assert_eq!(
+                    got,
+                    dalek(k, u),
+                    "k {} u {}",
+                    hex::encode(k),
+                    hex::encode(u)
+                );
+                zero += usize::from(got.is_none());
+            }
+        }
+        // The small-order points (and 0 and 1, and p and p + 1) do give zero.
+        assert!(zero > 100, "{zero}");
+        for k in &ks {
+            let secret = SecretKey::from_bytes(k).unwrap();
+            assert_eq!(
+                secret.public_key().to_bytes(),
+                x25519_dalek::x25519(*k, x25519_dalek::X25519_BASEPOINT_BYTES)
+            );
+        }
+    }
+
+    #[test]
+    fn agrees_with_dalek_on_random_inputs() {
+        let mut rng = ChaCha20Rng::seed_from_u64(0x0002_5519);
+        for _ in 0..500 {
+            let k: [u8; 32] = rng.random();
+            let u: [u8; 32] = rng.random();
+            assert_eq!(turtl_x25519(&k, &u), dalek(&k, &u));
+            let public = SecretKey::from_bytes(&k).unwrap().public_key();
+            assert_eq!(
+                public.to_bytes(),
+                x25519_dalek::x25519(k, x25519_dalek::X25519_BASEPOINT_BYTES)
+            );
+        }
+    }
+
+    #[test]
+    fn generation_and_lengths() {
+        let alice = SecretKey::generate().unwrap();
+        let bob = SecretKey::generate_with_rng(&mut ChaCha20Rng::seed_from_u64(7)).unwrap();
+        assert_eq!(
+            alice.diffie_hellman(&bob.public_key()).unwrap(),
+            bob.diffie_hellman(&alice.public_key()).unwrap()
+        );
+        assert_ne!(alice.as_bytes(), bob.as_bytes());
+        for len in [0, 31, 33, 64] {
+            assert_eq!(
+                SecretKey::from_bytes(&vec![1; len]).unwrap_err(),
+                Error::InvalidPrivateKey
+            );
+            assert_eq!(
+                PublicKey::from_bytes(&vec![9; len]).unwrap_err(),
+                Error::InvalidPublicKey
+            );
+        }
+        // The key is the 32 bytes drawn, as given.
+        let key = SecretKey::generate_with_rng(&mut Constant(0x11)).unwrap();
+        assert_eq!(key.as_bytes(), &[0x11; 32]);
+    }
+
+    #[test]
+    fn secrets_are_redacted() {
+        let key = SecretKey::from_bytes(&[0x42; 32]).unwrap();
+        let shared = key.diffie_hellman(&key.public_key()).unwrap();
+        for text in [format!("{key:?}"), format!("{shared:?}")] {
+            assert!(text.contains("REDACTED"), "{text}");
+            assert!(!text.contains("42"), "{text}");
+        }
+        assert!(format!("{:?}", key.public_key()).starts_with("x25519::PublicKey("));
+    }
+}

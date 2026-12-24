@@ -31,7 +31,7 @@
 //!   small-subgroup points are refused.
 //! - Secret keys and shared secrets are wiped on drop.
 
-use crate::ecc::field::Modulus;
+use crate::ecc::field::{Modulus, SqrtModulus};
 
 /// p = 2^256 − 2^224 + 2^192 + 2^96 − 1.
 #[derive(Clone, Copy)]
@@ -63,6 +63,9 @@ impl Modulus<4> for Fp {
         0x0000_0000_0000_0000,
         0xffff_ffff_0000_0001,
     ];
+}
+
+impl SqrtModulus<4> for Fp {
     const SQRT_EXP: [u64; 4] = [
         0x0000_0000_0000_0000,
         0x0000_0000_4000_0000,
@@ -112,6 +115,7 @@ mod tests {
     #[test]
     fn constants() {
         crate::ecc::field::tests::check_constants::<4, Fp>();
+        crate::ecc::field::tests::check_sqrt::<4, Fp>();
     }
 
     #[test]
