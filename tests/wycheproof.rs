@@ -39,18 +39,20 @@ fn run(name: &str, case: impl Fn(&Value, &Value) -> Option<bool>) {
     let (mut ran, mut skips, mut wrong) = (0, 0, vec![]);
     for group in file["testGroups"].as_array().unwrap() {
         for test in group["tests"].as_array().unwrap() {
+            // "acceptable" inputs may be accepted or refused.
             let expected = match test["result"].as_str().unwrap() {
-                "valid" => true,
-                "invalid" => false,
+                "valid" => Some(true),
+                "invalid" => Some(false),
+                "acceptable" => None,
                 other => panic!("{name}: unknown result {other}"),
             };
             match case(group, test) {
                 None => skips += 1,
                 Some(ok) => {
                     ran += 1;
-                    if ok != expected {
+                    if expected.is_some_and(|expected| ok != expected) {
                         wrong.push(format!(
-                            "#{} {} {}: expected {expected}",
+                            "#{} {} {}: expected {expected:?}",
                             test["tcId"], test["comment"], test["flags"]
                         ));
                     }
@@ -207,4 +209,65 @@ fn ml_dsa_sign() {
             sign(t, dsa::PrivateKey::new(bytes(g, "privateKey"), ps))
         });
     }
+}
+
+/// A Wycheproof ECDH private key: a big-endian integer, possibly with a
+/// leading zero byte or shorter than 48 bytes.
+#[cfg(feature = "p384")]
+fn p384_secret(t: &Value) -> turtl::p384::SecretKey {
+    let raw = bytes(t, "private");
+    let digits = &raw[raw.iter().take_while(|&&b| b == 0).count()..];
+    let mut scalar = [0u8; 48];
+    scalar[48 - digits.len()..].copy_from_slice(digits);
+    turtl::p384::SecretKey::from_bytes(&scalar).expect("Wycheproof's private keys are valid")
+}
+
+/// Whether the ECDH with this test's peer key gives its shared secret.
+#[cfg(feature = "p384")]
+fn p384_ecdh(t: &Value, peer: turtl::Result<turtl::p384::PublicKey>) -> bool {
+    peer.and_then(|peer| p384_secret(t).diffie_hellman(&peer))
+        .is_ok_and(|shared| shared.as_bytes().as_slice() == bytes(t, "shared"))
+}
+
+/// Peer keys as raw SEC 1 points: invalid-curve points, edge cases of the
+/// doubling and addition formulas, and encodings.
+#[cfg(feature = "p384")]
+#[test]
+#[ignore = "needs the Wycheproof vectors"]
+fn p384_ecdh_ecpoint() {
+    run("ecdh_secp384r1_ecpoint_test.json", |_, t| {
+        let peer = turtl::p384::PublicKey::from_sec1_bytes(&bytes(t, "public"));
+        Some(p384_ecdh(t, peer))
+    });
+}
+
+/// Peer keys in SubjectPublicKeyInfo. turtl takes the point itself, so this
+/// accepts only id-ecPublicKey with the named curve secp384r1 (RFC 5480),
+/// as TLS and X.509 use, and hands the point to `from_sec1_bytes`.
+#[cfg(all(feature = "p384", feature = "pkcs8"))]
+#[test]
+#[ignore = "needs the Wycheproof vectors"]
+fn p384_ecdh_spki() {
+    use turtl::pkcs8::der::{asn1::ObjectIdentifier, Decode};
+    use turtl::pkcs8::spki::SubjectPublicKeyInfoRef;
+    const EC_PUBLIC_KEY: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.10045.2.1");
+    const SECP384R1: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.3.132.0.34");
+    run("ecdh_secp384r1_test.json", |_, t| {
+        let der = bytes(t, "public");
+        let point = SubjectPublicKeyInfoRef::from_der(&der)
+            .ok()
+            .and_then(|spki| {
+                let curve = spki
+                    .algorithm
+                    .parameters?
+                    .decode_as::<ObjectIdentifier>()
+                    .ok()?;
+                let named = spki.algorithm.oid == EC_PUBLIC_KEY && curve == SECP384R1;
+                named.then(|| spki.subject_public_key.as_bytes().map(<[u8]>::to_vec))?
+            });
+        let peer = point
+            .ok_or(turtl::Error::InvalidPublicKey)
+            .and_then(|p| turtl::p384::PublicKey::from_sec1_bytes(&p));
+        Some(p384_ecdh(t, peer))
+    });
 }

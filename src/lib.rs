@@ -12,6 +12,7 @@
 //! * SLH-DSA with all twelve parameter sets, SHAKE and SHA-2
 //! * X-Wing, the ML-KEM-768 + X25519 hybrid KEM (draft-connolly-cfrg-xwing-kem-11),
 //!   behind the `xwing` feature
+//! * P-384 (secp384r1) ECDH, constant-time, behind the `p384` feature
 //! * PKCS #8 and SubjectPublicKeyInfo key encodings, DER and PEM (RFC 9935, 9881, 9909),
 //!   behind the `pkcs8` feature
 //! * FIPS 203/204/205 conformance is cross-checked against reference implementations:
@@ -79,6 +80,9 @@ pub mod error;
 pub mod kem;
 // Constant-time helpers, public only so the timing and Valgrind tests can reach
 // them. Not a supported API.
+#[cfg(feature = "p384")]
+#[cfg_attr(docsrs, doc(cfg(feature = "p384")))]
+pub mod p384;
 #[doc(hidden)]
 pub mod security;
 pub mod slh_dsa;

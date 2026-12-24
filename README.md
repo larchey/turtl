@@ -18,6 +18,8 @@ A pure-Rust implementation of NIST's post-quantum standards: **ML-KEM** (FIPS 20
 - ML-KEM-512 / 768 / 1024, ML-DSA-44 / 65 / 87 and all twelve SLH-DSA sets (SHAKE and SHA-2)
 - Optional X-Wing hybrid KEM (ML-KEM-768 + X25519, draft-connolly-cfrg-xwing-kem-11) behind the
   `xwing` feature
+- Optional P-384 (secp384r1) ECDH, constant-time, behind the `p384` feature: the classical half of
+  TLS 1.3's `SecP384r1MLKEM1024`
 - Optional PKCS #8 and SubjectPublicKeyInfo key encodings (RFC 9935, 9881, 9909), DER and PEM,
   behind the `pkcs8` feature
 - Passes NIST's ACVP vectors; byte-for-byte agreement with the `fips203`/`fips204`/`fips205`
@@ -48,7 +50,8 @@ an independent audit, and it has no power/EM countermeasures), and how to report
 turtl = "2"
 ```
 
-Optional features: `xwing` (the X-Wing hybrid KEM) and `pkcs8` (PKCS #8 and SPKI key encodings).
+Optional features: `xwing` (the X-Wing hybrid KEM), `p384` (P-384 ECDH) and `pkcs8` (PKCS #8 and
+SPKI key encodings).
 
 ### Without the standard library
 
@@ -170,6 +173,25 @@ It follows draft-connolly-cfrg-xwing-kem-11, which is not yet an RFC, so it is o
 
 ```toml
 turtl = { version = "2", features = ["xwing"] }
+```
+
+### P-384 ECDH (`p384` feature)
+
+| Scheme | Security Category | Public Key            | Secret Key | Shared Secret |
+|--------|-------------------|-----------------------|------------|---------------|
+| P-384  | classical only    | 97 B (49 compressed)  | 48 B       | 48 B          |
+
+`turtl::p384` is elliptic-curve Diffie–Hellman on P-384 (SP 800-56A), for TLS 1.3 key exchange
+with `secp384r1` or the `SecP384r1MLKEM1024` hybrid. It is not post-quantum on its own; pair it
+with ML-KEM-1024. Public keys are fully validated when parsed. There is no ECDSA.
+
+```rust,ignore
+use turtl::p384::{PublicKey, SecretKey};
+
+let ours = SecretKey::generate()?;
+let to_send = ours.public_key().to_uncompressed(); // 97 bytes, 0x04 || x || y
+// ... send it, and receive the peer's key ...
+let shared = ours.diffie_hellman(&PublicKey::from_sec1_bytes(&received)?)?;
 ```
 
 ## Key encodings (`pkcs8` feature)

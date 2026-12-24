@@ -6,6 +6,13 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+### Added
+
+- `p384`: P-384 (secp384r1) key generation, SEC 1 public key encoding with full validation, and
+  ECDH, behind the new `p384` feature. Constant-time, with no new dependency. Checked against
+  NIST's CAVP vectors, Wycheproof's ECDH vectors and RustCrypto's `p384`, under Valgrind, and by a
+  new fuzz target, `p384_ecdh`.
+
 ## [2.0.3] - 2026-12-21
 
 ### Changed
