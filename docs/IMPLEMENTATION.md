@@ -74,9 +74,35 @@ SHA-256; H, T, H_msg and PRF_msg use SHA-512 at security categories 3 and 5.
 | Decapsulate                            | `decapsulate`                                          |
 | Combiner                               | `combiner`                                             |
 
-ML-KEM-768 and X25519 are both turtl's own; X25519 is `src/ecc/x25519.rs`. The private key keeps the ML-KEM and X25519
-keys it derives from the seed, so decapsulation does not run key generation again. The ML-KEM
-public key check of FIPS 203 §7.2 runs in `PublicKey::new`.
+ML-KEM-768 and X25519 are both turtl's own; X25519 is `src/ecc/x25519.rs`. The private key keeps
+the ML-KEM and X25519 keys it derives from the seed, so decapsulation does not run key generation
+again. The ML-KEM public key check of FIPS 203 §7.2 runs in `PublicKey::new`.
+
+## Hybrid key exchange for TLS 1.3 (RFC 10024)
+
+| RFC 10024                              | Code                                                   |
+|----------------------------------------|--------------------------------------------------------|
+| §4.1 client share (key_exchange)       | `hybrid.rs::KeyPair`, `PublicKey::new` (validation)    |
+| §4.1 server share                      | `encapsulate_with_rng`, `Ciphertext`                   |
+| §4.2 validity checks                   | `EcdhPublic::parse`, `kem::PublicKey::new`             |
+| §4.3 shared secret, all-zero check     | `EcdhSecret::agree`, `Group::join`                     |
+| Share and secret order                 | `Group::ecdh_first`, `split`, `join`                   |
+
+The three groups share one code path; `Group` holds each one's sizes and order. ML-KEM is
+`kem`, and the curves are `ecc::{x25519, p256, p384}`. ML-KEM key generation draws from the
+generator before the classical key, and encapsulation before the ephemeral classical key.
+
+## Elliptic curves (`src/ecc/`)
+
+| Specification                          | Code                                                   |
+|----------------------------------------|--------------------------------------------------------|
+| Field arithmetic, all three curves     | `field.rs::Fe` (Montgomery, CIOS), `Modulus`           |
+| Square roots (p ≡ 3 mod 4)             | `field.rs::SqrtModulus`, `Fe::sqrt`                    |
+| P-256/P-384 point arithmetic           | `point.rs` (Renes–Costello–Batina Alg. 4 and 6)        |
+| Scalar multiplication                  | `point.rs::Point::mul` (fixed 4-bit window)            |
+| SEC 1 encoding, SP 800-56A validation  | `mod.rs::nist_ecdh!`, `PublicKey::from_sec1_bytes`     |
+| FIPS 186-5 A.4.2 key generation        | `SecretKey::generate_with_rng`                         |
+| RFC 7748 §5 X25519                     | `x25519.rs::x25519` (Montgomery ladder)                |
 
 ## PKCS #8 and SubjectPublicKeyInfo (RFC 9935, 9881, 9909)
 

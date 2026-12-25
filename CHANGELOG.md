@@ -18,6 +18,13 @@ All notable changes to this project are documented in this file. The format foll
   `diffie_hellman` refuses the all-zero result of a small-order peer key. Checked against RFC
   7748's vectors, all of Wycheproof's X25519 cases and `x25519-dalek`, under Valgrind, by dudect and
   by the `ecdh` fuzz target.
+- `hybrid`: the TLS 1.3 hybrid key exchanges of RFC 10024, `X25519MLKEM768`,
+  `SecP256r1MLKEM768` and `SecP384r1MLKEM1024`, as a KEM: the client's key share is a
+  `PublicKey`, the server's a `Ciphertext`. Every check the RFC requires is an error. Built on
+  turtl's own ML-KEM, X25519, P-256 and P-384, with no new dependency, and always available.
+  Checked in both roles against `fips203`, `x25519-dalek` and RustCrypto, by real TLS 1.3
+  handshakes with Go's `crypto/tls` (the new `interop/` crate, run in CI), under Valgrind, by
+  dudect and by a new fuzz target, `hybrid`.
 
 ### Changed
 

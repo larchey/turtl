@@ -7,8 +7,9 @@
 //! `SecP256r1MLKEM768`), or where a peer offers nothing else.
 //!
 //! ```
-//! use turtl::ecdh::p256::{PublicKey, SecretKey};
+//! # #[cfg(feature = "ecdh")]
 //! # fn main() -> turtl::Result<()> {
+//! use turtl::ecdh::p256::{PublicKey, SecretKey};
 //! let alice = SecretKey::generate()?;
 //! let bob = SecretKey::generate()?;
 //! // Each side sends its public key: 65 bytes, uncompressed.
@@ -20,6 +21,8 @@
 //! assert_eq!(alice_secret, bob_secret);
 //! # Ok(())
 //! # }
+//! # #[cfg(not(feature = "ecdh"))]
+//! # fn main() {}
 //! ```
 //!
 //! # Security notes

@@ -16,6 +16,9 @@ A pure-Rust implementation of NIST's post-quantum standards: **ML-KEM** (FIPS 20
 ## Features
 
 - ML-KEM-512 / 768 / 1024, ML-DSA-44 / 65 / 87 and all twelve SLH-DSA sets (SHAKE and SHA-2)
+- The TLS 1.3 hybrid key exchanges of RFC 10024, `X25519MLKEM768`, `SecP256r1MLKEM768` and
+  `SecP384r1MLKEM1024`, with ML-KEM and all three curves written in turtl; tested with real
+  handshakes against Go's `crypto/tls`
 - Optional X-Wing hybrid KEM (ML-KEM-768 + X25519, draft-connolly-cfrg-xwing-kem-11) behind the
   `xwing` feature
 - Optional classical ECDH on P-256, P-384 and X25519, constant-time and written in turtl, behind the
@@ -162,6 +165,40 @@ More complete programs live in [`examples/`](examples/README.md).
 SLH-DSA (`turtl::slh_dsa`) relies only on a hash function, not on lattices. Signing is much slower
 than with ML-DSA, above all with the `s` sets. The SHA-2 sets are the faster choice on processors
 with SHA instructions; each SHA-2 set has the same sizes as the SHAKE set of the same name.
+
+### Hybrid key exchange for TLS 1.3 (RFC 10024)
+
+| Group                | Security Category | Client share | Server share | Shared Secret |
+|----------------------|-------------------|--------------|--------------|---------------|
+| `X25519MLKEM768`     | 3                 | 1216 B       | 1120 B       | 64 B          |
+| `SecP256r1MLKEM768`  | 3                 | 1249 B       | 1153 B       | 64 B          |
+| `SecP384r1MLKEM1024` | 5                 | 1665 B       | 1665 B       | 80 B          |
+
+`turtl::hybrid` combines ML-KEM with classical ECDH, so the shared secret holds as long as either
+does. It produces exactly the bytes TLS 1.3 sends: the client's key share is a `PublicKey`, the
+server's a `Ciphertext`, and the `SharedSecret` goes into the key schedule as is. Every check the
+RFC requires is made, as an error: the ML-KEM key check, full validation of P-256 and P-384
+points, and the all-zero X25519 check. It needs no feature.
+
+```rust
+use turtl::hybrid::{decapsulate, encapsulate, Ciphertext, Group, KeyPair, PublicKey};
+
+fn main() -> turtl::Result<()> {
+    let group = Group::X25519MlKem768;
+
+    // Client: a fresh key pair; its public key is the key share it sends.
+    let client = KeyPair::generate(group)?;
+    let client_share = client.public_key().as_bytes().to_vec();
+
+    // Server: validate the client's share and answer with its own.
+    let (server_share, server_secret) = encapsulate(&PublicKey::new(client_share, group)?)?;
+
+    // Client: the same secret, from the server's share.
+    let ciphertext = Ciphertext::new(server_share.as_bytes().to_vec(), group)?;
+    assert_eq!(decapsulate(&client.private_key(), &ciphertext)?, server_secret);
+    Ok(())
+}
+```
 
 ### X-Wing (`xwing` feature)
 

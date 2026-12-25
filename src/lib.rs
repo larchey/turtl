@@ -10,6 +10,8 @@
 //! * ML-KEM with all parameter sets (512, 768, 1024)
 //! * ML-DSA with all parameter sets (44, 65, 87)
 //! * SLH-DSA with all twelve parameter sets, SHAKE and SHA-2
+//! * The TLS 1.3 hybrid key exchanges of RFC 10024 (`X25519MLKEM768`,
+//!   `SecP256r1MLKEM768`, `SecP384r1MLKEM1024`) in [`hybrid`]
 //! * X-Wing, the ML-KEM-768 + X25519 hybrid KEM (draft-connolly-cfrg-xwing-kem-11),
 //!   behind the `xwing` feature
 //! * P-256, P-384 and X25519 ECDH, constant-time and in turtl itself, behind the `ecdh`
@@ -77,12 +79,10 @@ extern crate std;
 
 // Public modules
 pub mod dsa;
-pub mod error;
-pub mod kem;
-// Constant-time helpers, public only so the timing and Valgrind tests can reach
-// them. Not a supported API.
-#[cfg(any(feature = "ecdh", feature = "xwing"))]
 mod ecc;
+pub mod error;
+pub mod hybrid;
+pub mod kem;
 /// Classical elliptic-curve Diffie–Hellman: P-256, P-384 and X25519.
 ///
 /// **Not post-quantum safe.** These curves fall to a quantum computer. They
@@ -93,6 +93,8 @@ mod ecc;
 pub mod ecdh {
     pub use crate::ecc::{p256, p384, x25519};
 }
+// Constant-time helpers, public only so the timing and Valgrind tests can reach
+// them. Not a supported API.
 #[doc(hidden)]
 pub mod security;
 pub mod slh_dsa;

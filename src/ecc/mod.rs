@@ -13,19 +13,18 @@
 //! - `p256`, `p384`: each curve's constants and its key types, made by
 //!   [`nist_ecdh!`].
 //! - `x25519`: the Montgomery ladder of RFC 7748 on the same field
-//!   arithmetic. X-Wing uses it, so it is built with either the `ecdh` or the
-//!   `xwing` feature.
+//!   arithmetic.
+//!
+//! The hybrids (`crate::hybrid`) and X-Wing always use these. The `ecdh`
+//! feature only makes plain ECDH public, as `crate::ecdh`.
 
-// With only `xwing`, X25519 needs part of the field code and none of the rest.
-#![cfg_attr(not(feature = "ecdh"), allow(dead_code, unused_macros, unused_imports))]
+// Without `ecdh`, the hybrids use only part of each curve's API.
+#![cfg_attr(not(feature = "ecdh"), allow(dead_code))]
 
 pub(crate) mod field;
-#[cfg(feature = "ecdh")]
 pub(crate) mod point;
 
-#[cfg(feature = "ecdh")]
 pub mod p256;
-#[cfg(feature = "ecdh")]
 pub mod p384;
 pub mod x25519;
 

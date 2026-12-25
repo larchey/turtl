@@ -1,0 +1,11 @@
+[package]
+name = "turtl-interop"
+version = "0.0.0"
+publish = false
+edition = "2021"
+description = "TLS 1.3 handshakes with turtl's hybrid key exchange against Go's crypto/tls"
+
+# Kept out of turtl's own build, like fuzz/: rustls and ring are needed only here.
+[dependencies]
+turtl = { path = ".." }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
