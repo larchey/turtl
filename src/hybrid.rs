@@ -54,8 +54,9 @@
 //!   server's point; and both sides refuse an all-zero X25519 result. TLS
 //!   answers any of these errors with an `illegal_parameter` alert.
 //! - A ciphertext whose ML-KEM part was tampered with gives an unrelated
-//!   secret, not an error (ML-KEM's implicit rejection): the TLS handshake
-//!   then fails at `Finished`.
+//!   secret, not an error (ML-KEM's implicit rejection). The two sides then
+//!   derive different handshake keys, so the TLS handshake fails at the first
+//!   encrypted handshake message, with a `bad_record_mac` alert.
 //! - The keys are for one handshake. A private key cannot be exported, and
 //!   it is wiped on drop, as are shared secrets.
 //! - All three curves and ML-KEM are turtl's own, constant-time code.
