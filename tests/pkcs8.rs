@@ -5,11 +5,13 @@
 
 use rand::rngs::ChaCha20Rng;
 use rand::{RngExt, SeedableRng};
-use turtl::pkcs8::der::asn1::{AnyRef, BitStringRef, OctetStringRef};
-use turtl::pkcs8::der::{Decode, Encode};
-use turtl::pkcs8::spki::{DecodePublicKey, EncodePublicKey};
-use turtl::pkcs8::{DecodePrivateKey, EncodePrivateKey, LineEnding, PrivateKeyInfoRef};
-use turtl::{dsa, kem, slh_dsa};
+// The RustCrypto `pkcs8` crate builds the malformed documents and checks
+// turtl's encodings independently.
+use pkcs8::der::asn1::{AnyRef, BitStringRef, OctetStringRef};
+use pkcs8::der::{Decode, Encode};
+use pkcs8::{LineEnding, PrivateKeyInfoRef};
+use turtl::pkcs8::{DecodePrivateKey, DecodePublicKey, EncodePrivateKey, EncodePublicKey};
+use turtl::{dsa, kem, slh_dsa, Error};
 
 fn data(name: &str) -> Vec<u8> {
     let path = format!("{}/tests/data/pkcs8/{name}.der", env!("CARGO_MANIFEST_DIR"));
@@ -74,12 +76,12 @@ fn ml_kem_rfc9935_examples() {
         assert_eq!(public.parameter_set(), ps);
 
         // Byte-for-byte the RFC's encodings.
-        let expanded = expected.private_key().to_pkcs8_der().unwrap();
-        assert_eq!(expanded.as_bytes(), data(&format!("{name}-expanded")));
-        let seed_form = kem::encode_seed_pkcs8(&d, &z, ps).unwrap();
-        assert_eq!(seed_form.as_bytes(), data(&format!("{name}-seed")));
-        let spki = expected.public_key().to_public_key_der().unwrap();
-        assert_eq!(spki.as_bytes(), data(&format!("{name}-public")));
+        let expanded = expected.private_key().to_pkcs8_der();
+        assert_eq!(expanded.as_slice(), data(&format!("{name}-expanded")));
+        let seed_form = kem::encode_seed_pkcs8(&d, &z, ps);
+        assert_eq!(seed_form.as_slice(), data(&format!("{name}-seed")));
+        let spki = expected.public_key().to_public_key_der();
+        assert_eq!(spki.as_slice(), data(&format!("{name}-public")));
     }
 }
 
@@ -108,12 +110,12 @@ fn ml_dsa_rfc9881_examples() {
         let public = dsa::PublicKey::from_public_key_der(&data(&format!("{name}-public"))).unwrap();
         assert_eq!(public.as_bytes(), expected.public_key().as_bytes());
 
-        let expanded = expected.private_key().to_pkcs8_der().unwrap();
-        assert_eq!(expanded.as_bytes(), data(&format!("{name}-expanded")));
-        let seed_form = dsa::encode_seed_pkcs8(&seed, ps).unwrap();
-        assert_eq!(seed_form.as_bytes(), data(&format!("{name}-seed")));
-        let spki = expected.public_key().to_public_key_der().unwrap();
-        assert_eq!(spki.as_bytes(), data(&format!("{name}-public")));
+        let expanded = expected.private_key().to_pkcs8_der();
+        assert_eq!(expanded.as_slice(), data(&format!("{name}-expanded")));
+        let seed_form = dsa::encode_seed_pkcs8(&seed, ps);
+        assert_eq!(seed_form.as_slice(), data(&format!("{name}-seed")));
+        let spki = expected.public_key().to_public_key_der();
+        assert_eq!(spki.as_slice(), data(&format!("{name}-public")));
     }
 }
 
@@ -125,10 +127,10 @@ fn slh_dsa_rfc9909_examples() {
         slh_dsa::PublicKey::from_public_key_der(&data("slh-dsa-sha2-128s-public")).unwrap();
     assert_eq!(pair.public_key(), public);
     assert_eq!(public.parameter_set(), ps);
-    let encoded = pair.private_key().to_pkcs8_der().unwrap();
-    assert_eq!(encoded.as_bytes(), data("slh-dsa-sha2-128s-private"));
-    let spki = public.to_public_key_der().unwrap();
-    assert_eq!(spki.as_bytes(), data("slh-dsa-sha2-128s-public"));
+    let encoded = pair.private_key().to_pkcs8_der();
+    assert_eq!(encoded.as_slice(), data("slh-dsa-sha2-128s-private"));
+    let spki = public.to_public_key_der();
+    assert_eq!(spki.as_slice(), data("slh-dsa-sha2-128s-public"));
     // The key signs, and the signature verifies under the RFC's public key.
     let sk = pair.private_key();
     let signature = slh_dsa::sign(&sk, b"m", b"", dsa::SigningMode::Deterministic).unwrap();
@@ -266,10 +268,10 @@ fn every_parameter_set_round_trips() {
         kem::ParameterSet::MlKem1024,
     ] {
         let pair = kem::KeyPair::generate(ps).unwrap();
-        let der = pair.private_key().to_pkcs8_der().unwrap();
-        let back = kem::KeyPair::from_pkcs8_der(der.as_bytes()).unwrap();
+        let der = pair.private_key().to_pkcs8_der();
+        let back = kem::KeyPair::from_pkcs8_der(der.as_slice()).unwrap();
         assert_eq!(back.private_key().as_bytes(), pair.private_key().as_bytes());
-        let pem = pair.public_key().to_public_key_pem(LineEnding::LF).unwrap();
+        let pem = pair.public_key().to_public_key_pem();
         assert_eq!(
             kem::PublicKey::from_public_key_pem(&pem)
                 .unwrap()
@@ -284,11 +286,11 @@ fn every_parameter_set_round_trips() {
         dsa::ParameterSet::MlDsa87,
     ] {
         let pair = dsa::KeyPair::generate(ps).unwrap();
-        let pem = pair.private_key().to_pkcs8_pem(LineEnding::LF).unwrap();
+        let pem = pair.private_key().to_pkcs8_pem();
         let back = dsa::KeyPair::from_pkcs8_pem(&pem).unwrap();
         assert_eq!(back.private_key().as_bytes(), pair.private_key().as_bytes());
-        let der = pair.public_key().to_public_key_der().unwrap();
-        let public = dsa::PublicKey::from_public_key_der(der.as_bytes()).unwrap();
+        let der = pair.public_key().to_public_key_der();
+        let public = dsa::PublicKey::from_public_key_der(der.as_slice()).unwrap();
         assert_eq!(public.as_bytes(), pair.public_key().as_bytes());
         assert_eq!(dsa::ParameterSet::from_oid(ps.oid()), Some(ps));
     }
@@ -308,21 +310,18 @@ fn every_parameter_set_round_trips() {
     ];
     // RFC 9909: sigAlgs 20 to 31, SHA-2 first.
     for (i, ps) in slh_sets.into_iter().enumerate() {
-        assert_eq!(
-            ps.oid().to_string(),
-            format!("2.16.840.1.101.3.4.3.{}", 20 + i)
-        );
+        assert_eq!(ps.oid(), format!("2.16.840.1.101.3.4.3.{}", 20 + i));
         assert_eq!(slh_dsa::ParameterSet::from_oid(ps.oid()), Some(ps));
         if cfg!(debug_assertions) && !format!("{ps:?}").ends_with('f') {
             continue; // `s` key generation is slow without optimization
         }
         let pair = slh_dsa::KeyPair::generate(ps).unwrap();
-        let der = pair.private_key().to_pkcs8_der().unwrap();
-        let back = slh_dsa::KeyPair::from_pkcs8_der(der.as_bytes()).unwrap();
+        let der = pair.private_key().to_pkcs8_der();
+        let back = slh_dsa::KeyPair::from_pkcs8_der(der.as_slice()).unwrap();
         assert_eq!(back.public_key(), pair.public_key());
-        let spki = pair.public_key().to_public_key_der().unwrap();
+        let spki = pair.public_key().to_public_key_der();
         assert_eq!(
-            slh_dsa::PublicKey::from_public_key_der(spki.as_bytes()).unwrap(),
+            slh_dsa::PublicKey::from_public_key_der(spki.as_slice()).unwrap(),
             pair.public_key()
         );
     }
@@ -369,10 +368,248 @@ fn damaged_encodings_never_panic() {
             // SLH-DSA private keys run key generation: only for their file.
             if name.starts_with("slh-dsa") && name.ends_with("private") {
                 if let Ok(pair) = slh_dsa::KeyPair::from_pkcs8_der(&der) {
-                    let encoded = pair.private_key().to_pkcs8_der().unwrap();
-                    assert_eq!(encoded.as_bytes(), der.as_slice(), "accepted a changed key");
+                    let encoded = pair.private_key().to_pkcs8_der();
+                    assert_eq!(encoded.as_slice(), der.as_slice(), "accepted a changed key");
                 }
             }
         }
     }
+}
+
+/// The RFC examples, in every form turtl writes: the `pkcs8` crate must read
+/// turtl's DER as the same structure and write the same PEM, byte for byte.
+#[test]
+fn encodings_match_the_pkcs8_crate() {
+    let private_files = [
+        "ml-kem-512-expanded",
+        "ml-kem-768-seed",
+        "ml-kem-1024-both",
+        "ml-dsa-44-expanded",
+        "ml-dsa-65-seed",
+        "ml-dsa-87-both",
+        "slh-dsa-sha2-128s-private",
+    ];
+    for name in private_files {
+        let der = data(name);
+        let ours = if name.starts_with("ml-kem") {
+            kem::KeyPair::from_pkcs8_der(&der)
+                .unwrap()
+                .private_key()
+                .to_pkcs8_pem()
+        } else if name.starts_with("ml-dsa") {
+            dsa::KeyPair::from_pkcs8_der(&der)
+                .unwrap()
+                .private_key()
+                .to_pkcs8_pem()
+        } else {
+            slh_dsa::KeyPair::from_pkcs8_der(&der)
+                .unwrap()
+                .private_key()
+                .to_pkcs8_pem()
+        };
+        // turtl writes the expanded form; compare with the crate's PEM of it.
+        let (_, doc) = pkcs8::SecretDocument::from_pem(&ours).unwrap();
+        let info = PrivateKeyInfoRef::from_der(doc.as_bytes()).unwrap();
+        assert!(info.algorithm.parameters.is_none());
+        assert!(info.public_key.is_none());
+        let theirs = doc.to_pem("PRIVATE KEY", LineEnding::LF).unwrap();
+        assert_eq!(ours.as_str(), theirs.as_str(), "{name}");
+        // The seed forms through the PEM helper, too.
+        let pem = turtl::pkcs8::private_key_pem(&der);
+        let theirs = pkcs8::Document::from_der(&der)
+            .unwrap()
+            .to_pem("PRIVATE KEY", LineEnding::LF)
+            .unwrap();
+        assert_eq!(pem.as_str(), theirs.as_str(), "{name}");
+    }
+    for name in [
+        "ml-kem-768-public",
+        "ml-dsa-87-public",
+        "slh-dsa-sha2-128s-public",
+    ] {
+        let der = data(name);
+        let ours = if name.starts_with("ml-kem") {
+            kem::PublicKey::from_public_key_der(&der)
+                .unwrap()
+                .to_public_key_pem()
+        } else if name.starts_with("ml-dsa") {
+            dsa::PublicKey::from_public_key_der(&der)
+                .unwrap()
+                .to_public_key_pem()
+        } else {
+            slh_dsa::PublicKey::from_public_key_der(&der)
+                .unwrap()
+                .to_public_key_pem()
+        };
+        let theirs = pkcs8::Document::from_der(&der)
+            .unwrap()
+            .to_pem("PUBLIC KEY", LineEnding::LF)
+            .unwrap();
+        assert_eq!(ours, theirs, "{name}");
+    }
+}
+
+/// Each failure has its error: malformed DER, another algorithm, a bad key.
+#[test]
+fn errors_say_what_is_wrong() {
+    let kem_der = data("ml-kem-512-seed");
+    assert_eq!(
+        kem::KeyPair::from_pkcs8_der(&with_null_parameters(&kem_der)).err(),
+        Some(Error::InvalidEncoding)
+    );
+    assert_eq!(
+        dsa::KeyPair::from_pkcs8_der(&kem_der).err(),
+        Some(Error::InvalidParameterSet)
+    );
+    assert_eq!(
+        kem::PublicKey::from_public_key_der(&data("ml-dsa-44-public")).err(),
+        Some(Error::InvalidParameterSet)
+    );
+    assert_eq!(
+        kem::KeyPair::from_pkcs8_der(&data("ml-kem-512-bad-1")).err(),
+        Some(Error::InvalidPrivateKey)
+    );
+    let mut truncated = kem_der.clone();
+    truncated.pop();
+    assert_eq!(
+        kem::KeyPair::from_pkcs8_der(&truncated).err(),
+        Some(Error::InvalidEncoding)
+    );
+    assert_eq!(
+        kem::PublicKey::from_public_key_pem("not PEM").err(),
+        Some(Error::InvalidEncoding)
+    );
+}
+
+/// DER allows one encoding of each value; BER's others are refused.
+#[test]
+fn only_der_is_accepted() {
+    let der = data("ml-dsa-44-seed");
+    assert!(dsa::KeyPair::from_pkcs8_der(&der).is_ok());
+    // The outer SEQUENCE's length in a longer form than needed.
+    assert!(der[1] < 0x80, "short form expected");
+    let mut long = vec![0x30, 0x81, der[1]];
+    long.extend_from_slice(&der[2..]);
+    assert_eq!(
+        dsa::KeyPair::from_pkcs8_der(&long).err(),
+        Some(Error::InvalidEncoding)
+    );
+    // Indefinite length.
+    let mut indefinite = vec![0x30, 0x80];
+    indefinite.extend_from_slice(&der[2..]);
+    indefinite.extend_from_slice(&[0, 0]);
+    assert_eq!(
+        dsa::KeyPair::from_pkcs8_der(&indefinite).err(),
+        Some(Error::InvalidEncoding)
+    );
+    // Version 2 exactly when there is a publicKey (RFC 5958 §2).
+    let pk = dsa::PublicKey::from_public_key_der(&data("ml-dsa-44-public")).unwrap();
+    let mut v2 = with_public_key(&der, pk.as_bytes());
+    assert!(dsa::KeyPair::from_pkcs8_der(&v2).is_ok());
+    let version = v2.windows(3).position(|w| w == [0x02, 0x01, 0x01]).unwrap();
+    v2[version + 2] = 0;
+    assert_eq!(
+        dsa::KeyPair::from_pkcs8_der(&v2).err(),
+        Some(Error::InvalidEncoding)
+    );
+    // Version 2 without a publicKey (found by fuzzing against the `pkcs8` crate).
+    let mut bad = der.clone();
+    let version = bad
+        .windows(3)
+        .position(|w| w == [0x02, 0x01, 0x00])
+        .unwrap();
+    bad[version + 2] = 1;
+    assert_eq!(
+        dsa::KeyPair::from_pkcs8_der(&bad).err(),
+        Some(Error::InvalidEncoding)
+    );
+    // Other versions.
+    for v in [2u8, 0xff] {
+        let mut bad = der.clone();
+        let version = bad
+            .windows(3)
+            .position(|w| w == [0x02, 0x01, 0x00])
+            .unwrap();
+        bad[version + 2] = v;
+        assert_eq!(
+            dsa::KeyPair::from_pkcs8_der(&bad).err(),
+            Some(Error::InvalidEncoding)
+        );
+    }
+    // Attributes, which RFC 5958 allows and none of the three RFCs uses, are
+    // skipped: here an empty [0] SET at the end.
+    let mut body = der[2..].to_vec();
+    body.extend_from_slice(&[0xa0, 0x00]);
+    let mut with_attributes = vec![0x30, body.len() as u8];
+    with_attributes.extend_from_slice(&body);
+    assert!(dsa::KeyPair::from_pkcs8_der(&with_attributes).is_ok());
+    // ... but they must come before the publicKey.
+    let v2 = with_public_key(&der, pk.as_bytes());
+    assert_eq!(v2[1], 0x82, "a two-byte length");
+    let mut body = v2[4..].to_vec();
+    body.extend_from_slice(&[0xa0, 0x00]);
+    let mut misplaced = vec![0x30, 0x82, (body.len() >> 8) as u8, body.len() as u8];
+    misplaced.extend_from_slice(&body);
+    // Well formed, as the control with the attributes in place shows.
+    let mut placed = v2[4..].to_vec();
+    let public = placed.len() - (4 + pk.as_bytes().len() + 1);
+    placed.splice(public..public, [0xa0, 0x00]);
+    let mut control = vec![0x30, 0x82, (placed.len() >> 8) as u8, placed.len() as u8];
+    control.extend_from_slice(&placed);
+    assert!(dsa::KeyPair::from_pkcs8_der(&control).is_ok());
+    assert_eq!(
+        dsa::KeyPair::from_pkcs8_der(&misplaced).err(),
+        Some(Error::InvalidEncoding)
+    );
+    // A BIT STRING with unused bits.
+    let spki = data("ml-dsa-44-public");
+    // SEQUENCE header, then the 13-byte AlgorithmIdentifier, then the BIT STRING.
+    let header =
+        |at: usize| 2 + usize::from(spki[at + 1] & 0x7f) * usize::from(spki[at + 1] >= 0x80);
+    let bits = header(0) + 13;
+    assert_eq!(spki[bits], 0x03);
+    let mut unused = spki.clone();
+    let header = header(bits);
+    assert_eq!(unused[bits + header], 0);
+    unused[bits + header] = 1;
+    assert_eq!(
+        dsa::PublicKey::from_public_key_der(&unused).err(),
+        Some(Error::InvalidEncoding)
+    );
+}
+
+#[test]
+fn pem_is_strict_about_framing_and_base64() {
+    let pk = kem::PublicKey::from_public_key_der(&data("ml-kem-512-public")).unwrap();
+    let pem = pk.to_public_key_pem();
+    assert!(pem.lines().all(|l| l.len() <= 64));
+    let read = |pem: &str| kem::PublicKey::from_public_key_pem(pem).map(|k| k.as_bytes().to_vec());
+    assert_eq!(read(&pem).unwrap(), pk.as_bytes());
+    assert_eq!(read(&pem.replace('\n', "\r\n")).unwrap(), pk.as_bytes());
+    assert_eq!(read(pem.trim_end()).unwrap(), pk.as_bytes());
+    let bad = [
+        pem.replace("PUBLIC KEY", "PRIVATE KEY"),
+        pem.replace("-----BEGIN PUBLIC KEY-----", "-----BEGIN PUBLIC KEY----"),
+        pem.replacen('A', "*", 1),
+        pem.replacen('\n', "\n ", 2),
+        format!("junk\n{pem}"),
+        pem.replace("-----END PUBLIC KEY-----\n", ""),
+        // Only one line break may follow the END line: no spaces, no blank
+        // lines (a fuzz case the pkcs8 crate refused and turtl took).
+        format!("{pem}\n"),
+        pem.replace("END PUBLIC KEY-----\n", "END PUBLIC KEY----- \n"),
+        format!("{} ", pem.trim_end()),
+    ];
+    for (i, bad) in bad.iter().enumerate() {
+        assert_eq!(
+            kem::PublicKey::from_public_key_pem(bad).err(),
+            Some(Error::InvalidEncoding),
+            "case {i}"
+        );
+    }
+    // A private key is not read where a public key is expected.
+    let private = data("ml-kem-512-seed");
+    let private_pem = turtl::pkcs8::private_key_pem(&private);
+    assert!(kem::PublicKey::from_public_key_pem(&private_pem).is_err());
+    assert!(kem::KeyPair::from_pkcs8_pem(&private_pem).is_ok());
 }

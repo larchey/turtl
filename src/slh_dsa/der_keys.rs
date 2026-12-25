@@ -1,11 +1,16 @@
 //! SLH-DSA keys in PKCS #8 and SubjectPublicKeyInfo, as RFC 9909 defines
-//! them: the raw keys, with no inner ASN.1.
+//! them: the raw keys, with no CHOICE.
 
 use super::{KeyPair, ParameterSet, PrivateKey, PublicKey};
-use crate::encoding::{encode_pkcs8, encode_spki, pkcs8_keys, spki_key, unknown_oid, MALFORMED};
-use pkcs8::spki::{self, EncodePublicKey, SubjectPublicKeyInfoRef};
-use pkcs8::{Document, EncodePrivateKey, ObjectIdentifier, PrivateKeyInfoRef, SecretDocument};
+use crate::error::{Error, Result};
+use crate::pkcs8::{
+    decode_pkcs8, decode_spki, encode_pkcs8, encode_spki, Algorithm, DecodePrivateKey,
+    DecodePublicKey, EncodePrivateKey, EncodePublicKey,
+};
+use alloc::vec::Vec;
+use zeroize::Zeroizing;
 
+/// In the order of their algorithm identifiers, 20 to 31.
 const ALL: [ParameterSet; 12] = [
     ParameterSet::SlhDsaSha2_128s,
     ParameterSet::SlhDsaSha2_128f,
@@ -22,78 +27,87 @@ const ALL: [ParameterSet; 12] = [
 ];
 
 impl ParameterSet {
-    /// The algorithm identifier of RFC 9909, `id-slh-dsa-*`. Keys use these
-    /// identifiers whether they sign pure or pre-hashed messages.
-    pub const fn oid(&self) -> ObjectIdentifier {
+    /// The algorithm identifier of RFC 9909, `id-slh-dsa-*`, in dotted form.
+    /// Keys use these identifiers whether they sign pure or pre-hashed
+    /// messages.
+    pub const fn oid(&self) -> &'static str {
         match self {
-            Self::SlhDsaSha2_128s => ObjectIdentifier::new_unwrap("2.16.840.1.101.3.4.3.20"),
-            Self::SlhDsaSha2_128f => ObjectIdentifier::new_unwrap("2.16.840.1.101.3.4.3.21"),
-            Self::SlhDsaSha2_192s => ObjectIdentifier::new_unwrap("2.16.840.1.101.3.4.3.22"),
-            Self::SlhDsaSha2_192f => ObjectIdentifier::new_unwrap("2.16.840.1.101.3.4.3.23"),
-            Self::SlhDsaSha2_256s => ObjectIdentifier::new_unwrap("2.16.840.1.101.3.4.3.24"),
-            Self::SlhDsaSha2_256f => ObjectIdentifier::new_unwrap("2.16.840.1.101.3.4.3.25"),
-            Self::SlhDsaShake128s => ObjectIdentifier::new_unwrap("2.16.840.1.101.3.4.3.26"),
-            Self::SlhDsaShake128f => ObjectIdentifier::new_unwrap("2.16.840.1.101.3.4.3.27"),
-            Self::SlhDsaShake192s => ObjectIdentifier::new_unwrap("2.16.840.1.101.3.4.3.28"),
-            Self::SlhDsaShake192f => ObjectIdentifier::new_unwrap("2.16.840.1.101.3.4.3.29"),
-            Self::SlhDsaShake256s => ObjectIdentifier::new_unwrap("2.16.840.1.101.3.4.3.30"),
-            Self::SlhDsaShake256f => ObjectIdentifier::new_unwrap("2.16.840.1.101.3.4.3.31"),
+            Self::SlhDsaSha2_128s => "2.16.840.1.101.3.4.3.20",
+            Self::SlhDsaSha2_128f => "2.16.840.1.101.3.4.3.21",
+            Self::SlhDsaSha2_192s => "2.16.840.1.101.3.4.3.22",
+            Self::SlhDsaSha2_192f => "2.16.840.1.101.3.4.3.23",
+            Self::SlhDsaSha2_256s => "2.16.840.1.101.3.4.3.24",
+            Self::SlhDsaSha2_256f => "2.16.840.1.101.3.4.3.25",
+            Self::SlhDsaShake128s => "2.16.840.1.101.3.4.3.26",
+            Self::SlhDsaShake128f => "2.16.840.1.101.3.4.3.27",
+            Self::SlhDsaShake192s => "2.16.840.1.101.3.4.3.28",
+            Self::SlhDsaShake192f => "2.16.840.1.101.3.4.3.29",
+            Self::SlhDsaShake256s => "2.16.840.1.101.3.4.3.30",
+            Self::SlhDsaShake256f => "2.16.840.1.101.3.4.3.31",
         }
     }
 
-    /// The parameter set for an RFC 9909 key algorithm identifier.
-    pub fn from_oid(oid: ObjectIdentifier) -> Option<Self> {
+    /// The parameter set for an RFC 9909 key algorithm identifier in dotted
+    /// form.
+    pub fn from_oid(oid: &str) -> Option<Self> {
         ALL.into_iter().find(|ps| ps.oid() == oid)
+    }
+
+    fn algorithm(&self) -> Algorithm {
+        let index = ALL.iter().position(|ps| ps == self).expect("listed");
+        Algorithm {
+            family: 3,
+            number: 20 + index as u8,
+        }
+    }
+
+    fn from_algorithm(algorithm: Algorithm) -> Result<Self> {
+        ALL.into_iter()
+            .find(|ps| ps.algorithm() == algorithm)
+            .ok_or(Error::InvalidParameterSet)
     }
 }
 
 impl EncodePublicKey for PublicKey {
-    fn to_public_key_der(&self) -> spki::Result<Document> {
-        encode_spki(self.parameter_set.oid(), &self.bytes)
+    fn to_public_key_der(&self) -> Vec<u8> {
+        encode_spki(self.parameter_set.algorithm(), &self.bytes)
     }
 }
 
-impl TryFrom<SubjectPublicKeyInfoRef<'_>> for PublicKey {
-    type Error = spki::Error;
-
-    fn try_from(spki: SubjectPublicKeyInfoRef<'_>) -> spki::Result<Self> {
-        let oid = spki.algorithm.oid;
-        let ps = ParameterSet::from_oid(oid).ok_or_else(|| unknown_oid(oid))?;
-        PublicKey::new(spki_key(&spki)?.to_vec(), ps).map_err(|_| spki::Error::KeyMalformed)
+/// Checks the length, as [`PublicKey::new`] does.
+impl DecodePublicKey for PublicKey {
+    fn from_public_key_der(der: &[u8]) -> Result<Self> {
+        let (algorithm, key) = decode_spki(der)?;
+        PublicKey::new(key.to_vec(), ParameterSet::from_algorithm(algorithm)?)
     }
 }
 
 impl EncodePrivateKey for PrivateKey {
-    fn to_pkcs8_der(&self) -> pkcs8::Result<SecretDocument> {
-        encode_pkcs8(self.parameter_set.oid(), &self.bytes)
+    fn to_pkcs8_der(&self) -> Zeroizing<Vec<u8>> {
+        encode_pkcs8(self.parameter_set.algorithm(), &self.bytes)
     }
 }
 
 /// Computes PK.root again from SK.seed and PK.seed, which takes as long as
 /// key generation, and rejects a key whose stored root differs. A publicKey
 /// field, if present, must match.
-impl TryFrom<PrivateKeyInfoRef<'_>> for KeyPair {
-    type Error = pkcs8::Error;
-
-    fn try_from(info: PrivateKeyInfoRef<'_>) -> pkcs8::Result<Self> {
-        let oid = info.algorithm.oid;
-        let ps = ParameterSet::from_oid(oid).ok_or_else(|| unknown_oid(oid))?;
-        let (private_key, public_key) = pkcs8_keys(&info)?;
-        let malformed = |_| MALFORMED;
-        let private = PrivateKey::new(private_key.to_vec(), ps).map_err(malformed)?;
-        let public = private.public_key().map_err(malformed)?;
-        if public_key.is_some_and(|pk| pk != public.as_bytes()) {
-            return Err(MALFORMED);
+impl DecodePrivateKey for KeyPair {
+    fn from_pkcs8_der(der: &[u8]) -> Result<Self> {
+        let info = decode_pkcs8(der)?;
+        let ps = ParameterSet::from_algorithm(info.algorithm)?;
+        let invalid = |_| Error::InvalidPrivateKey;
+        let private = PrivateKey::new(info.private_key.to_vec(), ps).map_err(invalid)?;
+        let public = private.public_key().map_err(invalid)?;
+        if info.public_key.is_some_and(|pk| pk != public.as_bytes()) {
+            return Err(Error::InvalidPrivateKey);
         }
-        KeyPair::from_keys(public, private).map_err(malformed)
+        KeyPair::from_keys(public, private).map_err(invalid)
     }
 }
 
 /// As for [`KeyPair`], keeping only the private key.
-impl TryFrom<PrivateKeyInfoRef<'_>> for PrivateKey {
-    type Error = pkcs8::Error;
-
-    fn try_from(info: PrivateKeyInfoRef<'_>) -> pkcs8::Result<Self> {
-        Ok(KeyPair::try_from(info)?.private_key())
+impl DecodePrivateKey for PrivateKey {
+    fn from_pkcs8_der(der: &[u8]) -> Result<Self> {
+        Ok(KeyPair::from_pkcs8_der(der)?.private_key())
     }
 }

@@ -30,6 +30,9 @@ All notable changes to this project are documented in this file. The format foll
   for the hashes turtl implements, and differential tests against `sha2` and `sha3`. CI also
   runs the long-message vectors, downloaded at pinned SHA-256 hashes.
 - A `hash` fuzz target, and a Valgrind test that hashes secret data with every hash.
+- A Valgrind test of writing and reading private keys as PEM, and cross-checks against the
+  RustCrypto `pkcs8` crate (now a dev-dependency) in `tests/pkcs8.rs` and the `pkcs8` fuzz
+  target.
 
 ### Changed
 
@@ -48,7 +51,20 @@ All notable changes to this project are documented in this file. The format foll
   about 1.5 times faster than the SHAKE sets.
 - Debug builds optimize turtl at level 1 (debug assertions and overflow checks stay on), as
   SLH-DSA's hashing is now part of the crate.
-
+- PKCS #8 and SubjectPublicKeyInfo use turtl's own DER and PEM, so the `pkcs8` feature no longer
+  pulls in the `pkcs8`, `der`, `spki`, `const-oid`, `pem-rfc7468` and `base64ct` crates. The API is
+  turtl's own, in `turtl::pkcs8`:
+  - The traits `EncodePublicKey`, `DecodePublicKey`, `EncodePrivateKey` and `DecodePrivateKey`
+    keep their method names. Encoding cannot fail, so it returns the bytes (`Vec<u8>`, or
+    `Zeroizing<Vec<u8>>` for private keys) instead of a `Result`, and PEM always has LF line
+    endings, without a `LineEnding` argument.
+  - `kem::encode_seed_pkcs8` and `dsa::encode_seed_pkcs8` return the DER directly;
+    `pkcs8::private_key_pem` turns it into PEM.
+  - `ParameterSet::oid` returns the dotted OID as a `&'static str`, and `from_oid` takes one.
+  - Errors are turtl's: `Error::InvalidEncoding` (new) for malformed DER or PEM,
+    `Error::InvalidParameterSet` for another algorithm, and `Error::InvalidPrivateKey` or
+    `Error::InvalidPublicKey` for a key that fails its checks.
+  - The `pkcs8` crate is no longer re-exported.
 
 ## [2.0.3] - 2026-12-21
 

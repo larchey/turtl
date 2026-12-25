@@ -242,8 +242,8 @@ macro_rules! wycheproof_ecdh {
             });
             #[cfg(feature = "pkcs8")]
             {
-                use turtl::pkcs8::der::{asn1::ObjectIdentifier, Decode};
-                use turtl::pkcs8::spki::SubjectPublicKeyInfoRef;
+                use ::pkcs8::der::{asn1::ObjectIdentifier, Decode};
+                use ::pkcs8::spki::SubjectPublicKeyInfoRef;
                 const EC_PUBLIC_KEY: ObjectIdentifier =
                     ObjectIdentifier::new_unwrap("1.2.840.10045.2.1");
                 const CURVE: ObjectIdentifier = ObjectIdentifier::new_unwrap($oid);

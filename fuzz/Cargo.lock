@@ -620,7 +620,6 @@ name = "turtl"
 version = "2.0.3"
 dependencies = [
  "getrandom 0.4.4",
- "pkcs8",
  "rand_core 0.10.1",
  "zeroize",
 ]
@@ -635,6 +634,7 @@ dependencies = [
  "libfuzzer-sys",
  "p256",
  "p384",
+ "pkcs8",
  "rand_chacha",
  "sha2 0.11.3",
  "sha3",

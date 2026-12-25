@@ -13,7 +13,8 @@ for opt in "$@"; do
   list=$("$bin" --ignored --list)
   for t in xwing_has_no_secret_dependent_branch_or_index p256_has_no_secret_dependent_branch_or_index \
       p384_has_no_secret_dependent_branch_or_index x25519_has_no_secret_dependent_branch_or_index \
-      hybrid_has_no_secret_dependent_branch_or_index pkcs8_import_has_no_secret_dependent_branch_or_index; do
+      hybrid_has_no_secret_dependent_branch_or_index pkcs8_import_has_no_secret_dependent_branch_or_index \
+      pkcs8_pem_has_no_secret_dependent_branch_or_index; do
     grep -q "$t" <<<"$list" || { echo "missing test $t"; exit 1; }
   done
   valgrind "$bin" --ignored --test-threads=1

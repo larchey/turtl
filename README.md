@@ -243,22 +243,23 @@ let shared = ours.diffie_hellman(&PublicKey::from_sec1_bytes(&received)?)?;
 ## Key encodings (`pkcs8` feature)
 
 With the `pkcs8` feature, ML-KEM, ML-DSA and SLH-DSA keys read and write PKCS #8 and
-SubjectPublicKeyInfo, in DER or PEM, with the traits of the RustCrypto `pkcs8` crate, re-exported
-as `turtl::pkcs8`. The formats are those of RFC 9935 (ML-KEM), RFC 9881 (ML-DSA) and RFC 9909
+SubjectPublicKeyInfo, in DER or PEM, with the traits of `turtl::pkcs8`. The DER and PEM code is
+turtl's own and adds no dependency. The formats are those of RFC 9935 (ML-KEM), RFC 9881 (ML-DSA) and RFC 9909
 (SLH-DSA), so the keys work with other tools that follow those RFCs.
 
 ```rust,ignore
 use turtl::dsa;
-use turtl::pkcs8::{DecodePrivateKey, EncodePrivateKey, LineEnding};
+use turtl::pkcs8::{DecodePrivateKey, EncodePrivateKey};
 
 let pair = dsa::KeyPair::generate(dsa::ParameterSet::MlDsa65)?;
-let pem = pair.private_key().to_pkcs8_pem(LineEnding::LF)?;
+let pem = pair.private_key().to_pkcs8_pem();
 let again = dsa::KeyPair::from_pkcs8_pem(&pem)?;
 ```
 
 A private key can hold the seed, the expanded key, or both. turtl reads all three and checks that
 they agree. Keys do not keep their seed, so they write the expanded key; to write the seed form,
-which is much smaller, keep the seed and call `kem::encode_seed_pkcs8` or `dsa::encode_seed_pkcs8`.
+which is much smaller, keep the seed and call `kem::encode_seed_pkcs8` or `dsa::encode_seed_pkcs8`
+(and `turtl::pkcs8::private_key_pem` for PEM).
 
 ## Project Layout
 
