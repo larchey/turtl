@@ -243,6 +243,37 @@ macro_rules! curve_tests {
                 let mut y_is_p = g;
                 y_is_p[$len + 1..].copy_from_slice(&p());
                 assert!(PublicKey::from_sec1_bytes(&y_is_p).is_err());
+                // x + p for a point whose x is small, so that x + p still
+                // fits: it reduces to a point on the curve, and only the
+                // check that x is below p refuses it. (x = p above reduces to
+                // 0, which is off the curve, so it does not test that check.)
+                let (small_x, point) = (0u8..=255)
+                    .find_map(|x| {
+                        let compressed = [&[0x02][..], &small::<$len>(u64::from(x))].concat();
+                        PublicKey::from_sec1_bytes(&compressed).ok().map(|k| (x, k))
+                    })
+                    .expect("some small x is on the curve");
+                let mut x_plus_p = p();
+                let mut carry = u16::from(small_x);
+                for byte in x_plus_p.iter_mut().rev() {
+                    let sum = u16::from(*byte) + carry;
+                    *byte = sum as u8;
+                    carry = sum >> 8;
+                }
+                assert_eq!(carry, 0, "x + p fits");
+                let mut non_canonical = point.to_uncompressed();
+                non_canonical[1..=$len].copy_from_slice(&x_plus_p);
+                assert_eq!(
+                    PublicKey::from_sec1_bytes(&non_canonical).unwrap_err(),
+                    Error::InvalidPublicKey,
+                    "x + p"
+                );
+                let compressed_plus_p = [&[0x02][..], &x_plus_p].concat();
+                assert!(PublicKey::from_sec1_bytes(&compressed_plus_p).is_err());
+                // The x-only "compact" form (tag 0x05) that RustCrypto's sec1
+                // crate also reads is not SEC 1, and is refused.
+                let compact = [&[0x05][..], &g[1..=$len]].concat();
+                assert!(PublicKey::from_sec1_bytes(&compact).is_err(), "compact");
                 let mut compressed = [0u8; COMPRESSED_PUBLIC_KEY_SIZE];
                 compressed[0] = 0x02;
                 compressed[1..].copy_from_slice(&p());
