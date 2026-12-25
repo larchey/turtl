@@ -56,8 +56,8 @@ an independent audit, and it has no power/EM countermeasures), and how to report
 turtl = "2"
 ```
 
-Optional features: `xwing` (the X-Wing hybrid KEM), `ecdh` (classical P-256, P-384 and X25519 ECDH) and `pkcs8` (PKCS #8 and
-SPKI key encodings).
+Optional features: `xwing` (the X-Wing hybrid KEM), `ecdh` (classical P-256, P-384 and X25519
+ECDH) and `pkcs8` (PKCS #8 and SPKI key encodings).
 
 ### Without the standard library
 

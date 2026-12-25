@@ -10,7 +10,8 @@ public issue. Include the affected version, a description, and a reproducer if y
 
 | Version | Supported |
 |---------|-----------|
-| 1.x     | Yes       |
+| 2.x     | Yes       |
+| 1.x     | No        |
 
 ## Assurance
 
