@@ -5,14 +5,11 @@
 //! tree signs follows from the message digest, which is public.
 
 use super::params::Params;
+use crate::common::keccak::Shake256;
+use crate::common::sha2::{hmac, mgf1, Hash, Sha256, Sha512};
 use crate::security::declassify::declassify_slice;
 use alloc::{vec, vec::Vec};
-use sha2::{Digest, Sha256, Sha512};
-use sha3::{
-    digest::{ExtendableOutput, XofReader},
-    Shake256,
-};
-use zeroize::{Zeroize, Zeroizing};
+use zeroize::Zeroizing;
 
 /// A hash value. Only the first n bytes are used, the others stay zero.
 pub(super) type Node = [u8; 32];
@@ -79,47 +76,15 @@ impl Address {
 }
 
 fn shake(parts: &[&[u8]], out: &mut [u8]) {
-    let mut h = Shake256::default();
-    parts
-        .iter()
-        .for_each(|p| sha3::digest::Update::update(&mut h, p));
-    h.finalize_xof().read(out);
+    let mut h = Shake256::shake256();
+    parts.iter().for_each(|p| h.absorb(p));
+    h.squeeze(out);
 }
 
-/// `out.len()` bytes of the hash of `parts`. The state and the digest are wiped.
-fn digest<D: Digest>(mut h: D, parts: &[&[u8]], out: &mut [u8]) {
-    parts.iter().for_each(|p| Digest::update(&mut h, p));
-    let mut full = h.finalize();
-    out.copy_from_slice(&full[..out.len()]);
-    full.as_mut_slice().zeroize();
-}
-
-/// MGF1 (RFC 8017 Appendix B.2.1), which fills `out`.
-fn mgf1<D: Digest + Clone>(seed: &[&[u8]], out: &mut [u8]) {
-    let mut h = D::new();
-    seed.iter().for_each(|p| Digest::update(&mut h, p));
-    for (counter, block) in (0u32..).zip(out.chunks_mut(<D as Digest>::output_size())) {
-        digest(h.clone(), &[&counter.to_be_bytes()], block);
-    }
-}
-
-/// HMAC (RFC 2104) with a key shorter than the block, as `out.len()` bytes.
-fn hmac<D: Digest + sha2::digest::block_api::BlockSizeUser>(
-    key: &[u8],
-    message: &[&[u8]],
-    out: &mut [u8],
-) {
-    let block = <D as sha2::digest::block_api::BlockSizeUser>::block_size();
-    let mut pad = Zeroizing::new([0u8; 128]);
-    let pad = &mut pad[..block];
-    let mut inner = Zeroizing::new([0u8; 64]);
-    let inner = &mut inner[..<D as Digest>::output_size()];
-
-    pad[..key.len()].copy_from_slice(key);
-    pad.iter_mut().for_each(|b| *b ^= 0x36);
-    digest(D::new(), &[&[&*pad], message].concat(), inner);
-    pad.iter_mut().for_each(|b| *b ^= 0x36 ^ 0x5c);
-    digest(D::new(), &[pad, inner], out);
+/// `out.len()` bytes of the hash of `parts`, continuing from the state `h`.
+fn digest<H: Hash>(mut h: H, parts: &[&[u8]], out: &mut [u8]) {
+    parts.iter().for_each(|p| h.update(p));
+    h.finalize_into(out);
 }
 
 /// SHA-256 and SHA-512 after PK.seed and the zeros that fill its block: every
@@ -133,11 +98,11 @@ impl Sha2Prefix {
     fn new(pk_seed: &[u8]) -> Self {
         let zeros = [0u8; 128];
         let mut short = Sha256::new();
-        Digest::update(&mut short, pk_seed);
-        Digest::update(&mut short, &zeros[..64 - pk_seed.len()]);
+        short.update(pk_seed);
+        short.update(&zeros[..64 - pk_seed.len()]);
         let mut long = Sha512::new();
-        Digest::update(&mut long, pk_seed);
-        Digest::update(&mut long, &zeros[..128 - pk_seed.len()]);
+        long.update(pk_seed);
+        long.update(&zeros[..128 - pk_seed.len()]);
         Self { short, long }
     }
 }

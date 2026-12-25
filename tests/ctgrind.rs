@@ -194,8 +194,8 @@ fn ml_dsa_has_no_secret_dependent_branch_or_index() {
 #[ignore = "run under valgrind"]
 fn slh_dsa_has_no_secret_dependent_branch_or_index() {
     // The code is the same for every set of a hash family, and slow under
-    // Valgrind. Valgrind hides SHA-NI, so the SHA-2 run checks the software
-    // fallback of the `sha2` crate.
+    // Valgrind. `hashes_have_no_secret_dependent_branch_or_index` covers
+    // SHA-512, which only the larger SHA-2 sets use.
     for ps in [
         slh_dsa::ParameterSet::SlhDsaShake128f,
         slh_dsa::ParameterSet::SlhDsaSha2_128f,
@@ -221,6 +221,54 @@ fn slh_dsa_has_no_secret_dependent_branch_or_index() {
         });
         assert_eq!(sign, 0, "{ps:?} signing");
     }
+}
+
+#[test]
+#[ignore = "run under valgrind"]
+fn hashes_have_no_secret_dependent_branch_or_index() {
+    use turtl::common::keccak::{Sha3_256, Sha3_384, Sha3_512, Shake128, Shake256};
+    use turtl::common::sha2::{self as t2, Hash};
+    // Lengths across a block boundary for every rate, fed in uneven pieces.
+    let key = [9u8; 100];
+    let msg: Vec<u8> = (0..300).map(|i| i as u8).collect();
+    fn sha2<H: Hash>(key: &[u8], msg: &[u8]) {
+        let mut out = [0u8; 64];
+        let mut h = H::new();
+        msg.chunks(37).for_each(|p| h.update(p));
+        h.finalize_into(&mut out[..H::OUTPUT]);
+        t2::hmac::<H>(key, &[msg], &mut out[..H::OUTPUT]);
+        t2::mgf1::<H>(&[key, msg], &mut out);
+        black_box(out);
+    }
+    let errs = errors(|| {
+        secret(&key);
+        sha2::<t2::Sha256>(&key[..64], &msg);
+        sha2::<t2::Sha384>(&key, &msg);
+        sha2::<t2::Sha512>(&key, &msg);
+        sha2::<t2::Sha512_256>(&key, &msg);
+        public(&key);
+    });
+    assert_eq!(errs, 0, "SHA-2");
+    let errs = errors(|| {
+        secret(&key);
+        black_box(Sha3_256::digest(&key));
+        black_box(Sha3_384::digest(&key));
+        black_box(Sha3_512::digest(&key));
+        let mut out = [0u8; 400];
+        let mut x = Shake128::shake128();
+        x.absorb(&key);
+        x.absorb(&msg);
+        x.squeeze(&mut out[..1]);
+        x.squeeze(&mut out[1..]);
+        let mut x = Shake256::shake256();
+        x.absorb(&msg[..3]);
+        x.absorb(&key);
+        x.squeeze(&mut out);
+        turtl::common::hash::kmac256(&key, &msg, b"custom", &mut out[..64]);
+        black_box(out);
+        public(&key);
+    });
+    assert_eq!(errs, 0, "Keccak");
 }
 
 /// Control: a branch on a secret must be reported, otherwise a passing result

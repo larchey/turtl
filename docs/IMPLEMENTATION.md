@@ -53,7 +53,7 @@ Pure signing builds `M' = 0 || |ctx| || ctx || M` in `dsa/sign.rs` / `dsa/verify
 | XMSS, hypertree (Alg. 9 to 13)         | `xmss_tree`, `hypertree_sign`, `hypertree_root`        |
 | FORS (Alg. 14 to 17)                   | `fors_sign`, `fors_public_key_from_signature`          |
 | SHAKE hash functions (§11.1)           | `Scheme::hash`, `Scheme::select`, `shake`              |
-| SHA-2 hash functions (§11.2)           | `Scheme::hash`, `Scheme::select`, `mgf1`, `hmac`       |
+| SHA-2 hash functions (§11.2)           | `Scheme::hash`, `Scheme::select`, `common::sha2::{mgf1, hmac}` |
 | Compressed address ADRSc (§11.2)       | `Address::compressed`                                  |
 
 `tree` computes a tree's root and authentication path in one pass, where the specification computes
@@ -127,6 +127,13 @@ SK.seed ‖ SK.prf ‖ PK.seed ‖ PK.root; importing one recomputes PK.root.
   secret data.
 - `common/packing.rs`: packing and unpacking of fixed-width coefficients.
 - `common/poly.rs`: `Polynomial` (256 `i32` coefficients, zeroized on drop).
-- `common/hash.rs`: SHA3-256/512 and SHAKE128/256 wrappers, plus incremental SHAKE contexts.
+- `common/keccak.rs`: Keccak-f[1600] and the sponge (FIPS 202): SHA3-256/384/512, SHAKE128/256,
+  and cSHAKE256 (SP 800-185) for KMAC. No table lookups or branches depend on the data; the state
+  is wiped on drop.
+- `common/sha2.rs`: SHA-256, SHA-384, SHA-512 and SHA-512/256 (FIPS 180-4), HMAC (RFC 2104) and
+  MGF1 (RFC 8017), for SLH-DSA's SHA-2 sets and the HashML-DSA/HashSLH-DSA pre-hashes. The state,
+  the block buffer and the message schedule are wiped.
+- `common/hash.rs`: the SHA-3 and SHAKE shapes ML-KEM and ML-DSA use, KMAC256, and incremental
+  SHAKE contexts.
 - `security/constant_time.rs`: branchless select/move/swap and slice equality.
 - `security/declassify.rs`: marks secret-derived values that may be revealed, for `tests/ctgrind.rs`.

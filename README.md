@@ -40,6 +40,8 @@ A pure-Rust implementation of NIST's post-quantum standards: **ML-KEM** (FIPS 20
   ([ADVERSARIAL.md](ADVERSARIAL.md))
 - `#![no_std]` with `alloc`; the operating system's random number generator is an optional
   (default) feature
+- Its own SHA-2 (SHA-256, SHA-384, SHA-512, SHA-512/256), SHA-3, SHAKE and cSHAKE, checked
+  against every NIST CAVP vector for them
 - `#![forbid(unsafe_code)]`
 
 ## Security
@@ -163,8 +165,8 @@ More complete programs live in [`examples/`](examples/README.md).
 | SLH-DSA-SHA2-256f  | 5                 | 64 B       | 128 B       | 49856 B   |
 
 SLH-DSA (`turtl::slh_dsa`) relies only on a hash function, not on lattices. Signing is much slower
-than with ML-DSA, above all with the `s` sets. The SHA-2 sets are the faster choice on processors
-with SHA instructions; each SHA-2 set has the same sizes as the SHAKE set of the same name.
+than with ML-DSA, above all with the `s` sets. The SHA-2 sets sign and verify about 1.5 times faster
+than the SHAKE sets; each SHA-2 set has the same sizes as the SHAKE set of the same name.
 
 ### Hybrid key exchange for TLS 1.3 (RFC 10024)
 
@@ -269,7 +271,7 @@ src/
 ├── dsa/            ML-DSA (FIPS 204): keys, sign/verify, Stamp helper
 │   └── internal/   KeyGen/Sign/Verify internals, encodings, sampling
 ├── slh_dsa/        SLH-DSA (FIPS 205): keys, sign/verify
-├── common/         NTT, polynomial arithmetic, constant-time reduction, SHA-3/SHAKE
+├── common/         NTT, polynomial arithmetic, constant-time reduction, SHA-2, SHA-3/SHAKE
 └── security/       constant-time helpers
 tests/              KAT, interop, negative, adversarial and timing tests
 fuzz/               libFuzzer targets (differential, vs. the reference crates)

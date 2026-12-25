@@ -26,12 +26,29 @@ All notable changes to this project are documented in this file. The format foll
   handshakes with Go's `crypto/tls` (the new `interop/` crate, run in CI), under Valgrind, by
   dudect and by a new fuzz target, `hybrid`.
 
+- `tests/hash_vectors.rs`: every NIST CAVP short-message, Monte Carlo and variable-output vector
+  for the hashes turtl implements, and differential tests against `sha2` and `sha3`. CI also
+  runs the long-message vectors, downloaded at pinned SHA-256 hashes.
+- A `hash` fuzz target, and a Valgrind test that hashes secret data with every hash.
+
 ### Changed
 
 - X-Wing uses turtl's own X25519. `x25519-dalek` is no longer a dependency (only a dev-dependency,
   to check against), so the `xwing` feature adds none. The Valgrind check no longer needs
   `--expensive-definedness-checks`, which was there only for a branch in `curve25519-dalek`; it
   now runs with Valgrind's defaults, clean at every optimization level.
+- SHA-2, SHA-3, SHAKE and cSHAKE are turtl's own code: Keccak-f[1600] and the sponge of FIPS 202,
+  cSHAKE256 of SP 800-185 (for KMAC), and SHA-256 and the SHA-512 family of FIPS 180-4, with HMAC
+  and MGF1 for SLH-DSA. `sha2` and `sha3` are no longer dependencies; they stay as
+  dev-dependencies to check against. Every state is wiped on drop. SHAKE is about twice as fast as
+  the `sha3` crate here, so the SLH-DSA SHAKE sets and ML-DSA signing take about half the time.
+  The SLH-DSA SHA-2 sets are slower than with the `sha2` crate: about 10–25% on a processor without
+  SHA instructions, and more on one with them, which the crate used. turtl's SHA-2 is portable
+  code, as SHA instructions and SIMD need `unsafe`, which turtl forbids. The SHA-2 sets are still
+  about 1.5 times faster than the SHAKE sets.
+- Debug builds optimize turtl at level 1 (debug assertions and overflow checks stay on), as
+  SLH-DSA's hashing is now part of the crate.
+
 
 ## [2.0.3] - 2026-12-21
 
