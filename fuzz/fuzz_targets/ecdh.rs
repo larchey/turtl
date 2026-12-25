@@ -1,5 +1,5 @@
 //! P-256 and P-384 against RustCrypto's independent `p256` and `p384`: both
-//! must accept the same secret keys and public key encodings, decode them to
+//! must accept the same secret keys and SEC 1 public key encodings, decode them to
 //! the same point, and compute the same shared secret. X25519 against
 //! `x25519-dalek`: the same public key and shared secret for any 32-byte
 //! scalar and u-coordinate, and turtl refuses exactly the all-zero results.
@@ -51,6 +51,13 @@ macro_rules! oracle {
             };
 
             let our_peer = PublicKey::from_sec1_bytes(&encoding);
+            // RustCrypto's sec1 crate also reads an x-only "compact" form
+            // (tag 0x05), which is not in SEC 1 or SP 800-56A. turtl must
+            // refuse it; there is nothing to compare.
+            if encoding.first() == Some(&0x05) {
+                assert!(our_peer.is_err(), "compact point accepted");
+                return;
+            }
             let their_peer = rc::PublicKey::from_sec1_bytes(&encoding);
             assert_eq!(our_peer.is_ok(), their_peer.is_ok(), "public key {}", hex(&encoding));
             let (Ok(our_peer), Ok(their_peer)) = (our_peer, their_peer) else {
