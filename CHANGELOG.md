@@ -33,6 +33,9 @@ All notable changes to this project are documented in this file. The format foll
 - A Valgrind test of writing and reading private keys as PEM, and cross-checks against the
   RustCrypto `pkcs8` crate (now a dev-dependency) in `tests/pkcs8.rs` and the `pkcs8` fuzz
   target.
+- An `xwing` fuzz target and adversarial test, which check X-Wing against a reference put
+  together from ML-KEM-768 (`fips203`), X25519 (`x25519-dalek`) and SHA-3 (`sha3`).
+- README examples for SLH-DSA and X-Wing, compiled and run as doctests.
 
 ### Changed
 
@@ -65,6 +68,8 @@ All notable changes to this project are documented in this file. The format foll
     `Error::InvalidParameterSet` for another algorithm, and `Error::InvalidPrivateKey` or
     `Error::InvalidPublicKey` for a key that fails its checks.
   - The `pkcs8` crate is no longer re-exported.
+- `Error::RandomnessError` documents that it is also what a bounded rejection-sampling loop
+  returns if it runs out of attempts.
 
 ## [2.0.3] - 2026-12-21
 

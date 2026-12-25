@@ -29,6 +29,11 @@ Each oracle reads its first input byte as the parameter-set selector and panics 
 - `slh_verify`: edits of the signature, public key, message or context of a genuine SLH-DSA
   signature, for every SHAKE set. The verdict must match the reference, and only the genuine input
   may verify.
+- `xwing`: attacker ciphertexts under a fixed key, and attacker public keys, raw or as edits of
+  genuine ones. The reference is put together from ML-KEM-768 (`fips203`), X25519
+  (`x25519-dalek`) and SHA-3 (`sha3`) as the draft describes. Secrets, ciphertexts and the
+  keys accepted must all match. `tests/adversarial.rs` runs the same oracle with the `xwing`
+  feature.
 
 `fuzz/fuzz_targets/ecdh.rs` checks P-256 and P-384 against RustCrypto's `p256` and `p384` crates
 in the same way:

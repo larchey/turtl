@@ -9,7 +9,7 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
-turtl = { path = "..", features = ["pkcs8", "ecdh"] }
+turtl = { path = "..", features = ["pkcs8", "ecdh", "xwing"] }
 # The reference for the pkcs8 target.
 pkcs8 = { version = "0.11.0", features = ["alloc", "pem"] }
 fips203 = "0.4"
@@ -21,7 +21,8 @@ rand_chacha_06 = { package = "rand_chacha", version = "0.3" }
 rustcrypto_p256 = { package = "p256", version = "0.14", default-features = false, features = ["arithmetic", "ecdh"] }
 rustcrypto_p384 = { package = "p384", version = "0.14", default-features = false, features = ["arithmetic", "ecdh"] }
 x25519-dalek = { version = "3.0.0", default-features = false }
-# References for the hash target.
+# References for the hash target; sha3 and x25519-dalek also make up the xwing
+# target's reference (tests/support/xwing_oracle.rs).
 sha2 = "0.11.3"
 sha3 = "0.10.9"
 
@@ -105,6 +106,13 @@ bench = false
 [[bin]]
 name = "hash"
 path = "fuzz_targets/hash.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "xwing"
+path = "fuzz_targets/xwing.rs"
 test = false
 doc = false
 bench = false
