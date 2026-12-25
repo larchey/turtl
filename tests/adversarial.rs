@@ -11,6 +11,9 @@
 
 #[path = "support/oracles.rs"]
 mod oracles;
+#[cfg(feature = "xwing")]
+#[path = "support/xwing_oracle.rs"]
+mod xwing_oracle;
 
 use fips203::traits::{Encaps as _, KeyGen as _, SerDes as _};
 use fips204::traits::{KeyGen as _, SerDes as _};
@@ -196,6 +199,37 @@ fn adversarial_slh_dsa() {
         // Too long a context
         assert!(!oracles::slh_verify(&[&[sel, 3][..], &[7; 256]].concat()));
     }
+}
+
+/// X-Wing against ML-KEM-768, X25519 and SHA-3 from other crates.
+#[cfg(feature = "xwing")]
+#[test]
+fn adversarial_xwing() {
+    let mut rng = rng(0x380);
+    let (pk, ct) = xwing_oracle::genuine();
+    assert!(xwing_oracle::xwing_decaps(ct));
+    assert!(xwing_oracle::xwing_encaps(&[&[0x55; 64][..], pk].concat()));
+    for _ in 0..iters() {
+        xwing_oracle::xwing_decaps(&mutate(&mut rng, ct));
+        let mut input = vec![0u8; 64];
+        rng.fill_bytes(&mut input);
+        input.extend_from_slice(&mutate(&mut rng, pk));
+        xwing_oracle::xwing_encaps(&input);
+    }
+    // The fuzz entry point must reach the algorithm from short inputs too.
+    let n = iters().max(48) * 4;
+    let mut reached = 0;
+    for i in 0..n {
+        let mut data = vec![0u8; rng.random_range(2..96)];
+        rng.fill_bytes(&mut data);
+        data[0] = (i % 4) as u8;
+        reached += xwing_oracle::fuzz_xwing(&data) as usize;
+    }
+    println!("xwing: reached {reached} of {n}");
+    assert!(
+        reached * 8 > n,
+        "only {reached} of {n} inputs reached X-Wing"
+    );
 }
 
 /// Guards against vacuous fuzzing: short random inputs, like those libFuzzer

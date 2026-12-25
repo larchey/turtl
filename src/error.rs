@@ -23,6 +23,9 @@ pub enum Error {
     /// - During key generation when generating random seeds
     /// - During encapsulation when generating random messages
     /// - During signature generation in hedged mode when generating random data
+    /// - If a rejection-sampling loop of ML-KEM or ML-DSA (matrix and secret sampling,
+    ///   or the signing loop) runs out of its bounded number of attempts. The bounds make this practically impossible; they exist so that no
+    ///   rejection loop can run forever.
     RandomnessError,
 
     /// Invalid public key provided.

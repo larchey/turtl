@@ -127,6 +127,38 @@ fn main() -> turtl::Result<()> {
 }
 ```
 
+### Hash-based signatures (SLH-DSA)
+
+```rust
+use turtl::slh_dsa::{sign, verify, KeyPair, ParameterSet, SigningMode};
+
+fn main() -> turtl::Result<()> {
+    // The `f` sets sign faster; the `s` sets make smaller signatures.
+    let keypair = KeyPair::generate(ParameterSet::SlhDsaShake128f)?;
+    let message = b"This is a test message";
+    let signature = sign(&keypair.private_key(), message, b"", SigningMode::Hedged)?;
+    assert!(verify(&keypair.public_key(), message, &signature, b"")?);
+    Ok(())
+}
+```
+
+### Hybrid key encapsulation (X-Wing, `xwing` feature)
+
+```rust
+# #[cfg(feature = "xwing")]
+# fn main() -> turtl::Result<()> {
+use turtl::xwing::{decapsulate, encapsulate, KeyPair};
+
+let keypair = KeyPair::generate()?;
+let (ciphertext, sender_secret) = encapsulate(&keypair.public_key())?;
+let receiver_secret = decapsulate(&keypair.private_key(), &ciphertext)?;
+assert_eq!(sender_secret, receiver_secret);
+# Ok(())
+# }
+# #[cfg(not(feature = "xwing"))]
+# fn main() {}
+```
+
 More complete programs live in [`examples/`](examples/README.md).
 
 ## Parameter Sets

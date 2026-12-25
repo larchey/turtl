@@ -53,15 +53,15 @@ jobs:
           TURTL_ADV_ITERS: ${{ github.event.inputs.differential_iters || (github.event_name == 'pull_request' && '500') || '5000' }}
           TURTL_ADV_SEED: ${{ github.run_id }}
         run: |
-          echo "Reproduce with: TURTL_ADV_SEED=$TURTL_ADV_SEED TURTL_ADV_ITERS=$TURTL_ADV_ITERS cargo test --release --test adversarial"
-          cargo test --release --test adversarial
+          echo "Reproduce with: TURTL_ADV_SEED=$TURTL_ADV_SEED TURTL_ADV_ITERS=$TURTL_ADV_ITERS cargo test --release --features xwing --test adversarial"
+          cargo test --release --features xwing --test adversarial
 
   fuzz:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        target: [kem_decaps, kem_encaps, kem_dk, dsa_verify, dsa_pk, dsa_sk, slh_verify, pkcs8, ecdh, hybrid, hash]
+        target: [kem_decaps, kem_encaps, kem_dk, dsa_verify, dsa_pk, dsa_sk, slh_verify, pkcs8, ecdh, hybrid, hash, xwing]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
