@@ -6,6 +6,8 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-25
+
 ### Added
 
 - `ecdh`: classical P-256 and P-384 (secp256r1, secp384r1) key generation, SEC 1 public key
