@@ -590,7 +590,7 @@ fn pem_decode(label: &str, pem: &str) -> Result<Zeroizing<Vec<u8>>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use alloc::format;
+    use alloc::{format, vec};
 
     #[test]
     fn base64_alphabet() {
@@ -653,5 +653,49 @@ mod tests {
         ] {
             assert!(Reader::new(bad).next().is_err(), "{bad:02x?}");
         }
+        // A leading zero in a long-form length, with all the contents there.
+        let mut padded = vec![4, 0x82, 0, 0x80];
+        padded.resize(4 + 0x80, 0);
+        assert!(Reader::new(&padded).next().is_err());
+    }
+
+    #[test]
+    fn choice_rejects_trailing_data() {
+        let both = Choice::Both {
+            seed: &[1, 2],
+            expanded: &[3, 4, 5],
+        }
+        .encode();
+        assert!(Choice::decode(&both, 2, 3).is_ok());
+        // A third element inside the SEQUENCE, with the length fixed up.
+        let mut extra = both.to_vec();
+        extra[1] += 2;
+        extra.extend_from_slice(&[OCTET_STRING, 0]);
+        assert!(Choice::decode(&extra, 2, 3).is_err());
+        // And trailing data after it.
+        let mut after = both.to_vec();
+        after.push(0);
+        assert!(Choice::decode(&after, 2, 3).is_err());
+    }
+
+    #[test]
+    fn pem_line_breaks_are_checked() {
+        let der = [7u8; 100];
+        let pem = pem_encode("PUBLIC KEY", &der);
+        let crlf = pem.replace('\n', "\r\n");
+        // The break after the first body line, swapped for another character
+        // of the same length, so only the break check can reject it.
+        let at = "-----BEGIN PUBLIC KEY-----\n".len() + 64;
+        let mut bad = pem.as_bytes().to_vec();
+        assert_eq!(bad[at], b'\n');
+        bad[at] = b'A';
+        let bad = String::from_utf8(bad).unwrap();
+        assert!(pem_decode("PUBLIC KEY", &bad).is_err());
+        let at = "-----BEGIN PUBLIC KEY-----\r\n".len() + 64;
+        let mut bad = crlf.as_bytes().to_vec();
+        assert_eq!(&bad[at..at + 2], b"\r\n");
+        bad[at] = b'\n';
+        let bad = String::from_utf8(bad).unwrap();
+        assert!(pem_decode("PUBLIC KEY", &bad).is_err());
     }
 }
