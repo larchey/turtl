@@ -3,7 +3,7 @@ name = "turtl"
 version = "2.0.3"
 edition = "2021"
 authors = ["Charlock LLC"]
-description = "Pure-Rust post-quantum cryptography: ML-KEM (FIPS 203), ML-DSA (FIPS 204), SLH-DSA (FIPS 205) and the X-Wing hybrid KEM"
+description = "Pure-Rust post-quantum cryptography: ML-KEM (FIPS 203), ML-DSA (FIPS 204), SLH-DSA (FIPS 205), the TLS 1.3 hybrid key exchanges and the X-Wing hybrid KEM"
 repository = "https://github.com/larchey/turtl"
 license = "MIT OR Apache-2.0"
 readme = "README.md"
@@ -32,7 +32,7 @@ std = ["getrandom"]
 # number generator, through the `getrandom` crate. Without it, use the
 # `*_with_rng` functions, or the deterministic ones.
 getrandom = ["dep:getrandom"]
-# Classical ECDH on P-256 and P-384, written in turtl. Not post-quantum safe:
+# Classical ECDH on P-256, P-384 and X25519, written in turtl. Not post-quantum safe:
 # for hybrids with ML-KEM and for peers that offer nothing else.
 ecdh = []
 # X-Wing hybrid KEM (draft-connolly-cfrg-xwing-kem-11). Off by default while the draft is open.
