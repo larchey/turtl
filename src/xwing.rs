@@ -29,13 +29,12 @@
 //!   constant-time. As in the draft, an all-zero X25519 result is not
 //!   rejected: the combiner still hashes in the ML-KEM secret.
 
+use crate::common::keccak::{Sha3_256, Shake256};
 use crate::ecc::x25519::{x25519, BASEPOINT};
 use crate::kem::{self, ParameterSet::MlKem768, SharedSecret};
 use crate::{Error, Result};
 use alloc::vec::Vec;
 use rand_core::TryCryptoRng;
-use sha3::digest::{ExtendableOutput, Update, XofReader};
-use sha3::{Digest, Sha3_256, Shake256};
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 /// Size of a private key (the seed) in bytes.
@@ -139,9 +138,9 @@ impl PrivateKey {
     /// X25519 scalar, 32 bytes each.
     fn expand(seed: &[u8; 32]) -> Result<Self> {
         let mut expanded = Zeroizing::new([0u8; 96]);
-        let mut shake = Shake256::default();
-        shake.update(seed);
-        shake.finalize_xof().read(expanded.as_mut());
+        let mut shake = Shake256::shake256();
+        shake.absorb(seed);
+        shake.squeeze(expanded.as_mut());
         let part = |i: usize| -> Zeroizing<[u8; 32]> {
             Zeroizing::new(expanded[32 * i..32 * (i + 1)].try_into().expect("32 bytes"))
         };
@@ -235,10 +234,9 @@ impl Ciphertext {
 fn combiner(ss_m: &SharedSecret, ss_x: &[u8; 32], ct_x: &[u8], pk_x: &[u8]) -> SharedSecret {
     let mut hash = Sha3_256::new();
     for part in [&ss_m.as_bytes()[..], ss_x, ct_x, pk_x, LABEL] {
-        Digest::update(&mut hash, part);
+        hash.update(part);
     }
-    let mut out = Zeroizing::new([0u8; 32]);
-    out.copy_from_slice(&hash.finalize());
+    let out = Zeroizing::new(hash.finalize());
     SharedSecret::new(*out)
 }
 

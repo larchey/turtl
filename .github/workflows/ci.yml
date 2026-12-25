@@ -53,6 +53,24 @@ jobs:
         env:
           TURTL_WYCHEPROOF_DIR: ${{ github.workspace }}/wycheproof/testvectors_v1
         run: cargo test --release --all-features --test wycheproof -- --ignored --nocapture
+      - name: Fetch the NIST CAVP long-message hash vectors
+        run: |
+          set -euo pipefail
+          base=https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Algorithm-Validation-Program/documents
+          mkdir -p cavp && cd cavp
+          curl -fsSL --retry 3 -O "$base/shs/shabytetestvectors.zip"
+          curl -fsSL --retry 3 -O "$base/sha3/sha-3bytetestvectors.zip"
+          curl -fsSL --retry 3 -O "$base/sha3/shakebytetestvectors.zip"
+          sha256sum -c - <<'SUMS'
+          929ef80b7b3418aca026643f6f248815913b60e01741a44bba9e118067f4c9b8  shabytetestvectors.zip
+          cd07701af2e47f5cc889d642528b4bf11f8b6eb55797c7307a96828ed8d8fc8c  sha-3bytetestvectors.zip
+          debfebc3157b3ceea002b84ca38476420389a3bf7e97dc5f53ea4689a16de4c7  shakebytetestvectors.zip
+          SUMS
+          for z in *.zip; do unzip -q -d "${z%.zip}" "$z"; done
+      - name: NIST CAVP long messages
+        env:
+          TURTL_CAVP_DIR: ${{ github.workspace }}/cavp
+        run: cargo test --release --test hash_vectors -- --ignored --nocapture
 
   # The same suite on 64-bit ARM, on a 32-bit CPU and on a big-endian one.
   platforms:

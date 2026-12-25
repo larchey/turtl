@@ -6,7 +6,7 @@
 use crate::common::ntt::NTTType;
 use crate::common::packing::{pack, unpack};
 use crate::common::reduce::{reduce, Q_DSA};
-use crate::common::{hash, ntt::NTTContext, poly::Polynomial};
+use crate::common::{hash, keccak, ntt::NTTContext, poly::Polynomial, sha2};
 use crate::dsa::{HashFunction, ParameterSet, PrivateKey, PublicKey};
 use crate::error::{Error, Result};
 use crate::security::declassify::{declassify, declassify_slice};
@@ -505,11 +505,11 @@ pub(crate) fn prehash_message(
         // FIPS 204: SHAKE128 with 256-bit output, SHAKE256 with 512-bit output.
         HashFunction::SHAKE128 => hash::shake128(message, 32),
         HashFunction::SHAKE256 => hash::shake256(message, 64),
-        HashFunction::SHA2_256 => <sha2::Sha256 as sha2::Digest>::digest(message).to_vec(),
-        HashFunction::SHA2_384 => <sha2::Sha384 as sha2::Digest>::digest(message).to_vec(),
-        HashFunction::SHA2_512 => <sha2::Sha512 as sha2::Digest>::digest(message).to_vec(),
-        HashFunction::SHA2_512_256 => <sha2::Sha512_256 as sha2::Digest>::digest(message).to_vec(),
-        HashFunction::SHA3_384 => <sha3::Sha3_384 as sha3::Digest>::digest(message).to_vec(),
+        HashFunction::SHA2_256 => sha2::digest::<sha2::Sha256>(&[message]),
+        HashFunction::SHA2_384 => sha2::digest::<sha2::Sha384>(&[message]),
+        HashFunction::SHA2_512 => sha2::digest::<sha2::Sha512>(&[message]),
+        HashFunction::SHA2_512_256 => sha2::digest::<sha2::Sha512_256>(&[message]),
+        HashFunction::SHA3_384 => keccak::Sha3_384::digest(message).to_vec(),
     };
 
     let mut m_prime = Vec::with_capacity(2 + context.len() + oid.len() + digest.len());

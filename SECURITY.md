@@ -50,15 +50,19 @@ turtl is checked against the `fips203`, `fips204` and `fips205` reference implem
   makes the handshake test fail.
 - **Interoperability** (`tests/fips_interop.rs`): each implementation encapsulates to and
   verifies signatures from the other, including SHAKE128 HashML-DSA.
+- **Hashes** (`tests/hash_vectors.rs`): turtl's own SHA-256, SHA-384, SHA-512, SHA-512/256,
+  SHA3-256/384/512 and SHAKE128/256 pass every NIST CAVP short-message, long-message, Monte Carlo
+  and variable-output vector for them, and match the RustCrypto `sha2` and `sha3` crates
+  (dev-dependencies) for every length up to 400 bytes fed in pieces of every awkward size, and
+  for cSHAKE256 with assorted names and customizations.
 - **Adversarial differential testing** (`tests/adversarial.rs`, `fuzz/`): attacker-controlled
   ciphertexts, keys and signatures must get the same result from turtl as from the reference.
   See [ADVERSARIAL.md](ADVERSARIAL.md).
 
 ### Dependencies
 
-Runtime dependencies are `sha3`, `sha2` (SLH-DSA SHA-2 sets), `rand_core` (generator traits),
-`getrandom` (the OS generator, with the default `std` feature) and `zeroize`, plus
-`pkcs8` (with `der`, `spki`, `const-oid`,
+Runtime dependencies are `rand_core` (generator traits), `getrandom` (the OS generator, with
+the default `std` feature) and `zeroize`, plus `pkcs8` (with `der`, `spki`, `const-oid`,
 `pem-rfc7468` and `base64ct`) with the optional `pkcs8` feature. CI runs `cargo audit` against the
 RustSec advisory database on every change and daily, and checks packaging with `--locked`.
 

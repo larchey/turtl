@@ -23,6 +23,9 @@ Each oracle reads its first input byte as the parameter-set selector and panics 
   match the reference, and a well-sized signature must never produce `Err`.
 - `dsa_pk`, `dsa_sk`: attacker public/private keys. Behaviour must match the reference,
   which like turtl rejects private keys with s1/s2 out of range.
+- `hash` (`fuzz/fuzz_targets/hash.rs`): arbitrary messages, fed in arbitrary pieces, through
+  turtl's SHA-2, SHA-3, SHAKE and cSHAKE. Every digest and output must equal the RustCrypto
+  `sha2`/`sha3` crates'.
 - `slh_verify`: edits of the signature, public key, message or context of a genuine SLH-DSA
   signature, for every SHAKE set. The verdict must match the reference, and only the genuine input
   may verify.

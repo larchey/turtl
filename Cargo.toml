@@ -10,7 +10,7 @@ readme = "README.md"
 rust-version = "1.88"
 # The ACVP vectors (2 MB) stay in the repository; every other test ships and passes
 # from the packaged crate.
-exclude = [".github/", "fuzz/", "interop/", "CLAUDE.md", "rust-toolchain.toml", "tests/acvp.rs", "tests/data/acvp.txt", "tests/wycheproof.rs", "tests/ctgrind.rs"]
+exclude = [".github/", "fuzz/", "interop/", "CLAUDE.md", "rust-toolchain.toml", "tests/acvp.rs", "tests/data/acvp.txt", "tests/wycheproof.rs", "tests/ctgrind.rs", "tests/hash_vectors.rs", "tests/data/cavp/"]
 keywords = ["cryptography", "post-quantum", "lattice", "kem", "signature"]
 categories = ["cryptography", "no-std"]
 
@@ -21,8 +21,6 @@ rustdoc-args = ["--cfg", "docsrs"]
 [dependencies]
 rand_core = { version = "0.10.1", default-features = false }
 getrandom = { version = "0.4.4", default-features = false, features = ["sys_rng"], optional = true }
-sha3 = { version = "0.10.9", default-features = false, features = ["zeroize"] }
-sha2 = { version = "0.11.3", default-features = false, features = ["zeroize"] }
 pkcs8 = { version = "0.11.0", features = ["alloc", "pem"], optional = true }
 zeroize = "1.8"
 
@@ -61,9 +59,16 @@ rustcrypto_p384 = { package = "p384", version = "0.14", default-features = false
 x25519-dalek = { version = "3.0.0", default-features = false }
 # Arbitrary-precision arithmetic, to check the field arithmetic.
 num-bigint = "0.4.3"
+# Reference hashes for the differential tests of the in-house SHA-2 and SHA-3.
+sha2 = "0.11.3"
+sha3 = "0.10.9"
 
-# Optimize the dependencies, not turtl: SLH-DSA makes millions of hash calls, so
-# its tests take minutes without this.
+# SLH-DSA makes millions of hash calls, so its tests take a very long time
+# unoptimized. Optimize the dependencies fully and turtl lightly: debug
+# assertions and overflow checks stay on.
+[profile.dev]
+opt-level = 1
+
 [profile.dev.package."*"]
 opt-level = 3
 

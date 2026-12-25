@@ -1,13 +1,10 @@
 //! Hash function wrappers for ML-KEM and ML-DSA.
 //!
-//! This module provides wrappers around SHAKE and SHA3 hash functions
-//! used in both ML-KEM and ML-DSA algorithms.
+//! Thin wrappers over the in-house SHA-3, SHAKE and cSHAKE of
+//! [`keccak`](super::keccak), in the shapes ML-KEM and ML-DSA use.
 
+use super::keccak::{self, Sha3_256, Sha3_512, Shake128, Shake256};
 use alloc::{vec, vec::Vec};
-use sha3::{
-    digest::{ExtendableOutput, Update, XofReader},
-    Digest, Sha3_256, Sha3_512, Shake128, Shake256,
-};
 use zeroize::Zeroizing;
 
 /// Bytes that SHAKE128 produces per permutation
@@ -30,42 +27,30 @@ pub enum HashFunction {
 
 /// Wrapper for SHAKE256 extendable-output function
 pub fn shake256(input: &[u8], output_len: usize) -> Vec<u8> {
-    let mut hasher = Shake256::default();
-    Update::update(&mut hasher, input);
-    let mut reader = hasher.finalize_xof();
+    let mut hasher = Shake256::shake256();
+    hasher.absorb(input);
     let mut output = vec![0u8; output_len];
-    reader.read(&mut output);
+    hasher.squeeze(&mut output);
     output
 }
 
 /// Wrapper for SHAKE128 extendable-output function
 pub fn shake128(input: &[u8], output_len: usize) -> Vec<u8> {
-    let mut hasher = Shake128::default();
-    Update::update(&mut hasher, input);
-    let mut reader = hasher.finalize_xof();
+    let mut hasher = Shake128::shake128();
+    hasher.absorb(input);
     let mut output = vec![0u8; output_len];
-    reader.read(&mut output);
+    hasher.squeeze(&mut output);
     output
 }
 
 /// Wrapper for SHA3-256 hash function
 pub fn sha3_256(input: &[u8]) -> [u8; 32] {
-    let mut hasher = Sha3_256::new();
-    Update::update(&mut hasher, input);
-    let result = hasher.finalize();
-    let mut output = [0u8; 32];
-    output.copy_from_slice(&result);
-    output
+    Sha3_256::digest(input)
 }
 
 /// Wrapper for SHA3-512 hash function
 pub fn sha3_512(input: &[u8]) -> [u8; 64] {
-    let mut hasher = Sha3_512::new();
-    Update::update(&mut hasher, input);
-    let result = hasher.finalize();
-    let mut output = [0u8; 64];
-    output.copy_from_slice(&result);
-    output
+    Sha3_512::digest(input)
 }
 
 /// Generate two 32-byte outputs from a single input using SHA3-512
@@ -87,141 +72,76 @@ pub fn h_function(input: &[u8], output_len: usize) -> Vec<u8> {
     shake256(input, output_len)
 }
 
-/// SHAKE256 context for incremental operations
-pub struct SHAKE256Context {
-    inner: Shake256,
-    reader: Option<sha3::Shake256Reader>,
-}
+macro_rules! shake_context {
+    ($(#[$doc:meta])* $name:ident, $sponge:ty, $new:ident) => {
+        $(#[$doc])*
+        ///
+        /// Absorb everything, then squeeze: absorbing after the first squeeze
+        /// panics.
+        pub struct $name($sponge);
 
-impl SHAKE256Context {
-    /// Initialize a new SHAKE256 context
-    pub fn init() -> Self {
-        Self {
-            inner: Shake256::default(),
-            reader: None,
+        impl $name {
+            /// Initialize a new context
+            pub fn init() -> Self {
+                Self(<$sponge>::$new())
+            }
+
+            /// Absorb input data
+            pub fn absorb(&mut self, input: &[u8]) {
+                self.0.absorb(input);
+            }
+
+            /// Squeeze output bytes
+            ///
+            /// The output is wiped on drop, since callers sample secrets from it.
+            pub fn squeeze(&mut self, output_len: usize) -> Zeroizing<Vec<u8>> {
+                let mut output = Zeroizing::new(vec![0u8; output_len]);
+                self.squeeze_into(&mut output);
+                output
+            }
+
+            /// Fill `output` with the next output bytes
+            pub fn squeeze_into(&mut self, output: &mut [u8]) {
+                self.0.squeeze(output);
+            }
         }
-    }
-
-    /// Absorb input data
-    pub fn absorb(&mut self, input: &[u8]) {
-        self.inner.update(input);
-    }
-
-    /// Squeeze output bytes
-    ///
-    /// The output is wiped on drop, since callers sample secrets from it.
-    pub fn squeeze(&mut self, output_len: usize) -> Zeroizing<Vec<u8>> {
-        let mut output = Zeroizing::new(vec![0u8; output_len]);
-        self.squeeze_into(&mut output);
-        output
-    }
-
-    /// Fill `output` with the next output bytes
-    pub fn squeeze_into(&mut self, output: &mut [u8]) {
-        // Finalize on first squeeze, then reuse reader to advance state
-        let inner = &mut self.inner;
-        self.reader
-            .get_or_insert_with(|| core::mem::take(inner).finalize_xof())
-            .read(output);
-    }
+    };
 }
 
-/// SHAKE128 context for incremental operations
-pub struct SHAKE128Context {
-    inner: Shake128,
-    reader: Option<sha3::Shake128Reader>,
-}
-
-impl SHAKE128Context {
-    /// Initialize a new SHAKE128 context
-    pub fn init() -> Self {
-        Self {
-            inner: Shake128::default(),
-            reader: None,
-        }
-    }
-
-    /// Absorb input data
-    pub fn absorb(&mut self, input: &[u8]) {
-        self.inner.update(input);
-    }
-
-    /// Squeeze output bytes
-    ///
-    /// The output is wiped on drop, since callers sample secrets from it.
-    pub fn squeeze(&mut self, output_len: usize) -> Zeroizing<Vec<u8>> {
-        let mut output = Zeroizing::new(vec![0u8; output_len]);
-        self.squeeze_into(&mut output);
-        output
-    }
-
-    /// Fill `output` with the next output bytes
-    pub fn squeeze_into(&mut self, output: &mut [u8]) {
-        // Finalize on first squeeze, then reuse reader to advance state
-        let inner = &mut self.inner;
-        self.reader
-            .get_or_insert_with(|| core::mem::take(inner).finalize_xof())
-            .read(output);
-    }
-}
-
-/// `left_encode(x)` of NIST SP 800-185 §2.3.1: the byte count, then `x`
-/// big-endian in that many bytes (at least one). Returns the buffer and the
-/// length used.
-fn left_encode(x: u64) -> ([u8; 9], usize) {
-    let n = (8 - (x.leading_zeros() as usize / 8)).max(1);
-    let mut out = [0u8; 9];
-    out[0] = n as u8;
-    out[1..=n].copy_from_slice(&x.to_be_bytes()[8 - n..]);
-    (out, n + 1)
-}
-
-/// `right_encode(x)` of NIST SP 800-185 §2.3.1: `x` big-endian in as few bytes
-/// as hold it (at least one), then the byte count.
-fn right_encode(x: u64) -> ([u8; 9], usize) {
-    let n = (8 - (x.leading_zeros() as usize / 8)).max(1);
-    let mut out = [0u8; 9];
-    out[..n].copy_from_slice(&x.to_be_bytes()[8 - n..]);
-    out[n] = n as u8;
-    (out, n + 1)
-}
-
-/// Bit length of `bytes` bytes, as SP 800-185 encodes lengths.
-fn bits(bytes: usize) -> u64 {
-    (bytes as u64)
-        .checked_mul(8)
-        .expect("lengths fit in 2^61 bytes")
-}
+shake_context!(
+    /// SHAKE256 context for incremental operations
+    SHAKE256Context,
+    Shake256,
+    shake256
+);
+shake_context!(
+    /// SHAKE128 context for incremental operations
+    SHAKE128Context,
+    Shake128,
+    shake128
+);
 
 /// KMAC256 of NIST SP 800-185 §4.3, filling `out` (so L is `8 * out.len()`):
 ///
 /// cSHAKE256(bytepad(encode_string(K), 136) || X || right_encode(L), L, "KMAC", S)
 pub fn kmac256(key: &[u8], data: &[u8], customization: &[u8], out: &mut [u8]) {
-    let mut xof = sha3::CShake256::from_core(sha3::CShake256Core::new_with_function_name(
-        b"KMAC",
-        customization,
-    ));
+    let mut xof = Shake256::cshake256(b"KMAC", customization);
     // bytepad(encode_string(K), 136): left_encode(136) || left_encode(len(K)) || K,
     // then zeros to a multiple of the rate.
-    let (w, w_len) = left_encode(SHAKE256_RATE as u64);
-    let (k_len, k_len_len) = left_encode(bits(key.len()));
-    Update::update(&mut xof, &w[..w_len]);
-    Update::update(&mut xof, &k_len[..k_len_len]);
-    Update::update(&mut xof, key);
-    let written = w_len + k_len_len + key.len();
-    let zeros = [0u8; SHAKE256_RATE];
-    Update::update(
-        &mut xof,
-        &zeros[..(SHAKE256_RATE - written % SHAKE256_RATE) % SHAKE256_RATE],
-    );
-    Update::update(&mut xof, data);
-    let (l, l_len) = right_encode(bits(out.len()));
-    Update::update(&mut xof, &l[..l_len]);
-    xof.finalize_xof().read(out);
+    let written = xof.absorb_left_encoded(SHAKE256_RATE as u64)
+        + xof.absorb_left_encoded(keccak::bits(key.len()))
+        + key.len();
+    xof.absorb(key);
+    xof.absorb(&[0u8; SHAKE256_RATE][..(SHAKE256_RATE - written % SHAKE256_RATE) % SHAKE256_RATE]);
+    xof.absorb(data);
+    let (l, l_len) = keccak::right_encode(keccak::bits(out.len()));
+    xof.absorb(&l[..l_len]);
+    xof.squeeze(out);
 }
 
 #[cfg(test)]
 mod tests {
+    use super::keccak::{left_encode, right_encode};
     use super::*;
 
     fn hex(s: &str) -> Vec<u8> {
