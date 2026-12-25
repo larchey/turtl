@@ -365,8 +365,7 @@ pub fn verify(
 ///
 /// Prefer [`sign`], which does not depend on the collision resistance of a hash
 /// function. The hash must be at least as strong as the parameter set (FIPS 205
-/// Section 10.2.2), which is not enforced: use SHA3-512 or SHAKE256 with the 192
-/// and 256 sets.
+/// Section 10.2.2); a weaker one is refused with `Error::HashTooWeak`.
 ///
 /// # Errors
 ///

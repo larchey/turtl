@@ -51,9 +51,11 @@ an independent audit, and it has no power/EM countermeasures), and how to report
 
 ## Installation
 
+turtl is not on crates.io. Depend on a release tag from GitHub:
+
 ```toml
 [dependencies]
-turtl = "2"
+turtl = { git = "https://github.com/larchey/turtl", tag = "v3.0.0" }
 ```
 
 Optional features: `xwing` (the X-Wing hybrid KEM), `ecdh` (classical P-256, P-384 and X25519
@@ -66,7 +68,7 @@ system's random number generator, through `getrandom`, for `generate`, `encapsul
 signing. On a target without one, turn the default features off and pass a generator:
 
 ```toml
-turtl = { version = "2", default-features = false }
+turtl = { git = "https://github.com/larchey/turtl", tag = "v3.0.0", default-features = false }
 ```
 
 ```rust,ignore
@@ -232,13 +234,14 @@ fn main() -> turtl::Result<()> {
 
 | Scheme | Security Category | Public Key | Private Key | Ciphertext | Shared Secret |
 |--------|-------------------|------------|-------------|------------|---------------|
-| X-Wing | 3                 | 1216 B     | 32 B        | 1120 B     | 32 B          |
+| X-Wing | 1                 | 1216 B     | 32 B        | 1120 B     | 32 B          |
 
 X-Wing (`turtl::xwing`) is a hybrid: its shared secret holds as long as ML-KEM-768 or X25519 does.
+The draft aims for category 1 (128 bits); it uses ML-KEM-768 rather than ML-KEM-512 for margin.
 It follows draft-connolly-cfrg-xwing-kem-11, which is not yet an RFC, so it is off by default:
 
 ```toml
-turtl = { version = "2", features = ["xwing"] }
+turtl = { git = "https://github.com/larchey/turtl", tag = "v3.0.0", features = ["xwing"] }
 ```
 
 ### Classical ECDH (`ecdh` feature)
