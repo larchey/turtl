@@ -42,6 +42,12 @@ turtl is checked against the `fips203`, `fips204` and `fips205` reference implem
   twist, low-order and non-canonical cases too); and agreement with `x25519-dalek` on random inputs
   and on edge-case scalars and u-coordinates (around p and 2^255, the points of small order). X-Wing
   also passes its draft's vectors on top of it.
+- **RFC 10024 hybrids** (`tests/hybrid.rs`, `interop/`): in both roles against independent
+  implementations (`fips203`, `x25519-dalek`, RustCrypto's `p256` and `p384`), with the wire layout
+  written out from the RFC; every required check (ML-KEM key check, point validation, all-zero
+  X25519, lengths); and full TLS 1.3 handshakes between rustls running turtl's key exchange and
+  Go's `crypto/tls`, turtl as client and as server, for all three groups. A planted byte-order bug
+  makes the handshake test fail.
 - **Interoperability** (`tests/fips_interop.rs`): each implementation encapsulates to and
   verifies signatures from the other, including SHAKE128 HashML-DSA.
 - **Adversarial differential testing** (`tests/adversarial.rs`, `fuzz/`): attacker-controlled
@@ -73,6 +79,10 @@ RustSec advisory database on every change and daily, and checks packaging with `
   identity. With cofactor 1 this also rules out small-subgroup points.
 - `ecdh::p256::SecretKey::from_bytes` and the same for P-384: exactly 32 or 48 bytes, with
   1 ≤ d < n.
+- `hybrid::PublicKey::new` (a client's key share): exact length, the ML-KEM check of FIPS 203
+  §7.2, and full validation of a P-256 or P-384 point, which must be uncompressed.
+  `hybrid::decapsulate` validates the server's point the same way (`Error::InvalidCiphertext`),
+  and both sides refuse an all-zero X25519 result, as RFC 10024 §4 requires.
 - `ecdh::x25519`: keys must be 32 bytes; every 32-byte string is a key, as RFC 7748 requires.
   `diffie_hellman` refuses an all-zero result (a peer key of small order) with
   `Error::InvalidPublicKey`, the check RFC 8446 §7.4.2 makes mandatory. X-Wing leaves this check
@@ -101,7 +111,8 @@ RustSec advisory database on every change and daily, and checks packaging with `
   control that the harness must detect. The nightly adversarial workflow runs them. It also covers
   ML-DSA-65: loading a private key, and signing with different secrets.
 - `tests/ctgrind.rs` runs key generation, key loading, encapsulation and decapsulation under Valgrind with the secrets
-  marked as undefined, and the same for ML-DSA and SLH-DSA, X-Wing, P-256, P-384 and X25519 public keys and ECDH, and PKCS #8 key
+  marked as undefined, and the same for ML-DSA and SLH-DSA, X-Wing, the three RFC 10024 hybrids (with every secret drawn from a generator whose output is
+  marked), P-256, P-384 and X25519 public keys and ECDH, and PKCS #8 key
   import. CI fails if the compiled code has a branch or a
   memory index that depends on them, on x86-64 at four optimization levels and on 64-bit ARM at two.
   Values that the algorithms reveal are marked in the source with `declassify`.

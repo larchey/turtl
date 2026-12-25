@@ -140,6 +140,19 @@ jobs:
           cargo +1.88 test --release --all-features
           cargo +1.88 build --lib --no-default-features --features xwing,pkcs8,ecdh
 
+  tls-interop:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
+      # Go 1.26 is the first with all three RFC 10024 groups in crypto/tls.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.26"
+          cache: false
+      - name: TLS 1.3 handshakes with the hybrids against Go's crypto/tls
+        run: cargo test --locked --manifest-path interop/Cargo.toml
+
   audit:
     runs-on: ubuntu-latest
     steps:
@@ -149,7 +162,8 @@ jobs:
         run: cargo install cargo-audit --locked
       - name: Check dependencies against the RustSec advisory database
         run: |
-          # The fuzz lockfile is audited too, so it must be current: --locked
-          # fails if a dependency change left it behind.
+          # The fuzz and interop lockfiles are audited too, so they must be
+          # current: --locked fails if a dependency change left one behind.
           cargo metadata --locked --format-version 1 --manifest-path fuzz/Cargo.toml > /dev/null
-          cargo audit && cargo audit -f fuzz/Cargo.lock
+          cargo metadata --locked --format-version 1 --manifest-path interop/Cargo.toml > /dev/null
+          cargo audit && cargo audit -f fuzz/Cargo.lock && cargo audit -f interop/Cargo.lock

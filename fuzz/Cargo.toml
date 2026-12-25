@@ -89,3 +89,10 @@ path = "fuzz_targets/ecdh.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "hybrid"
+path = "fuzz_targets/hybrid.rs"
+test = false
+doc = false
+bench = false

@@ -362,3 +362,32 @@ fn x25519_sparse_vs_dense_secret() {
     );
     check("X25519 sparse/dense secret", t);
 }
+
+/// Hybrid decapsulation of a valid vs. a tampered ciphertext (the ML-KEM
+/// half rejected implicitly), for X25519MLKEM768 and SecP384r1MLKEM1024.
+#[test]
+#[ignore]
+fn hybrid_decapsulation_valid_vs_rejected() {
+    use turtl::hybrid::{decapsulate, encapsulate, Ciphertext, Group, KeyPair};
+    for group in [Group::X25519MlKem768, Group::SecP384r1MlKem1024] {
+        let keys = KeyPair::generate(group).unwrap();
+        let (good, _) = encapsulate(&keys.public_key()).unwrap();
+        let good = good.as_bytes().to_vec();
+        let mut bad = good.clone();
+        let at = if group == Group::X25519MlKem768 {
+            0
+        } else {
+            100
+        };
+        bad[at] ^= 1;
+        let sk = keys.private_key();
+        let t = measure(
+            || [&good, &bad],
+            |bytes| Ciphertext::new(bytes, group).unwrap(),
+            |ct| {
+                black_box(decapsulate(&sk, ct).unwrap());
+            },
+        );
+        check(&format!("{group:?} decapsulation valid/rejected"), t);
+    }
+}

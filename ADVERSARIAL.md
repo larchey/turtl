@@ -34,6 +34,15 @@ point and compute the same shared secret. It also checks X25519 against `x25519-
 public key and shared secret for any scalar and u-coordinate, with turtl refusing exactly the
 all-zero results.
 
+`fuzz/fuzz_targets/hybrid.rs` feeds the RFC 10024 hybrids attacker-controlled key shares, the
+client's and the server's. turtl must accept exactly the shares that independent checks of each
+half accept (`fips203` for the ML-KEM key, RustCrypto for the points, `x25519-dalek` for the
+all-zero X25519 result), and never panic.
+
+`interop/` runs full TLS 1.3 handshakes between rustls with turtl's hybrid key exchange and Go's
+`crypto/tls` (Go 1.26 or later), in both roles, each side offering only the one group. CI runs it
+on every change.
+
 Raw fuzzer bytes rarely have the exact length an oracle needs, so the `fuzz_*` entry points reshape
 them into correctly sized variations of genuine keys, ciphertexts and signatures. The
 `fuzz_entry_points_reach_the_algorithms` test fails if a target stops reaching the code under test.

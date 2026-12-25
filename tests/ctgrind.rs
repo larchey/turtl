@@ -280,6 +280,76 @@ fn xwing_has_no_secret_dependent_branch_or_index() {
     }
 }
 
+/// A generator whose output is marked secret as it is handed out, so that
+/// everything derived from it is tracked.
+struct SecretRng(u8);
+
+impl rand::TryRng for SecretRng {
+    type Error = core::convert::Infallible;
+    fn try_next_u32(&mut self) -> Result<u32, Self::Error> {
+        let mut b = [0; 4];
+        self.try_fill_bytes(&mut b)?;
+        Ok(u32::from_le_bytes(b))
+    }
+    fn try_next_u64(&mut self) -> Result<u64, Self::Error> {
+        let mut b = [0; 8];
+        self.try_fill_bytes(&mut b)?;
+        Ok(u64::from_le_bytes(b))
+    }
+    fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), Self::Error> {
+        for byte in dest.iter_mut() {
+            self.0 = self.0.wrapping_mul(29).wrapping_add(11);
+            *byte = self.0;
+        }
+        secret(dest);
+        Ok(())
+    }
+}
+
+impl rand::TryCryptoRng for SecretRng {}
+
+#[test]
+#[ignore = "run under valgrind"]
+fn hybrid_has_no_secret_dependent_branch_or_index() {
+    use turtl::hybrid::{self, Ciphertext, Group, KeyPair};
+    for group in [
+        Group::X25519MlKem768,
+        Group::SecP256r1MlKem768,
+        Group::SecP384r1MlKem1024,
+    ] {
+        let keygen = errors(|| {
+            black_box(KeyPair::generate_with_rng(group, &mut SecretRng(1)).unwrap());
+        });
+        assert_eq!(keygen, 0, "{group:?} key generation");
+
+        let pk = KeyPair::generate_with_rng(group, &mut SecretRng(1))
+            .unwrap()
+            .public_key();
+        let encaps = errors(|| {
+            black_box(hybrid::encapsulate_with_rng(&pk, &mut SecretRng(2)).unwrap());
+        });
+        assert_eq!(encaps, 0, "{group:?} encapsulation");
+
+        let (good, _) = hybrid::encapsulate_with_rng(&pk, &mut SecretRng(2)).unwrap();
+        let mut bad = good.as_bytes().to_vec();
+        // A byte of the ML-KEM ciphertext: implicit rejection.
+        let at = if group == Group::X25519MlKem768 {
+            0
+        } else {
+            100
+        };
+        bad[at] ^= 1;
+        let bad = Ciphertext::new(bad, group).unwrap();
+        for (name, ct) in [("valid", &good), ("rejected", &bad)] {
+            let decaps = errors(|| {
+                let key = KeyPair::generate_with_rng(group, &mut SecretRng(1)).unwrap();
+                black_box(hybrid::decapsulate(&key.private_key(), ct).unwrap());
+            });
+            assert_eq!(decaps, 0, "{group:?} decapsulation, {name} ciphertext");
+        }
+    }
+}
+
 #[cfg(feature = "ecdh")]
 macro_rules! ecdh_ctgrind {
     ($test:ident, $curve:path, $len:literal, $name:literal) => {
