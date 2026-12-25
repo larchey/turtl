@@ -103,12 +103,8 @@ pub mod slh_dsa;
 pub mod xwing;
 
 #[cfg(feature = "pkcs8")]
-mod encoding;
-/// The `pkcs8` crate (with `spki` as `pkcs8::spki`), whose traits turtl keys
-/// implement with the `pkcs8` feature.
-#[cfg(feature = "pkcs8")]
 #[cfg_attr(docsrs, doc(cfg(feature = "pkcs8")))]
-pub use pkcs8;
+pub mod pkcs8;
 /// The `rand_core` crate (0.10) whose [`TryCryptoRng`](rand_core::TryCryptoRng)
 /// the `*_with_rng` functions take. Every
 /// [`CryptoRng`](rand_core::CryptoRng) qualifies, as does

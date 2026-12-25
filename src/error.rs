@@ -118,6 +118,14 @@ pub enum Error {
     /// - When pre-hash signing or verifying, for example with SHA-256 and
     ///   ML-DSA-65 or SLH-DSA-SHAKE-256f
     HashTooWeak,
+
+    /// Malformed DER or PEM.
+    ///
+    /// # When This Occurs
+    /// - When reading a PKCS #8 or SubjectPublicKeyInfo encoding that is not
+    ///   valid DER, or not the structure the RFCs define, or PEM that is not
+    ///   canonical base64 with the expected label
+    InvalidEncoding,
 }
 
 impl fmt::Display for Error {
@@ -133,6 +141,7 @@ impl fmt::Display for Error {
             Self::EncodingError(s) => write!(f, "encoding error: {}", s),
             Self::InvalidParameter(s) => write!(f, "invalid parameter: {}", s),
             Self::HashTooWeak => write!(f, "pre-hash function too weak for the parameter set"),
+            Self::InvalidEncoding => write!(f, "malformed DER or PEM"),
         }
     }
 }

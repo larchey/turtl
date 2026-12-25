@@ -55,6 +55,10 @@ turtl is checked against the `fips203`, `fips204` and `fips205` reference implem
   and variable-output vector for them, and match the RustCrypto `sha2` and `sha3` crates
   (dev-dependencies) for every length up to 400 bytes fed in pieces of every awkward size, and
   for cSHAKE256 with assorted names and customizations.
+- **Key encodings** (`tests/pkcs8.rs`, `pkcs8` feature): the RFC 9935, 9881 and 9909 example
+  keys are read in every form and written back byte for byte. The RustCrypto `pkcs8` crate
+  (dev-dependency) reads every document turtl writes as the same structure, and writes the same
+  PEM byte for byte. The `pkcs8` fuzz target checks that it also reads whatever turtl accepts.
 - **Adversarial differential testing** (`tests/adversarial.rs`, `fuzz/`): attacker-controlled
   ciphertexts, keys and signatures must get the same result from turtl as from the reference.
   See [ADVERSARIAL.md](ADVERSARIAL.md).
@@ -62,9 +66,9 @@ turtl is checked against the `fips203`, `fips204` and `fips205` reference implem
 ### Dependencies
 
 Runtime dependencies are `rand_core` (generator traits), `getrandom` (the OS generator, with
-the default `std` feature) and `zeroize`, plus `pkcs8` (with `der`, `spki`, `const-oid`,
-`pem-rfc7468` and `base64ct`) with the optional `pkcs8` feature. CI runs `cargo audit` against the
-RustSec advisory database on every change and daily, and checks packaging with `--locked`.
+the default `std` feature) and `zeroize`. The `pkcs8` feature's DER and PEM are turtl's own
+code and add no dependency. CI runs `cargo audit` against the RustSec advisory database on
+every change and daily, and checks packaging with `--locked`.
 
 ### Input validation
 
@@ -73,7 +77,9 @@ RustSec advisory database on every change and daily, and checks packaging with `
 - `dsa::PrivateKey::new`: length and s1/s2 coefficients within [-η, η].
 - `slh_dsa::PrivateKey::new`: length only. `slh_dsa::sign` returns an error if the key is damaged.
 - `KeyPair::from_keys`: the public key must belong to the private key, which must be consistent.
-- PKCS #8 import (`pkcs8` feature): parameters must be absent and the algorithm must match. Each
+- PKCS #8 import (`pkcs8` feature): strict DER (definite, minimal lengths; nothing after the end;
+  version 1 without a publicKey, or 2 with one) or strict PEM (RFC 7468 wrapping, canonical
+  base64). Parameters must be absent and the algorithm must match. Each
   private key form must have the exact length. An expanded key goes through the checks of
   `PrivateKey::new` and `KeyPair::from_keys`. When the seed and the expanded key are both present,
   the expanded key must be the one the seed gives (a constant-time comparison). A publicKey field

@@ -266,7 +266,7 @@ fn xwing_leaves_no_secrets_in_freed_memory() {
 #[cfg(feature = "pkcs8")]
 #[test]
 fn pkcs8_leaves_no_secrets_in_freed_memory() {
-    use turtl::pkcs8::{DecodePrivateKey, EncodePrivateKey, LineEnding};
+    use turtl::pkcs8::{DecodePrivateKey, EncodePrivateKey};
     let _guard = SERIAL.lock().unwrap();
     let file = |name: &str| {
         let path = format!("{}/tests/data/pkcs8/{name}.der", env!("CARGO_MANIFEST_DIR"));
@@ -289,16 +289,18 @@ fn pkcs8_leaves_no_secrets_in_freed_memory() {
         let s_poly = coefficients(sk.as_bytes(), 12, |v| v);
         let secrets: [&[u8]; 4] = [&d, &z, &s_hat, &s_poly];
         let hits = leaks(&secrets, || {
-            kem::encode_seed_pkcs8(&d, &z, ps).unwrap();
-            sk.to_pkcs8_der().unwrap();
-            sk.to_pkcs8_pem(LineEnding::LF).unwrap();
+            kem::encode_seed_pkcs8(&d, &z, ps);
+            sk.to_pkcs8_der();
+            sk.to_pkcs8_pem();
         });
         assert_eq!(hits, [0; 4], "{ps:?} encode [d, z, s-hat, s-hat poly]");
         for form in ["seed", "expanded", "both"] {
             let der = file(&format!("{name}-{form}"));
+            let pem = turtl::pkcs8::private_key_pem(&der);
             let hits = leaks(&secrets, || {
                 kem::KeyPair::from_pkcs8_der(&der).unwrap();
                 kem::PrivateKey::from_pkcs8_der(&der).unwrap();
+                kem::KeyPair::from_pkcs8_pem(&pem).unwrap();
             });
             assert_eq!(
                 hits, [0; 4],
@@ -327,16 +329,18 @@ fn pkcs8_leaves_no_secrets_in_freed_memory() {
         let t0 = b[b.len() - 300..][..LEN].to_vec();
         let secrets: [&[u8]; 4] = [&xi, &k, &s1, &t0];
         let hits = leaks(&secrets, || {
-            dsa::encode_seed_pkcs8(&xi, ps).unwrap();
-            sk.to_pkcs8_der().unwrap();
-            sk.to_pkcs8_pem(LineEnding::LF).unwrap();
+            dsa::encode_seed_pkcs8(&xi, ps);
+            sk.to_pkcs8_der();
+            sk.to_pkcs8_pem();
         });
         assert_eq!(hits, [0; 4], "{ps:?} encode [xi, K, s1, t0]");
         for form in ["seed", "expanded", "both"] {
             let der = file(&format!("{name}-{form}"));
+            let pem = turtl::pkcs8::private_key_pem(&der);
             let hits = leaks(&secrets, || {
                 dsa::KeyPair::from_pkcs8_der(&der).unwrap();
                 dsa::PrivateKey::from_pkcs8_der(&der).unwrap();
+                dsa::KeyPair::from_pkcs8_pem(&pem).unwrap();
             });
             assert_eq!(hits, [0; 4], "{ps:?} decode {form} [xi, K, s1, t0]");
         }
@@ -347,7 +351,7 @@ fn pkcs8_leaves_no_secrets_in_freed_memory() {
     let sk = pair.private_key();
     let (sk_seed, sk_prf) = (&sk.as_bytes()[..16], &sk.as_bytes()[16..32]);
     let hits = leaks(&[sk_seed, sk_prf], || {
-        sk.to_pkcs8_der().unwrap();
+        sk.to_pkcs8_der();
         slh_dsa::KeyPair::from_pkcs8_der(&der).unwrap();
     });
     assert_eq!(hits, [0, 0], "SLH-DSA encode and decode [SK.seed, SK.prf]");

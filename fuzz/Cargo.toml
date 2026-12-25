@@ -10,6 +10,8 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "0.4"
 turtl = { path = "..", features = ["pkcs8", "ecdh"] }
+# The reference for the pkcs8 target.
+pkcs8 = { version = "0.11.0", features = ["alloc", "pem"] }
 fips203 = "0.4"
 fips204 = "0.5.2"
 fips205 = "0.5.0"

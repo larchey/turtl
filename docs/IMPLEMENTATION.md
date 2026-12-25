@@ -106,10 +106,21 @@ generator before the classical key, and encapsulation before the ephemeral class
 
 ## PKCS #8 and SubjectPublicKeyInfo (RFC 9935, 9881, 9909)
 
-`encoding.rs` holds what the three have in common: the SubjectPublicKeyInfo and the version 1
-OneAsymmetricKey with absent parameters, and the private key CHOICE of ML-KEM and ML-DSA, told
-apart by its tag (`[0]` seed, OCTET STRING expandedKey, SEQUENCE both). Each algorithm's
-`der_keys.rs` maps its parameter sets to OIDs and turns the CHOICE into a `KeyPair`.
+`pkcs8.rs` holds what the three have in common, with turtl's own DER and PEM: the
+SubjectPublicKeyInfo and the OneAsymmetricKey with absent parameters, and the private key CHOICE
+of ML-KEM and ML-DSA, told apart by its tag (`[0]` seed, OCTET STRING expandedKey, SEQUENCE both).
+Each algorithm's `der_keys.rs` maps its parameter sets to OIDs and turns the CHOICE into a
+`KeyPair`.
+
+- The DER reader takes single-byte tags and definite, minimal lengths, and every structure must
+  end where its length says. A OneAsymmetricKey is version 1 without a publicKey, or version 2 with one;
+  attributes are skipped. The writer computes every length first, so that each secret buffer is
+  allocated once at its final size.
+- PEM is RFC 7468's strict form: the expected label, lines of 64 characters, LF or CRLF, and
+  nothing after the END line but one line break. Base64
+  is encoded and decoded with arithmetic, not a table, and the line breaks are found by position,
+  so no character of a private key decides a branch or an index. Only the validity of the whole
+  document and its padding (which follows from the length) are declassified.
 
 | Form     | ML-KEM                              | ML-DSA                                        |
 |----------|-------------------------------------|-----------------------------------------------|

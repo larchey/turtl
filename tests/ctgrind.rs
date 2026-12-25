@@ -490,9 +490,9 @@ fn pkcs8_import_has_no_secret_dependent_branch_or_index() {
     }
     /// The "both" form, made from the other two: the library writes only those.
     fn both(seed_der: &[u8], expanded_der: &[u8]) -> Vec<u8> {
-        use turtl::pkcs8::der::asn1::{AnyRef, OctetStringRef};
-        use turtl::pkcs8::der::{Decode, Encode, Tag};
-        use turtl::pkcs8::PrivateKeyInfoRef;
+        use pkcs8::der::asn1::{AnyRef, OctetStringRef};
+        use pkcs8::der::{Decode, Encode, Tag};
+        use pkcs8::PrivateKeyInfoRef;
         // seed [0] IMPLICIT OCTET STRING becomes a plain OCTET STRING, and the
         // expandedKey is one already.
         let mut inner = PrivateKeyInfoRef::from_der(seed_der)
@@ -519,12 +519,12 @@ fn pkcs8_import_has_no_secret_dependent_branch_or_index() {
         let (d, z) = ([1; 32], [2; 32]);
         let sk = kem::KeyPair::from_seeds(&d, &z, ps).unwrap().private_key();
         let key = sk.as_bytes();
-        let seed_der = kem::encode_seed_pkcs8(&d, &z, ps).unwrap();
-        let expanded_der = sk.to_pkcs8_der().unwrap();
-        let both_der = both(seed_der.as_bytes(), expanded_der.as_bytes());
+        let seed_der = kem::encode_seed_pkcs8(&d, &z, ps);
+        let expanded_der = sk.to_pkcs8_der();
+        let both_der = both(&seed_der, &expanded_der);
         for (form, der) in [
-            ("seed", seed_der.as_bytes()),
-            ("expanded", expanded_der.as_bytes()),
+            ("seed", seed_der.as_slice()),
+            ("expanded", expanded_der.as_slice()),
             ("both", both_der.as_slice()),
         ] {
             // The seed, and s-hat and z of the expanded key. Found before
@@ -555,12 +555,12 @@ fn pkcs8_import_has_no_secret_dependent_branch_or_index() {
         let xi = [4; 32];
         let sk = dsa::KeyPair::from_seed(&xi, ps).unwrap().private_key();
         let key = sk.as_bytes();
-        let seed_der = dsa::encode_seed_pkcs8(&xi, ps).unwrap();
-        let expanded_der = sk.to_pkcs8_der().unwrap();
-        let both_der = both(seed_der.as_bytes(), expanded_der.as_bytes());
+        let seed_der = dsa::encode_seed_pkcs8(&xi, ps);
+        let expanded_der = sk.to_pkcs8_der();
+        let both_der = both(&seed_der, &expanded_der);
         for (form, der) in [
-            ("seed", seed_der.as_bytes()),
-            ("expanded", expanded_der.as_bytes()),
+            ("seed", seed_der.as_slice()),
+            ("expanded", expanded_der.as_slice()),
             ("both", both_der.as_slice()),
         ] {
             // The seed, and K, s1, s2 and t0 of the expanded key.
@@ -588,8 +588,8 @@ fn pkcs8_import_has_no_secret_dependent_branch_or_index() {
     let sk = slh_dsa::KeyPair::from_seeds(&sk_seed, &sk_prf, &pk_seed, ps)
         .unwrap()
         .private_key();
-    let der = sk.to_pkcs8_der().unwrap();
-    let der = der.as_bytes();
+    let der = sk.to_pkcs8_der();
+    let der = der.as_slice();
     let part = find(der, &[sk_seed.as_slice(), &sk_prf].concat());
     let n = errors(|| {
         secret(&der[part]);
@@ -597,4 +597,54 @@ fn pkcs8_import_has_no_secret_dependent_branch_or_index() {
         public(der);
     });
     assert_eq!(n, 0, "{ps:?} importing a private key");
+}
+
+/// PEM adds base64 on top of the DER: writing and reading it must not branch
+/// on the key either.
+#[cfg(feature = "pkcs8")]
+#[test]
+#[ignore = "run under valgrind"]
+fn pkcs8_pem_has_no_secret_dependent_branch_or_index() {
+    use turtl::pkcs8::{DecodePrivateKey, EncodePrivateKey};
+    let sk = dsa::KeyPair::from_seed(&[4; 32], dsa::ParameterSet::MlDsa65)
+        .unwrap()
+        .private_key();
+    let key = sk.as_bytes();
+
+    let n = errors(|| {
+        secret(key);
+        black_box(sk.to_pkcs8_pem());
+        public(key);
+    });
+    assert_eq!(n, 0, "writing PEM");
+
+    // The base64 characters that encode only bytes of K (bytes 32 to 64 of
+    // the expanded key) or s1, s2 and t0 (from byte 128 on); ρ and tr are
+    // public. Each group of four characters encodes three bytes; lines have
+    // 64 characters.
+    let pem = sk.to_pkcs8_pem();
+    let der = sk.to_pkcs8_der();
+    let at = der.windows(key.len()).position(|w| w == key).unwrap();
+    let secret_parts = [at + 32..at + 64, at + 128..at + key.len()];
+    let body = pem.find('\n').unwrap() + 1;
+    let mut chars = vec![];
+    for group in 0..der.len().div_ceil(3) {
+        let bytes = 3 * group..3 * group + 3;
+        let inside = |part: &std::ops::Range<usize>| {
+            part.contains(&bytes.start) && part.contains(&(bytes.end - 1))
+        };
+        if secret_parts.iter().any(inside) {
+            for c in 4 * group..4 * group + 4 {
+                chars.push(body + c + c / 64);
+            }
+        }
+    }
+    let n = errors(|| {
+        chars
+            .iter()
+            .for_each(|&c| secret(&pem.as_bytes()[c..c + 1]));
+        black_box(dsa::KeyPair::from_pkcs8_pem(&pem).unwrap());
+        public(pem.as_bytes());
+    });
+    assert_eq!(n, 0, "reading PEM");
 }
