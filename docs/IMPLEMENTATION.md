@@ -21,8 +21,8 @@ verified, see [SECURITY.md](../SECURITY.md).
 Decapsulation selects between `K'` and the implicit-rejection key `K̄` with
 `security::constant_time` (no branch on the re-encryption comparison).
 
-`kem::shell::Shell` is a turtl-specific convenience KDF over the shared secret
-(SHAKE256 of a label followed by the secret); it is not part of FIPS 203.
+`SharedSecret::derive_key` is the KMAC256 key derivation function of NIST
+SP 800-108r1 (§4.4) with the shared secret as key; it is not part of FIPS 203.
 
 ## ML-DSA (FIPS 204)
 
@@ -38,7 +38,6 @@ Decapsulation selects between `K'` and the implicit-rejection key `K̄` with
 | NTT, pointwise multiply (q = 8380417)  | `common/ntt.rs` (`NTTType::MLDSA`)                     |
 
 Pure signing builds `M' = 0 || |ctx| || ctx || M` in `dsa/sign.rs` / `dsa/verify.rs`.
-`dsa::stamp::Stamp` is a convenience wrapper that holds a private key, mode and context.
 
 ## SLH-DSA (FIPS 205)
 

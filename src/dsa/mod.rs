@@ -46,11 +46,12 @@
 //! # Usage Example
 //!
 //! ```no_run
-//! use turtl::dsa::{key_gen, sign, verify, ParameterSet, SigningMode};
+//! use turtl::dsa::{KeyPair, sign, verify, ParameterSet, SigningMode};
 //!
 //! # fn main() -> Result<(), turtl::error::Error> {
 //! // Generate a key pair
-//! let (public_key, private_key) = key_gen(ParameterSet::MlDsa65)?;
+//! let pair = KeyPair::generate(ParameterSet::MlDsa65)?;
+//! let (public_key, private_key) = (pair.public_key(), pair.private_key());
 //!
 //! // Sign a message in hedged mode (recommended)
 //! let message = b"Hello, post-quantum world!";
@@ -79,11 +80,10 @@ mod der_keys;
 pub(crate) mod internal;
 #[cfg(feature = "pkcs8")]
 pub use der_keys::encode_seed_pkcs8;
-pub mod keypair;
-pub mod params;
-pub mod sign;
-pub mod stamp;
-pub mod verify;
+mod keypair;
+mod params;
+mod sign;
+mod verify;
 
 pub use keypair::KeyPair;
 pub use params::ParameterSet;
@@ -114,10 +114,11 @@ pub use params::ParameterSet;
 /// # Example
 ///
 /// ```no_run
-/// use turtl::dsa::{key_gen, sign, SigningMode, ParameterSet};
+/// use turtl::dsa::{KeyPair, sign, SigningMode, ParameterSet};
 ///
 /// # fn main() -> Result<(), turtl::error::Error> {
-/// let (public_key, private_key) = key_gen(ParameterSet::MlDsa65)?;
+/// let pair = KeyPair::generate(ParameterSet::MlDsa65)?;
+/// let (public_key, private_key) = (pair.public_key(), pair.private_key());
 /// let message = b"Important message";
 /// let context = b"";
 ///
@@ -158,10 +159,11 @@ pub enum SigningMode {
 /// # Example
 ///
 /// ```no_run
-/// use turtl::dsa::{key_gen, sign, verify, SigningMode, ParameterSet};
+/// use turtl::dsa::{KeyPair, sign, verify, SigningMode, ParameterSet};
 ///
 /// # fn main() -> Result<(), turtl::error::Error> {
-/// let (public_key, private_key) = key_gen(ParameterSet::MlDsa65)?;
+/// let pair = KeyPair::generate(ParameterSet::MlDsa65)?;
+/// let (public_key, private_key) = (pair.public_key(), pair.private_key());
 ///
 /// let message = b"Message to sign";
 /// let context = b"";
@@ -243,10 +245,10 @@ impl PublicKey {
     /// # Example
     ///
     /// ```no_run
-    /// use turtl::dsa::{key_gen, ParameterSet};
+    /// use turtl::dsa::{KeyPair, ParameterSet};
     ///
     /// # fn main() -> Result<(), turtl::error::Error> {
-    /// let (public_key, _) = key_gen(ParameterSet::MlDsa65)?;
+    /// let public_key = KeyPair::generate(ParameterSet::MlDsa65)?.public_key();
     /// let bytes = public_key.as_bytes();
     /// assert_eq!(bytes.len(), ParameterSet::MlDsa65.public_key_size());
     /// # Ok(())
@@ -264,10 +266,10 @@ impl PublicKey {
     /// # Example
     ///
     /// ```no_run
-    /// use turtl::dsa::{key_gen, ParameterSet};
+    /// use turtl::dsa::{KeyPair, ParameterSet};
     ///
     /// # fn main() -> Result<(), turtl::error::Error> {
-    /// let (public_key, _) = key_gen(ParameterSet::MlDsa65)?;
+    /// let public_key = KeyPair::generate(ParameterSet::MlDsa65)?.public_key();
     /// assert_eq!(public_key.parameter_set(), ParameterSet::MlDsa65);
     /// # Ok(())
     /// # }
@@ -292,10 +294,11 @@ impl PublicKey {
 /// # Example
 ///
 /// ```no_run
-/// use turtl::dsa::{key_gen, sign, verify, SigningMode, ParameterSet};
+/// use turtl::dsa::{KeyPair, sign, verify, SigningMode, ParameterSet};
 ///
 /// # fn main() -> Result<(), turtl::error::Error> {
-/// let (public_key, private_key) = key_gen(ParameterSet::MlDsa65)?;
+/// let pair = KeyPair::generate(ParameterSet::MlDsa65)?;
+/// let (public_key, private_key) = (pair.public_key(), pair.private_key());
 ///
 /// let message = b"Message to sign";
 /// let context = b"";
@@ -406,10 +409,10 @@ impl PrivateKey {
     /// # Example
     ///
     /// ```no_run
-    /// use turtl::dsa::{key_gen, ParameterSet};
+    /// use turtl::dsa::{KeyPair, ParameterSet};
     ///
     /// # fn main() -> Result<(), turtl::error::Error> {
-    /// let (_, private_key) = key_gen(ParameterSet::MlDsa65)?;
+    /// let private_key = KeyPair::generate(ParameterSet::MlDsa65)?.private_key();
     /// let bytes = private_key.as_bytes();
     /// assert_eq!(bytes.len(), ParameterSet::MlDsa65.private_key_size());
     /// # Ok(())
@@ -427,10 +430,10 @@ impl PrivateKey {
     /// # Example
     ///
     /// ```no_run
-    /// use turtl::dsa::{key_gen, ParameterSet};
+    /// use turtl::dsa::{KeyPair, ParameterSet};
     ///
     /// # fn main() -> Result<(), turtl::error::Error> {
-    /// let (_, private_key) = key_gen(ParameterSet::MlDsa65)?;
+    /// let private_key = KeyPair::generate(ParameterSet::MlDsa65)?.private_key();
     /// assert_eq!(private_key.parameter_set(), ParameterSet::MlDsa65);
     /// # Ok(())
     /// # }
@@ -454,10 +457,11 @@ impl PrivateKey {
 /// # Example
 ///
 /// ```no_run
-/// use turtl::dsa::{key_gen, sign, verify, SigningMode, ParameterSet};
+/// use turtl::dsa::{KeyPair, sign, verify, SigningMode, ParameterSet};
 ///
 /// # fn main() -> Result<(), turtl::error::Error> {
-/// let (public_key, private_key) = key_gen(ParameterSet::MlDsa65)?;
+/// let pair = KeyPair::generate(ParameterSet::MlDsa65)?;
+/// let (public_key, private_key) = (pair.public_key(), pair.private_key());
 /// let message = b"Important message";
 /// let context = b"";
 ///
@@ -539,10 +543,10 @@ impl Signature {
     /// # Example
     ///
     /// ```no_run
-    /// use turtl::dsa::{key_gen, sign, SigningMode, ParameterSet};
+    /// use turtl::dsa::{KeyPair, sign, SigningMode, ParameterSet};
     ///
     /// # fn main() -> Result<(), turtl::error::Error> {
-    /// let (_, private_key) = key_gen(ParameterSet::MlDsa65)?;
+    /// let private_key = KeyPair::generate(ParameterSet::MlDsa65)?.private_key();
     /// let signature = sign(&private_key, b"message", b"", SigningMode::Hedged)?;
     /// let bytes = signature.as_bytes();
     /// assert_eq!(bytes.len(), ParameterSet::MlDsa65.signature_size());
@@ -560,10 +564,10 @@ impl Signature {
     /// # Example
     ///
     /// ```no_run
-    /// use turtl::dsa::{key_gen, sign, SigningMode, ParameterSet};
+    /// use turtl::dsa::{KeyPair, sign, SigningMode, ParameterSet};
     ///
     /// # fn main() -> Result<(), turtl::error::Error> {
-    /// let (_, private_key) = key_gen(ParameterSet::MlDsa65)?;
+    /// let private_key = KeyPair::generate(ParameterSet::MlDsa65)?.private_key();
     /// let signature = sign(&private_key, b"message", b"", SigningMode::Hedged)?;
     /// assert_eq!(signature.parameter_set(), ParameterSet::MlDsa65);
     /// # Ok(())
@@ -610,10 +614,11 @@ impl Signature {
 /// # Example
 ///
 /// ```no_run
-/// use turtl::dsa::{key_gen, hash_sign, hash_verify, SigningMode, HashFunction, ParameterSet};
+/// use turtl::dsa::{KeyPair, hash_sign, hash_verify, SigningMode, HashFunction, ParameterSet};
 ///
 /// # fn main() -> Result<(), turtl::error::Error> {
-/// let (public_key, private_key) = key_gen(ParameterSet::MlDsa65)?;
+/// let pair = KeyPair::generate(ParameterSet::MlDsa65)?;
+/// let (public_key, private_key) = (pair.public_key(), pair.private_key());
 /// let large_message = vec![0u8; 1024 * 1024]; // 1 MB message
 /// let context = b"";
 ///
@@ -680,58 +685,6 @@ impl HashFunction {
     }
 }
 
-/// Generate a new ML-DSA key pair.
-///
-/// This function generates a fresh public/private key pair for the specified
-/// ML-DSA parameter set. The key generation uses a cryptographically secure
-/// random number generator.
-///
-/// # Arguments
-///
-/// * `parameter_set` - The ML-DSA parameter set to use (ML-DSA-44, ML-DSA-65, or ML-DSA-87)
-///
-/// # Returns
-///
-/// A tuple containing `(public_key, private_key)` on success.
-///
-/// # Errors
-///
-/// Returns `Error::RandomnessError` if the random number generator fails
-/// (extremely rare with a properly functioning system RNG).
-///
-/// # Example
-///
-/// ```no_run
-/// use turtl::dsa::{key_gen, ParameterSet};
-///
-/// # fn main() -> Result<(), turtl::error::Error> {
-/// // Generate keys for ML-DSA-65 (security category 3)
-/// let (public_key, private_key) = key_gen(ParameterSet::MlDsa65)?;
-///
-/// println!("Generated ML-DSA-65 key pair");
-/// println!("Public key size: {} bytes", public_key.as_bytes().len());
-/// println!("Private key size: {} bytes", private_key.as_bytes().len());
-/// # Ok(())
-/// # }
-/// ```
-///
-/// # Security
-///
-/// - This function uses the system's cryptographically secure RNG
-/// - Ensure the system RNG is properly seeded before calling this function
-/// - The private key is automatically zeroized when dropped
-/// - Store the private key securely and never transmit it in plaintext
-///
-/// # Reference
-///
-/// FIPS 204 Section 5.1 - ML-DSA.KeyGen
-#[cfg(feature = "getrandom")]
-#[cfg_attr(docsrs, doc(cfg(feature = "getrandom")))]
-pub fn key_gen(parameter_set: ParameterSet) -> Result<(PublicKey, PrivateKey)> {
-    let keypair = keypair::generate(parameter_set)?;
-    Ok((keypair.public_key(), keypair.private_key()))
-}
-
 /// Sign a message.
 ///
 /// This function creates a digital signature for the provided message using the
@@ -756,10 +709,11 @@ pub fn key_gen(parameter_set: ParameterSet) -> Result<(PublicKey, PrivateKey)> {
 /// # Example
 ///
 /// ```no_run
-/// use turtl::dsa::{key_gen, sign, verify, SigningMode, ParameterSet};
+/// use turtl::dsa::{KeyPair, sign, verify, SigningMode, ParameterSet};
 ///
 /// # fn main() -> Result<(), turtl::error::Error> {
-/// let (public_key, private_key) = key_gen(ParameterSet::MlDsa65)?;
+/// let pair = KeyPair::generate(ParameterSet::MlDsa65)?;
+/// let (public_key, private_key) = (pair.public_key(), pair.private_key());
 ///
 /// // Sign a message in hedged mode (recommended)
 /// let message = b"Important message";
@@ -837,10 +791,11 @@ where
 /// # Example
 ///
 /// ```no_run
-/// use turtl::dsa::{key_gen, sign, verify, SigningMode, ParameterSet};
+/// use turtl::dsa::{KeyPair, sign, verify, SigningMode, ParameterSet};
 ///
 /// # fn main() -> Result<(), turtl::error::Error> {
-/// let (public_key, private_key) = key_gen(ParameterSet::MlDsa65)?;
+/// let pair = KeyPair::generate(ParameterSet::MlDsa65)?;
+/// let (public_key, private_key) = (pair.public_key(), pair.private_key());
 ///
 /// let message = b"Message to authenticate";
 /// let context = b"";
@@ -902,10 +857,11 @@ pub fn verify(
 /// # Example
 ///
 /// ```no_run
-/// use turtl::dsa::{key_gen, hash_sign, hash_verify, SigningMode, HashFunction, ParameterSet};
+/// use turtl::dsa::{KeyPair, hash_sign, hash_verify, SigningMode, HashFunction, ParameterSet};
 ///
 /// # fn main() -> Result<(), turtl::error::Error> {
-/// let (public_key, private_key) = key_gen(ParameterSet::MlDsa65)?;
+/// let pair = KeyPair::generate(ParameterSet::MlDsa65)?;
+/// let (public_key, private_key) = (pair.public_key(), pair.private_key());
 ///
 /// // Sign a large message using pre-hashing
 /// let large_message = vec![0u8; 1024 * 1024]; // 1 MB
@@ -1001,10 +957,11 @@ where
 /// # Example
 ///
 /// ```no_run
-/// use turtl::dsa::{key_gen, hash_sign, hash_verify, SigningMode, HashFunction, ParameterSet};
+/// use turtl::dsa::{KeyPair, hash_sign, hash_verify, SigningMode, HashFunction, ParameterSet};
 ///
 /// # fn main() -> Result<(), turtl::error::Error> {
-/// let (public_key, private_key) = key_gen(ParameterSet::MlDsa65)?;
+/// let pair = KeyPair::generate(ParameterSet::MlDsa65)?;
+/// let (public_key, private_key) = (pair.public_key(), pair.private_key());
 ///
 /// let message = vec![0u8; 1024 * 1024]; // Large message
 /// let context = b"";

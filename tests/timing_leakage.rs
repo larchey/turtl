@@ -110,23 +110,25 @@ fn decaps_valid_vs_invalid_ciphertext() {
     check("ML-KEM-768 decaps valid/invalid", t);
 }
 
-/// Constant-time slice comparison: equal inputs vs. inputs differing in the
-/// first byte (the case an early-exit comparison would leak).
+/// Shared-secret comparison, which is turtl's constant-time slice comparison:
+/// equal secrets vs. secrets differing in the first byte (the case an
+/// early-exit comparison would leak).
 #[test]
 #[ignore]
-fn ct_eq_equal_vs_first_byte_differs() {
-    let a = vec![0x5au8; 1088];
-    let mut other = a.clone();
+fn shared_secret_eq_equal_vs_first_byte_differs() {
+    let a = [0x5au8; 32];
+    let mut other = a;
     other[0] ^= 0xff;
+    let secret = kem::SharedSecret::new(a);
 
     let t = measure(
         || [&a, &other],
-        |input| input,
+        |input| kem::SharedSecret::new(input.try_into().unwrap()),
         |input| {
-            black_box(turtl::security::ct_eq(black_box(&a), input));
+            black_box(black_box(&secret) == input);
         },
     );
-    check("ct_eq equal/first-byte-differs", t);
+    check("SharedSecret == equal/first-byte-differs", t);
 }
 
 /// Control: the harness must flag a deliberately leaky early-exit comparison,
@@ -199,7 +201,7 @@ fn decaps_same_public_key_different_secret() {
         kp.private_key().as_bytes().to_vec()
     };
     let a = key(1);
-    let s_len = 384 * ps.k();
+    let s_len = ps.public_key_size() - 32; // 384k
     let mut ct = vec![0u8; ps.ciphertext_size()];
     ChaCha20Rng::seed_from_u64(7).fill(&mut ct[..]);
     let ct = kem::Ciphertext::new(ct, ps).unwrap();

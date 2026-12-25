@@ -47,7 +47,7 @@
 //! - Protecting against unknown future vulnerabilities
 //! - Most general-purpose applications
 
-use turtl::dsa::{key_gen, sign, verify, ParameterSet, SigningMode};
+use turtl::dsa::{sign, verify, KeyPair, ParameterSet, SigningMode};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("╔════════════════════════════════════════════════════════════════╗");
@@ -74,7 +74,8 @@ fn demo_deterministic() -> Result<(), Box<dyn std::error::Error>> {
     println!("═══ Deterministic Signing Mode ═══\n");
 
     // Generate a key pair using ML-DSA-65 (security category 3)
-    let (public_key, private_key) = key_gen(ParameterSet::MlDsa65)?;
+    let pair = KeyPair::generate(ParameterSet::MlDsa65)?;
+    let (public_key, private_key) = (pair.public_key(), pair.private_key());
     println!("✓ Generated ML-DSA-65 key pair");
 
     // Message to sign
@@ -130,7 +131,8 @@ fn demo_hedged() -> Result<(), Box<dyn std::error::Error>> {
     println!("═══ Hedged Signing Mode (Recommended) ═══\n");
 
     // Generate a key pair using ML-DSA-65 (security category 3)
-    let (public_key, private_key) = key_gen(ParameterSet::MlDsa65)?;
+    let pair = KeyPair::generate(ParameterSet::MlDsa65)?;
+    let (public_key, private_key) = (pair.public_key(), pair.private_key());
     println!("✓ Generated ML-DSA-65 key pair");
 
     // Same message as before
@@ -187,7 +189,8 @@ fn demo_verification() -> Result<(), Box<dyn std::error::Error>> {
     println!("═══ Cross-Mode Verification ═══\n");
 
     // Generate a key pair
-    let (public_key, private_key) = key_gen(ParameterSet::MlDsa65)?;
+    let pair = KeyPair::generate(ParameterSet::MlDsa65)?;
+    let (public_key, private_key) = (pair.public_key(), pair.private_key());
 
     let message = b"Test message for cross-mode verification";
     let context = b"example-app-v1";

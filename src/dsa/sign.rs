@@ -127,12 +127,13 @@ fn rng_randomness<R: TryCryptoRng + ?Sized>(rng: &mut R) -> Result<Zeroizing<[u8
 #[cfg(all(test, feature = "getrandom"))]
 mod tests {
     use super::*;
-    use crate::dsa::{key_gen, verify, ParameterSet};
+    use crate::dsa::{verify, KeyPair, ParameterSet};
 
     #[test]
     fn test_sign_verify() -> Result<()> {
         // Generate a key pair with the test parameter set
-        let (public_key, private_key) = key_gen(ParameterSet::MlDsa44)?;
+        let pair = KeyPair::generate(ParameterSet::MlDsa44)?;
+        let (public_key, private_key) = (pair.public_key(), pair.private_key());
 
         // Test message
         let message = b"TURTL test message";
@@ -151,7 +152,8 @@ mod tests {
     #[test]
     fn test_deterministic_signing() -> Result<()> {
         // Generate a key pair with the test parameter set
-        let (public_key, private_key) = key_gen(ParameterSet::MlDsa44)?;
+        let pair = KeyPair::generate(ParameterSet::MlDsa44)?;
+        let (public_key, private_key) = (pair.public_key(), pair.private_key());
 
         // Test message
         let message = b"TURTL deterministic signature test";

@@ -106,23 +106,12 @@ impl ParameterSet {
     /// # Reference
     ///
     /// FIPS 204 Table 1
-    pub fn dimensions(&self) -> (usize, usize) {
+    pub(crate) fn dimensions(&self) -> (usize, usize) {
         match self {
             Self::MlDsa44 => (4, 4),
             Self::MlDsa65 => (6, 5),
             Self::MlDsa87 => (8, 7),
         }
-    }
-
-    /// Get the modulus q for ML-DSA.
-    ///
-    /// Returns 8380417 for all ML-DSA parameter sets as specified in FIPS 204.
-    ///
-    /// # Reference
-    ///
-    /// FIPS 204 Section 5
-    pub fn q(&self) -> i32 {
-        8380417 // Same for all ML-DSA parameter sets per FIPS 204
     }
 
     /// Get the value of parameter d (number of dropped bits).
@@ -132,7 +121,7 @@ impl ParameterSet {
     /// # Reference
     ///
     /// FIPS 204 Table 1
-    pub fn d(&self) -> usize {
+    pub(crate) fn d(&self) -> usize {
         13 // Same for all parameter sets
     }
 
@@ -149,7 +138,7 @@ impl ParameterSet {
     /// # Reference
     ///
     /// FIPS 204 Table 1
-    pub fn tau(&self) -> usize {
+    pub(crate) fn tau(&self) -> usize {
         match self {
             Self::MlDsa44 => 39,
             Self::MlDsa65 => 49,
@@ -158,7 +147,7 @@ impl ParameterSet {
     }
 
     /// Get the value of parameter gamma1 (coefficient range for mask vector)
-    pub fn gamma1(&self) -> usize {
+    pub(crate) fn gamma1(&self) -> usize {
         match self {
             Self::MlDsa44 => 1 << 17,
             Self::MlDsa65 => 1 << 19,
@@ -168,7 +157,7 @@ impl ParameterSet {
 
     /// Get the value of parameter gamma2 (low-order rounding range)
     /// (q-1)/88 for ML-DSA-44 and (q-1)/32 for ML-DSA-65 and ML-DSA-87
-    pub fn gamma2(&self) -> usize {
+    pub(crate) fn gamma2(&self) -> usize {
         match self {
             Self::MlDsa44 => 95232,  // Exact value: (8380417 - 1) / 88 = 95232
             Self::MlDsa65 => 261888, // Exact value: (8380417 - 1) / 32 = 261888
@@ -177,7 +166,7 @@ impl ParameterSet {
     }
 
     /// Get the value of parameter eta (private key range)
-    pub fn eta(&self) -> usize {
+    pub(crate) fn eta(&self) -> usize {
         match self {
             Self::MlDsa44 => 2,
             Self::MlDsa65 => 4,
@@ -186,12 +175,12 @@ impl ParameterSet {
     }
 
     /// Get the value of parameter beta (= tau * eta)
-    pub fn beta(&self) -> usize {
+    pub(crate) fn beta(&self) -> usize {
         self.tau() * self.eta()
     }
 
     /// Get the value of parameter omega (max number of 1's in the hint)
-    pub fn omega(&self) -> usize {
+    pub(crate) fn omega(&self) -> usize {
         match self {
             Self::MlDsa44 => 80,
             Self::MlDsa65 => 55,

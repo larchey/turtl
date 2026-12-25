@@ -265,7 +265,7 @@ fn damaged_and_mismatched_keys_are_rejected() {
 
     for (d, f, p) in [(15, 16, 16), (16, 17, 16), (16, 16, 0)] {
         let result = KeyPair::from_seeds(&vec![0; d], &vec![0; f], &vec![0; p], FAST);
-        assert!(matches!(result, Err(Error::InvalidParameter(_))));
+        assert_eq!(result.unwrap_err(), Error::InvalidPrivateKey);
     }
 }
 

@@ -43,7 +43,7 @@ pub use params::ParameterSet;
 
 use crate::dsa::internal::{prehash_message, pure_message_prefix};
 use crate::error::{Error, Result};
-use alloc::{format, vec::Vec};
+use alloc::vec::Vec;
 use rand_core::TryCryptoRng;
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
@@ -231,7 +231,7 @@ impl KeyPair {
     ///
     /// # Errors
     ///
-    /// `Error::InvalidParameter` if a seed does not have
+    /// `Error::InvalidPrivateKey` if a seed does not have
     /// [`ParameterSet::seed_size`] bytes
     pub fn from_seeds(
         sk_seed: &[u8],
@@ -241,9 +241,7 @@ impl KeyPair {
     ) -> Result<Self> {
         let n = parameter_set.seed_size();
         if [sk_seed, sk_prf, pk_seed].iter().any(|s| s.len() != n) {
-            return Err(Error::InvalidParameter(format!(
-                "each seed must be exactly {n} bytes"
-            )));
+            return Err(Error::InvalidPrivateKey);
         }
         let root = internal::public_root(parameter_set.params(), sk_seed, pk_seed);
         let private_key = PrivateKey::new(

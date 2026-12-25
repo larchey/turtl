@@ -36,7 +36,7 @@
 //! cargo run --example dsa_basic
 //! ```
 
-use turtl::dsa::{key_gen, sign, verify, ParameterSet, SigningMode};
+use turtl::dsa::{sign, verify, KeyPair, ParameterSet, SigningMode};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("╔═══════════════════════════════════════════════════════╗");
@@ -76,7 +76,8 @@ fn demo_dsa_44() -> Result<(), Box<dyn std::error::Error>> {
 
     // Step 1: Generate a key pair
     println!("1. Generating key pair...");
-    let (public_key, private_key) = key_gen(ParameterSet::MlDsa44)?;
+    let pair = KeyPair::generate(ParameterSet::MlDsa44)?;
+    let (public_key, private_key) = (pair.public_key(), pair.private_key());
 
     println!("   ✓ Public key:  {} bytes", public_key.as_bytes().len());
     println!("   ✓ Private key: {} bytes", private_key.as_bytes().len());
@@ -134,7 +135,8 @@ fn demo_dsa_65() -> Result<(), Box<dyn std::error::Error>> {
 
     // Step 1: Generate a key pair
     println!("1. Generating key pair...");
-    let (public_key, private_key) = key_gen(ParameterSet::MlDsa65)?;
+    let pair = KeyPair::generate(ParameterSet::MlDsa65)?;
+    let (public_key, private_key) = (pair.public_key(), pair.private_key());
 
     println!("   ✓ Public key:  {} bytes", public_key.as_bytes().len());
     println!("   ✓ Private key: {} bytes", private_key.as_bytes().len());
@@ -194,7 +196,8 @@ fn demo_dsa_87() -> Result<(), Box<dyn std::error::Error>> {
 
     // Step 1: Generate a key pair
     println!("1. Generating key pair...");
-    let (public_key, private_key) = key_gen(ParameterSet::MlDsa87)?;
+    let pair = KeyPair::generate(ParameterSet::MlDsa87)?;
+    let (public_key, private_key) = (pair.public_key(), pair.private_key());
 
     println!("   ✓ Public key:  {} bytes", public_key.as_bytes().len());
     println!("   ✓ Private key: {} bytes", private_key.as_bytes().len());
@@ -254,7 +257,8 @@ fn demo_verification_failure() -> Result<(), Box<dyn std::error::Error>> {
     println!("═══ Signature Verification Failure Scenarios ═══\n");
 
     // Generate a key pair for testing
-    let (public_key, private_key) = key_gen(ParameterSet::MlDsa65)?;
+    let pair = KeyPair::generate(ParameterSet::MlDsa65)?;
+    let (public_key, private_key) = (pair.public_key(), pair.private_key());
     let message = b"Original message";
     let context = b"test-context";
     let signature = sign(&private_key, message, context, SigningMode::Hedged)?;
@@ -283,7 +287,7 @@ fn demo_verification_failure() -> Result<(), Box<dyn std::error::Error>> {
 
     // Scenario 3: Wrong public key
     println!("\n3. Testing with wrong public key...");
-    let (wrong_public_key, _) = key_gen(ParameterSet::MlDsa65)?;
+    let wrong_public_key = KeyPair::generate(ParameterSet::MlDsa65)?.public_key();
     let is_valid = verify(&wrong_public_key, message, &signature, context)?;
 
     if !is_valid {

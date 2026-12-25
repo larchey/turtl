@@ -73,7 +73,7 @@ const KEM: [(&str, kem::ParameterSet); 3] = [
 
 /// From the standard 64-byte seed d || z.
 fn kem_key(seed: &[u8], ps: kem::ParameterSet) -> Result<kem::KeyPair> {
-    let wrong_length = || turtl::Error::InvalidParameter("seed length".into());
+    let wrong_length = || turtl::Error::InvalidPrivateKey;
     let (d, z) = seed.split_at_checked(32).ok_or_else(wrong_length)?;
     let z = z.try_into().map_err(|_| wrong_length())?;
     kem::KeyPair::from_seeds(d.try_into().unwrap(), z, ps)
@@ -199,7 +199,10 @@ fn sign(t: &Value, key: Result<dsa::PrivateKey>) -> Option<bool> {
 fn ml_dsa_sign() {
     for (n, ps) in DSA {
         run(&format!("mldsa_{n}_sign_seed_test.json"), |g, t| {
-            let key = dsa::KeyPair::from_seed(&bytes(g, "privateSeed"), ps);
+            // A seed of the wrong length is an invalid key.
+            let key = <&[u8; 32]>::try_from(&bytes(g, "privateSeed")[..])
+                .map_err(|_| turtl::Error::InvalidPrivateKey)
+                .and_then(|seed| dsa::KeyPair::from_seed(seed, ps));
             if let (Ok(k), true) = (&key, has(g, "publicKey")) {
                 assert_eq!(k.public_key().as_bytes(), bytes(g, "publicKey"));
             }

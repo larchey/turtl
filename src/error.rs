@@ -3,7 +3,6 @@
 //! This module defines the error types used throughout the TURTL cryptographic library.
 //! All operations return a `Result<T, Error>` type, allowing for proper error handling.
 
-use alloc::string::String;
 use core::fmt;
 
 /// Error type for the TURTL library.
@@ -91,26 +90,6 @@ pub enum Error {
     /// - When deserializing data with an unrecognized parameter set
     InvalidParameterSet,
 
-    /// Error during encoding or decoding operations.
-    ///
-    /// This error occurs when polynomial encoding or decoding operations fail,
-    /// typically due to malformed input data or constraint violations.
-    ///
-    /// # When This Occurs
-    /// - During polynomial compression/decompression
-    /// - During bit packing/unpacking operations
-    /// - When encoding constraints are violated
-    EncodingError(String),
-
-    /// Invalid input parameter value.
-    ///
-    /// This error occurs when a function parameter has an invalid value that
-    /// violates the function's preconditions.
-    ///
-    /// # When This Occurs
-    /// - When a seed passed to `KeyPair::from_seed` is not 32 bytes
-    InvalidParameter(String),
-
     /// The pre-hash function is weaker than the parameter set.
     ///
     /// FIPS 204 Section 5.4 and FIPS 205 Section 10.2.2 ask for a pre-hash
@@ -122,12 +101,15 @@ pub enum Error {
     ///   ML-DSA-65 or SLH-DSA-SHAKE-256f
     HashTooWeak,
 
-    /// Malformed DER or PEM.
+    /// Malformed encoding.
     ///
     /// # When This Occurs
     /// - When reading a PKCS #8 or SubjectPublicKeyInfo encoding that is not
     ///   valid DER, or not the structure the RFCs define, or PEM that is not
     ///   canonical base64 with the expected label
+    /// - If an internal encoding or decoding consistency check fails. The
+    ///   length and range checks made when keys, ciphertexts and signatures
+    ///   are constructed make this unreachable in practice.
     InvalidEncoding,
 }
 
@@ -141,10 +123,8 @@ impl fmt::Display for Error {
             Self::InvalidSignature => write!(f, "invalid signature"),
             Self::ContextTooLong => write!(f, "context string too long (max 255 bytes)"),
             Self::InvalidParameterSet => write!(f, "invalid parameter set"),
-            Self::EncodingError(s) => write!(f, "encoding error: {}", s),
-            Self::InvalidParameter(s) => write!(f, "invalid parameter: {}", s),
             Self::HashTooWeak => write!(f, "pre-hash function too weak for the parameter set"),
-            Self::InvalidEncoding => write!(f, "malformed DER or PEM"),
+            Self::InvalidEncoding => write!(f, "malformed encoding"),
         }
     }
 }

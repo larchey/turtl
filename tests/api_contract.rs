@@ -51,9 +51,9 @@ fn randomized_operations_use_fresh_randomness() {
 #[test]
 fn context_limits_are_inclusive() {
     let sk = dsa::KeyPair::generate(DSA[0]).unwrap().private_key();
-    let stamp = |n| dsa::stamp::Stamp::new(sk.clone()).with_context(&vec![1; n]);
-    assert!(stamp(255).is_ok());
-    assert_eq!(stamp(256).unwrap_err(), Error::ContextTooLong);
+    let sign = |n| dsa::sign(&sk, b"m", &vec![1; n], SigningMode::Deterministic);
+    assert!(sign(255).is_ok());
+    assert_eq!(sign(256).unwrap_err(), Error::ContextTooLong);
 }
 
 #[test]
@@ -82,27 +82,23 @@ fn ntt_moduli() {
 #[test]
 fn published_constants() {
     for (ps, category, strength) in [(KEM[0], 1, 128), (KEM[1], 3, 192), (KEM[2], 5, 256)] {
-        assert_eq!((ps.n(), ps.q(), ps.shared_secret_size()), (256, 3329, 32));
+        assert_eq!(ps.shared_secret_size(), 32);
         assert_eq!(ps.security_category(), category);
         assert_eq!(ps.required_rbg_strength(), strength);
         assert_eq!(kem::KeyPair::generate(ps).unwrap().parameter_set(), ps);
     }
     for (ps, category, strength) in [(DSA[0], 2, 192), (DSA[1], 3, 192), (DSA[2], 5, 256)] {
-        assert_eq!(ps.q(), 8_380_417);
         assert_eq!(ps.security_category(), category);
         assert_eq!(ps.required_rbg_strength(), strength);
         let kp = dsa::KeyPair::generate(ps).unwrap();
         assert_eq!(kp.parameter_set(), ps);
-        let stamp = dsa::stamp::Stamp::new(kp.private_key());
-        assert_eq!(stamp.parameter_set(), ps);
     }
 }
 
 #[test]
 fn errors_have_messages() {
     assert_eq!(Error::InvalidPublicKey.to_string(), "invalid public key");
-    let e = Error::InvalidParameter("why".into()).to_string();
-    assert_eq!(e, "invalid parameter: why");
+    assert_eq!(Error::InvalidEncoding.to_string(), "malformed encoding");
 }
 
 /// Every pre-hash turtl offers, with its collision strength in bits.
@@ -133,13 +129,12 @@ fn hash_ml_dsa_rejects_weak_hashes() {
             assert_eq!(hash.collision_strength(), strength, "{hash:?}");
             let signed = dsa::hash_sign(&sk, msg, ctx, hash, SigningMode::Deterministic);
             let hedged = dsa::hash_sign(&sk, msg, ctx, hash, SigningMode::Hedged);
-            let stamped = dsa::stamp::Stamp::new(sk.clone()).stamp_document_with_hash(msg, hash);
             if strength >= lambda {
                 let sig = signed.unwrap();
                 assert_eq!(dsa::hash_verify(&pk, msg, &sig, ctx, hash), Ok(true));
-                assert!(hedged.is_ok() && stamped.is_ok(), "{ps:?} {hash:?}");
+                assert!(hedged.is_ok(), "{ps:?} {hash:?}");
             } else {
-                for result in [signed, hedged, stamped] {
+                for result in [signed, hedged] {
                     assert_eq!(result.unwrap_err(), Error::HashTooWeak, "{ps:?} {hash:?}");
                 }
                 assert_eq!(

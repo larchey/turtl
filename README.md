@@ -84,7 +84,7 @@ one. Hedged signing through `sign` returns `Error::RandomnessError` without the 
 ### Key Encapsulation (ML-KEM)
 
 ```rust
-use turtl::kem::{decapsulate, encapsulate, shell::Shell, KeyPair, ParameterSet};
+use turtl::kem::{decapsulate, encapsulate, KeyPair, ParameterSet};
 
 fn main() -> turtl::Result<()> {
     // Receiver generates a keypair and publishes the public key.
@@ -99,9 +99,8 @@ fn main() -> turtl::Result<()> {
 
     // Derive purpose-specific keys from the shared secret (the KMAC256 KDF of
     // NIST SP 800-108r1). They are wiped when dropped.
-    let shell = Shell::new(receiver_secret);
-    let _encryption_key = shell.derive_key::<32>(b"MyApp v1 encryption key", b"");
-    let _authentication_key = shell.derive_key::<32>(b"MyApp v1 authentication key", b"");
+    let _encryption_key = receiver_secret.derive_key::<32>(b"MyApp v1 encryption key", b"");
+    let _authentication_key = receiver_secret.derive_key::<32>(b"MyApp v1 authentication key", b"");
     Ok(())
 }
 ```
@@ -109,7 +108,7 @@ fn main() -> turtl::Result<()> {
 ### Digital Signatures (ML-DSA)
 
 ```rust
-use turtl::dsa::{sign, stamp::Stamp, verify, KeyPair, ParameterSet, SigningMode};
+use turtl::dsa::{sign, verify, KeyPair, ParameterSet, SigningMode};
 
 fn main() -> turtl::Result<()> {
     let keypair = KeyPair::generate(ParameterSet::MlDsa65)?;
@@ -118,11 +117,6 @@ fn main() -> turtl::Result<()> {
     let context = b""; // optional domain-separation string, at most 255 bytes
     let signature = sign(&keypair.private_key(), message, context, SigningMode::Hedged)?;
     assert!(verify(&keypair.public_key(), message, &signature, context)?);
-
-    // Or use the Stamp convenience wrapper.
-    let stamp = Stamp::new(keypair.private_key());
-    let signature = stamp.stamp_document(message)?;
-    assert!(verify(&keypair.public_key(), message, &signature, b"")?);
     Ok(())
 }
 ```
@@ -299,9 +293,9 @@ which is much smaller, keep the seed and call `kem::encode_seed_pkcs8` or `dsa::
 src/
 ├── lib.rs
 ├── error.rs
-├── kem/            ML-KEM (FIPS 203): keys, encaps/decaps, Shell (SP 800-108r1 KDF)
+├── kem/            ML-KEM (FIPS 203): keys, encaps/decaps, SP 800-108r1 KDF
 │   └── internal/   K-PKE and the *_internal algorithms
-├── dsa/            ML-DSA (FIPS 204): keys, sign/verify, Stamp helper
+├── dsa/            ML-DSA (FIPS 204): keys, sign/verify
 │   └── internal/   KeyGen/Sign/Verify internals, encodings, sampling
 ├── slh_dsa/        SLH-DSA (FIPS 205): keys, sign/verify
 ├── common/         NTT, polynomial arithmetic, constant-time reduction, SHA-2, SHA-3/SHAKE
