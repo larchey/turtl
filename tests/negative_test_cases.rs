@@ -494,11 +494,11 @@ impl rand::TryCryptoRng for BrokenRng {}
 #[test]
 fn test_rng_failure_is_an_error() {
     assert!(matches!(
-        turtl::kem::keypair::generate_with_rng(KemParameterSet::MlKem768, &mut BrokenRng),
+        turtl::kem::KeyPair::generate_with_rng(KemParameterSet::MlKem768, &mut BrokenRng),
         Err(Error::RandomnessError)
     ));
     assert!(matches!(
-        dsa::keypair::generate_with_rng(DsaParameterSet::MlDsa65, &mut BrokenRng),
+        dsa::KeyPair::generate_with_rng(DsaParameterSet::MlDsa65, &mut BrokenRng),
         Err(Error::RandomnessError)
     ));
 

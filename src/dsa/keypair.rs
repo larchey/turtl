@@ -23,7 +23,7 @@ impl KeyPair {
     #[cfg(feature = "getrandom")]
     #[cfg_attr(docsrs, doc(cfg(feature = "getrandom")))]
     pub fn generate(parameter_set: ParameterSet) -> Result<Self> {
-        generate(parameter_set)
+        Self::generate_with_rng(parameter_set, &mut getrandom::SysRng)
     }
 
     /// Generate a new ML-DSA key pair with `rng`
@@ -31,7 +31,11 @@ impl KeyPair {
     where
         R: TryCryptoRng + ?Sized,
     {
-        generate_with_rng(parameter_set, rng)
+        let mut seed = Zeroizing::new([0u8; 32]);
+        rng.try_fill_bytes(seed.as_mut())
+            .map_err(|_| Error::RandomnessError)?;
+
+        seed_to_keypair(&seed, parameter_set)
     }
 
     /// Create a new key pair from existing public and private keys
@@ -62,14 +66,9 @@ impl KeyPair {
         }
     }
 
-    /// Create a key pair from a seed
-    pub fn from_seed(seed: &[u8], parameter_set: ParameterSet) -> Result<Self> {
-        let seed_array: Zeroizing<[u8; 32]> = Zeroizing::new(
-            seed.try_into()
-                .map_err(|_| Error::InvalidParameter("seed must be exactly 32 bytes".into()))?,
-        );
-
-        seed_to_keypair(&seed_array, parameter_set)
+    /// Create a key pair from the 32-byte seed ξ of FIPS 204 ML-DSA.KeyGen
+    pub fn from_seed(seed: &[u8; 32], parameter_set: ParameterSet) -> Result<Self> {
+        seed_to_keypair(seed, parameter_set)
     }
 
     /// Get the public key
@@ -86,27 +85,4 @@ impl KeyPair {
     pub fn parameter_set(&self) -> ParameterSet {
         self.public_key.parameter_set()
     }
-}
-
-/// Generate a new ML-DSA key pair with the operating system's random number
-/// generator
-#[cfg(feature = "getrandom")]
-#[cfg_attr(docsrs, doc(cfg(feature = "getrandom")))]
-pub fn generate(parameter_set: ParameterSet) -> Result<KeyPair> {
-    // Generate a random 32-byte seed
-    generate_with_rng(parameter_set, &mut getrandom::SysRng)
-}
-
-/// Generate a key pair with a provided RNG
-pub fn generate_with_rng<R>(parameter_set: ParameterSet, rng: &mut R) -> Result<KeyPair>
-where
-    R: TryCryptoRng + ?Sized,
-{
-    // Generate a random 32-byte seed
-    let mut seed = Zeroizing::new([0u8; 32]);
-    rng.try_fill_bytes(seed.as_mut())
-        .map_err(|_| Error::RandomnessError)?;
-
-    // Generate key pair from seed
-    seed_to_keypair(&seed, parameter_set)
 }

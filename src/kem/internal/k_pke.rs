@@ -10,7 +10,7 @@ use crate::common::{hash, ntt::NTTContext, poly::Polynomial};
 use crate::error::{Error, Result};
 use crate::kem::ParameterSet;
 use crate::security::declassify::declassify;
-use alloc::{format, string::ToString, vec, vec::Vec};
+use alloc::{vec, vec::Vec};
 use zeroize::Zeroizing;
 
 use super::bits;
@@ -168,11 +168,7 @@ pub(crate) fn decode_public_key(
     let k = parameter_set.k();
 
     if public_key.len() != k * 384 + 32 {
-        return Err(Error::EncodingError(format!(
-            "Invalid public key length: expected {}, got {}",
-            k * 384 + 32,
-            public_key.len()
-        )));
+        return Err(Error::InvalidEncoding);
     }
 
     // Extract t-hat (decode each polynomial), then ρ which is appended last
@@ -201,11 +197,7 @@ pub(crate) fn decode_private_key(
     let ek_pke_size = parameter_set.public_key_size();
 
     if private_key.len() < dk_pke_size + ek_pke_size + 64 {
-        return Err(Error::EncodingError(format!(
-            "Private key too short: expected at least {}, got {}",
-            dk_pke_size + ek_pke_size + 64,
-            private_key.len()
-        )));
+        return Err(Error::InvalidEncoding);
     }
 
     // Extract components
@@ -224,11 +216,7 @@ pub(crate) fn decode_private_key(
 /// Decode s from dk_pke bytes
 fn decode_s_from_dk_pke(dk_pke: &[u8], k: usize) -> Result<Vec<Polynomial>> {
     if dk_pke.len() != k * 384 {
-        return Err(Error::EncodingError(format!(
-            "Invalid dk_pke length: expected {}, got {}",
-            k * 384,
-            dk_pke.len()
-        )));
+        return Err(Error::InvalidEncoding);
     }
 
     let mut s = Vec::with_capacity(k);
@@ -353,11 +341,7 @@ pub(crate) fn decrypt(
     // Decode ciphertext
     let c1_len = 32 * du * k;
     if ciphertext.len() < c1_len {
-        return Err(Error::EncodingError(format!(
-            "Ciphertext too short: expected at least {}, got {}",
-            c1_len,
-            ciphertext.len()
-        )));
+        return Err(Error::InvalidEncoding);
     }
 
     let c1 = &ciphertext[0..c1_len];
@@ -500,7 +484,7 @@ fn byte_encode(poly: &Polynomial, bound: u32) -> Result<Vec<u8>> {
         .iter()
         .fold(0, |acc, &c| acc | c as u32 & !bound);
     if declassify(out_of_range != 0) {
-        return Err(Error::EncodingError("Coefficient out of range".to_string()));
+        return Err(Error::InvalidEncoding);
     }
 
     pack(
@@ -517,11 +501,7 @@ fn byte_decode(bytes: &[u8], bound: u32) -> Result<Polynomial> {
     let bytes_needed = 32 * bits_per_coeff;
 
     if bytes.len() < bytes_needed {
-        return Err(Error::EncodingError(format!(
-            "Input too short: expected at least {} bytes, got {}",
-            bytes_needed,
-            bytes.len()
-        )));
+        return Err(Error::InvalidEncoding);
     }
 
     debug_assert!((bound + 1).is_power_of_two());
@@ -555,7 +535,7 @@ fn byte_decode_vector(bytes: &[u8], bound: usize) -> Result<Vec<Polynomial>> {
     let bytes_per_poly = (256 * bits_per_coeff as usize).div_ceil(8);
 
     if !bytes.len().is_multiple_of(bytes_per_poly) {
-        return Err(Error::EncodingError("Invalid input length".to_string()));
+        return Err(Error::InvalidEncoding);
     }
 
     let num_polys = bytes.len() / bytes_per_poly;
@@ -587,9 +567,7 @@ fn byte_encode1(poly: Polynomial) -> Result<Vec<u8>> {
     }
 
     if declassify(out_of_range != 0) {
-        return Err(Error::EncodingError(
-            "Coefficient out of range for d=1".to_string(),
-        ));
+        return Err(Error::InvalidEncoding);
     }
     Ok(result)
 }
@@ -597,10 +575,7 @@ fn byte_encode1(poly: Polynomial) -> Result<Vec<u8>> {
 /// Decode message (d = 1). Branch-free: the bits are the secret message m'.
 fn byte_decode1(bytes: &[u8]) -> Result<Polynomial> {
     if bytes.len() < 32 {
-        return Err(Error::EncodingError(format!(
-            "Input too short: expected at least 32 bytes, got {}",
-            bytes.len()
-        )));
+        return Err(Error::InvalidEncoding);
     }
 
     let mut poly = Polynomial::new();
@@ -654,9 +629,7 @@ fn decompress(poly: &Polynomial, d: usize) -> Result<Polynomial> {
     }
 
     if declassify(out_of_range != 0) {
-        return Err(Error::EncodingError(format!(
-            "Value out of range for Decompress_{d}"
-        )));
+        return Err(Error::InvalidEncoding);
     }
     Ok(result)
 }

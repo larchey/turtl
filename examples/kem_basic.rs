@@ -44,7 +44,7 @@
 //! cargo run --example kem_basic
 //! ```
 
-use turtl::kem::{decapsulate, encapsulate, key_gen, ParameterSet};
+use turtl::kem::{decapsulate, encapsulate, KeyPair, ParameterSet};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("╔═══════════════════════════════════════════════════════╗");
@@ -86,7 +86,8 @@ fn demo_kem_512() -> Result<(), Box<dyn std::error::Error>> {
 
     // Step 1: Key Generation (performed by the receiver, Bob)
     println!("1. Key Generation (Bob)...");
-    let (public_key, private_key) = key_gen(ParameterSet::MlKem512)?;
+    let pair = KeyPair::generate(ParameterSet::MlKem512)?;
+    let (public_key, private_key) = (pair.public_key(), pair.private_key());
 
     println!("   ✓ Public key:  {} bytes", public_key.as_bytes().len());
     println!("   ✓ Private key: {} bytes", private_key.as_bytes().len());
@@ -142,7 +143,8 @@ fn demo_kem_768() -> Result<(), Box<dyn std::error::Error>> {
 
     // Step 1: Key Generation (performed by the receiver, Bob)
     println!("1. Key Generation (Bob)...");
-    let (public_key, private_key) = key_gen(ParameterSet::MlKem768)?;
+    let pair = KeyPair::generate(ParameterSet::MlKem768)?;
+    let (public_key, private_key) = (pair.public_key(), pair.private_key());
 
     println!("   ✓ Public key:  {} bytes", public_key.as_bytes().len());
     println!("   ✓ Private key: {} bytes", private_key.as_bytes().len());
@@ -198,7 +200,8 @@ fn demo_kem_1024() -> Result<(), Box<dyn std::error::Error>> {
 
     // Step 1: Key Generation (performed by the receiver, Bob)
     println!("1. Key Generation (Bob)...");
-    let (public_key, private_key) = key_gen(ParameterSet::MlKem1024)?;
+    let pair = KeyPair::generate(ParameterSet::MlKem1024)?;
+    let (public_key, private_key) = (pair.public_key(), pair.private_key());
 
     println!("   ✓ Public key:  {} bytes", public_key.as_bytes().len());
     println!("   ✓ Private key: {} bytes", private_key.as_bytes().len());

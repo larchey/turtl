@@ -39,7 +39,7 @@ fn ml_kem_matches_the_reference() {
     let (ek, dk) = r::KG::try_keygen_with_rng(&mut ref_rng(1)).unwrap();
     assert_eq!(pair.public_key().as_bytes(), ek.into_bytes());
     assert_eq!(pair.private_key().as_bytes(), dk.into_bytes());
-    let same = kem::keypair::generate_with_rng(ps, &mut rng(1)).unwrap();
+    let same = kem::KeyPair::generate_with_rng(ps, &mut rng(1)).unwrap();
     assert_eq!(same.private_key().as_bytes(), pair.private_key().as_bytes());
 
     let pk = pair.public_key();

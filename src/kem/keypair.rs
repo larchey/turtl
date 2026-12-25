@@ -24,7 +24,7 @@ impl KeyPair {
     #[cfg(feature = "getrandom")]
     #[cfg_attr(docsrs, doc(cfg(feature = "getrandom")))]
     pub fn generate(parameter_set: ParameterSet) -> Result<Self> {
-        generate(parameter_set)
+        Self::generate_with_rng(parameter_set, &mut getrandom::SysRng)
     }
 
     /// Generate a new ML-KEM key pair with `rng`
@@ -32,7 +32,14 @@ impl KeyPair {
     where
         R: TryCryptoRng + ?Sized,
     {
-        generate_with_rng(parameter_set, rng)
+        // FIPS 203 KeyGen draws two independent 32-byte seeds d and z.
+        let mut d = Zeroizing::new([0u8; 32]);
+        let mut z = Zeroizing::new([0u8; 32]);
+        rng.try_fill_bytes(d.as_mut())
+            .and_then(|()| rng.try_fill_bytes(z.as_mut()))
+            .map_err(|_| Error::RandomnessError)?;
+
+        seed_to_keypair(&d, &z, parameter_set)
     }
 
     /// Create a new key pair from existing public and private keys
@@ -94,27 +101,4 @@ impl KeyPair {
     pub fn parameter_set(&self) -> ParameterSet {
         self.public_key.parameter_set()
     }
-}
-
-/// Generate a new ML-KEM key pair with the operating system's random number
-/// generator
-#[cfg(feature = "getrandom")]
-#[cfg_attr(docsrs, doc(cfg(feature = "getrandom")))]
-pub fn generate(parameter_set: ParameterSet) -> Result<KeyPair> {
-    generate_with_rng(parameter_set, &mut getrandom::SysRng)
-}
-
-/// Generate a key pair with a provided RNG
-pub fn generate_with_rng<R>(parameter_set: ParameterSet, rng: &mut R) -> Result<KeyPair>
-where
-    R: TryCryptoRng + ?Sized,
-{
-    // FIPS 203 KeyGen draws two independent 32-byte seeds d and z.
-    let mut d = Zeroizing::new([0u8; 32]);
-    let mut z = Zeroizing::new([0u8; 32]);
-    rng.try_fill_bytes(d.as_mut())
-        .and_then(|()| rng.try_fill_bytes(z.as_mut()))
-        .map_err(|_| Error::RandomnessError)?;
-
-    seed_to_keypair(&d, &z, parameter_set)
 }

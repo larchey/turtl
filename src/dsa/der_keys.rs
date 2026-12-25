@@ -93,8 +93,13 @@ impl DecodePrivateKey for KeyPair {
         let info = decode_pkcs8(der)?;
         let ps = ParameterSet::from_algorithm(info.algorithm)?;
         let invalid = |_| Error::InvalidPrivateKey;
+        // Choice::decode has checked the seed's length.
+        let from_seed = |seed: &[u8]| {
+            let seed = seed.try_into().map_err(|_| Error::InvalidPrivateKey)?;
+            KeyPair::from_seed(seed, ps).map_err(invalid)
+        };
         let pair = match Choice::decode(info.private_key, SEED_SIZE, ps.private_key_size())? {
-            Choice::Seed(seed) => KeyPair::from_seed(seed, ps).map_err(invalid)?,
+            Choice::Seed(seed) => from_seed(seed)?,
             Choice::Expanded(expanded) => {
                 let private = PrivateKey::new(expanded.to_vec(), ps).map_err(invalid)?;
                 let public = internal::public_key_of(&private).map_err(invalid)?;
@@ -102,7 +107,7 @@ impl DecodePrivateKey for KeyPair {
                 KeyPair::from_matching_keys(public, private)
             }
             Choice::Both { seed, expanded } => {
-                let pair = KeyPair::from_seed(seed, ps).map_err(invalid)?;
+                let pair = from_seed(seed)?;
                 // The outcome is public: the error says it.
                 if !declassify(ct_eq(pair.private_key().as_bytes(), expanded)) {
                     return Err(Error::InvalidPrivateKey);

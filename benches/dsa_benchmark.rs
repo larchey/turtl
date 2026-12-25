@@ -10,7 +10,7 @@ use turtl::dsa::{self, ParameterSet, SigningMode};
 fn bench_dsa44_keygen(c: &mut Criterion) {
     c.bench_function("ML-DSA-44 KeyGen", |b| {
         b.iter(|| {
-            let keypair = dsa::key_gen(black_box(ParameterSet::MlDsa44));
+            let keypair = dsa::KeyPair::generate(black_box(ParameterSet::MlDsa44));
             black_box(keypair)
         })
     });
@@ -20,7 +20,7 @@ fn bench_dsa44_keygen(c: &mut Criterion) {
 fn bench_dsa65_keygen(c: &mut Criterion) {
     c.bench_function("ML-DSA-65 KeyGen", |b| {
         b.iter(|| {
-            let keypair = dsa::key_gen(black_box(ParameterSet::MlDsa65));
+            let keypair = dsa::KeyPair::generate(black_box(ParameterSet::MlDsa65));
             black_box(keypair)
         })
     });
@@ -30,7 +30,7 @@ fn bench_dsa65_keygen(c: &mut Criterion) {
 fn bench_dsa87_keygen(c: &mut Criterion) {
     c.bench_function("ML-DSA-87 KeyGen", |b| {
         b.iter(|| {
-            let keypair = dsa::key_gen(black_box(ParameterSet::MlDsa87));
+            let keypair = dsa::KeyPair::generate(black_box(ParameterSet::MlDsa87));
             black_box(keypair)
         })
     });
@@ -38,7 +38,8 @@ fn bench_dsa87_keygen(c: &mut Criterion) {
 
 /// Benchmark ML-DSA-44 signing (hedged mode)
 fn bench_dsa44_sign_hedged(c: &mut Criterion) {
-    let (_public_key, private_key) = dsa::key_gen(ParameterSet::MlDsa44).unwrap();
+    let pair = dsa::KeyPair::generate(ParameterSet::MlDsa44).unwrap();
+    let (_public_key, private_key) = (pair.public_key(), pair.private_key());
     let message = b"Benchmark message for ML-DSA signing performance testing";
     let context = b"";
 
@@ -58,7 +59,8 @@ fn bench_dsa44_sign_hedged(c: &mut Criterion) {
 
 /// Benchmark ML-DSA-65 signing (hedged mode)
 fn bench_dsa65_sign_hedged(c: &mut Criterion) {
-    let (_public_key, private_key) = dsa::key_gen(ParameterSet::MlDsa65).unwrap();
+    let pair = dsa::KeyPair::generate(ParameterSet::MlDsa65).unwrap();
+    let (_public_key, private_key) = (pair.public_key(), pair.private_key());
     let message = b"Benchmark message for ML-DSA signing performance testing";
     let context = b"";
 
@@ -78,7 +80,8 @@ fn bench_dsa65_sign_hedged(c: &mut Criterion) {
 
 /// Benchmark ML-DSA-87 signing (hedged mode)
 fn bench_dsa87_sign_hedged(c: &mut Criterion) {
-    let (_public_key, private_key) = dsa::key_gen(ParameterSet::MlDsa87).unwrap();
+    let pair = dsa::KeyPair::generate(ParameterSet::MlDsa87).unwrap();
+    let (_public_key, private_key) = (pair.public_key(), pair.private_key());
     let message = b"Benchmark message for ML-DSA signing performance testing";
     let context = b"";
 
@@ -98,7 +101,8 @@ fn bench_dsa87_sign_hedged(c: &mut Criterion) {
 
 /// Benchmark ML-DSA-44 signing (deterministic mode)
 fn bench_dsa44_sign_deterministic(c: &mut Criterion) {
-    let (_public_key, private_key) = dsa::key_gen(ParameterSet::MlDsa44).unwrap();
+    let pair = dsa::KeyPair::generate(ParameterSet::MlDsa44).unwrap();
+    let (_public_key, private_key) = (pair.public_key(), pair.private_key());
     let message = b"Benchmark message for ML-DSA signing performance testing";
     let context = b"";
 
@@ -118,7 +122,8 @@ fn bench_dsa44_sign_deterministic(c: &mut Criterion) {
 
 /// Benchmark ML-DSA-65 signing (deterministic mode)
 fn bench_dsa65_sign_deterministic(c: &mut Criterion) {
-    let (_public_key, private_key) = dsa::key_gen(ParameterSet::MlDsa65).unwrap();
+    let pair = dsa::KeyPair::generate(ParameterSet::MlDsa65).unwrap();
+    let (_public_key, private_key) = (pair.public_key(), pair.private_key());
     let message = b"Benchmark message for ML-DSA signing performance testing";
     let context = b"";
 
@@ -138,7 +143,8 @@ fn bench_dsa65_sign_deterministic(c: &mut Criterion) {
 
 /// Benchmark ML-DSA-87 signing (deterministic mode)
 fn bench_dsa87_sign_deterministic(c: &mut Criterion) {
-    let (_public_key, private_key) = dsa::key_gen(ParameterSet::MlDsa87).unwrap();
+    let pair = dsa::KeyPair::generate(ParameterSet::MlDsa87).unwrap();
+    let (_public_key, private_key) = (pair.public_key(), pair.private_key());
     let message = b"Benchmark message for ML-DSA signing performance testing";
     let context = b"";
 
@@ -158,7 +164,8 @@ fn bench_dsa87_sign_deterministic(c: &mut Criterion) {
 
 /// Benchmark ML-DSA-44 verification
 fn bench_dsa44_verify(c: &mut Criterion) {
-    let (public_key, private_key) = dsa::key_gen(ParameterSet::MlDsa44).unwrap();
+    let pair = dsa::KeyPair::generate(ParameterSet::MlDsa44).unwrap();
+    let (public_key, private_key) = (pair.public_key(), pair.private_key());
     let message = b"Benchmark message for ML-DSA signing performance testing";
     let context = b"";
     let signature = dsa::sign(&private_key, message, context, SigningMode::Hedged).unwrap();
@@ -179,7 +186,8 @@ fn bench_dsa44_verify(c: &mut Criterion) {
 
 /// Benchmark ML-DSA-65 verification
 fn bench_dsa65_verify(c: &mut Criterion) {
-    let (public_key, private_key) = dsa::key_gen(ParameterSet::MlDsa65).unwrap();
+    let pair = dsa::KeyPair::generate(ParameterSet::MlDsa65).unwrap();
+    let (public_key, private_key) = (pair.public_key(), pair.private_key());
     let message = b"Benchmark message for ML-DSA signing performance testing";
     let context = b"";
     let signature = dsa::sign(&private_key, message, context, SigningMode::Hedged).unwrap();
@@ -200,7 +208,8 @@ fn bench_dsa65_verify(c: &mut Criterion) {
 
 /// Benchmark ML-DSA-87 verification
 fn bench_dsa87_verify(c: &mut Criterion) {
-    let (public_key, private_key) = dsa::key_gen(ParameterSet::MlDsa87).unwrap();
+    let pair = dsa::KeyPair::generate(ParameterSet::MlDsa87).unwrap();
+    let (public_key, private_key) = (pair.public_key(), pair.private_key());
     let message = b"Benchmark message for ML-DSA signing performance testing";
     let context = b"";
     let signature = dsa::sign(&private_key, message, context, SigningMode::Hedged).unwrap();
@@ -237,13 +246,14 @@ fn bench_all_parameter_sets(c: &mut Criterion) {
         // Benchmark key generation
         group.bench_with_input(BenchmarkId::new("KeyGen", name), &param_set, |b, &ps| {
             b.iter(|| {
-                let keypair = dsa::key_gen(black_box(ps));
+                let keypair = dsa::KeyPair::generate(black_box(ps));
                 black_box(keypair)
             })
         });
 
         // Generate keys for signing/verification benchmarks
-        let (public_key, private_key) = dsa::key_gen(param_set).unwrap();
+        let pair = dsa::KeyPair::generate(param_set).unwrap();
+        let (public_key, private_key) = (pair.public_key(), pair.private_key());
         let message = b"Benchmark message for ML-DSA signing performance testing";
         let context = b"";
 

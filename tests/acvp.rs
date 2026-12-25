@@ -141,7 +141,8 @@ fn check(f: &[&str]) {
             assert_eq!(ok, f[3] == "1");
         }
         "dk" => {
-            let kp = dsa::KeyPair::from_seed(&unhex(f[2]), dsa_set(f[1])).unwrap();
+            let kp =
+                dsa::KeyPair::from_seed(&unhex(f[2]).try_into().unwrap(), dsa_set(f[1])).unwrap();
             assert_eq!(digest(kp.public_key().as_bytes()), f[3]);
             assert_eq!(digest(kp.private_key().as_bytes()), f[4]);
         }

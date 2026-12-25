@@ -19,7 +19,8 @@ macro_rules! kem_interop {
             use $refmod as r;
 
             // ref encaps to turtl's public key -> turtl decapsulates
-            let (pk, sk) = kem::key_gen($turtl).unwrap();
+            let pair = kem::KeyPair::generate($turtl).unwrap();
+            let (pk, sk) = (pair.public_key(), pair.private_key());
             let pk_arr: [u8; $pk] = pk.as_bytes().try_into().unwrap();
             let ek = r::EncapsKey::try_from_bytes(pk_arr).expect("ref rejected turtl ek");
             let (ref_ss, ref_ct) = ek.try_encaps().unwrap();
@@ -78,7 +79,8 @@ macro_rules! dsa_interop {
             let msg = b"turtl <-> reference interop message";
 
             // turtl signs -> reference verifies
-            let (pk, sk) = dsa::key_gen($turtl).unwrap();
+            let pair = dsa::KeyPair::generate($turtl).unwrap();
+            let (pk, sk) = (pair.public_key(), pair.private_key());
             let sig = dsa::sign(&sk, msg, b"", SigningMode::Deterministic).unwrap();
             let pk_arr: [u8; $pk] = pk.as_bytes().try_into().unwrap();
             let ref_pk = r::PublicKey::try_from_bytes(pk_arr).expect("ref rejected turtl pk");
@@ -138,7 +140,8 @@ fn kem_implicit_rejection() {
         kem::ParameterSet::MlKem768,
         kem::ParameterSet::MlKem1024,
     ] {
-        let (pk, sk) = kem::key_gen(p).unwrap();
+        let pair = kem::KeyPair::generate(p).unwrap();
+        let (pk, sk) = (pair.public_key(), pair.private_key());
         let (ct, sender_ss) = kem::encapsulate(&pk).unwrap();
 
         let mut bad = ct.as_bytes().to_vec();
@@ -167,12 +170,14 @@ fn kem_implicit_rejection() {
 #[test]
 fn many_iteration_roundtrips() {
     for _ in 0..64 {
-        let (pk, sk) = kem::key_gen(kem::ParameterSet::MlKem768).unwrap();
+        let pair = kem::KeyPair::generate(kem::ParameterSet::MlKem768).unwrap();
+        let (pk, sk) = (pair.public_key(), pair.private_key());
         let (ct, ss1) = kem::encapsulate(&pk).unwrap();
         let ss2 = kem::decapsulate(&sk, &ct).unwrap();
         assert_eq!(ss1.as_bytes(), ss2.as_bytes());
 
-        let (dpk, dsk) = dsa::key_gen(dsa::ParameterSet::MlDsa65).unwrap();
+        let pair = dsa::KeyPair::generate(dsa::ParameterSet::MlDsa65).unwrap();
+        let (dpk, dsk) = (pair.public_key(), pair.private_key());
         let msg = b"iteration message";
         let sig = dsa::sign(&dsk, msg, b"ctx", SigningMode::Hedged).unwrap();
         assert!(dsa::verify(&dpk, msg, &sig, b"ctx").unwrap());
@@ -197,7 +202,8 @@ fn dsa_prehash_interop_shake128() {
     shake.finalize_xof().read(&mut digest);
 
     // turtl signs (pre-hash) -> reference verifies
-    let (pk, sk) = dsa::key_gen(dsa::ParameterSet::MlDsa44).unwrap();
+    let pair = dsa::KeyPair::generate(dsa::ParameterSet::MlDsa44).unwrap();
+    let (pk, sk) = (pair.public_key(), pair.private_key());
     let sig = dsa::hash_sign(
         &sk,
         msg,

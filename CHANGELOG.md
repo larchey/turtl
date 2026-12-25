@@ -70,6 +70,27 @@ All notable changes to this project are documented in this file. The format foll
   - The `pkcs8` crate is no longer re-exported.
 - `Error::RandomnessError` documents that it is also what a bounded rejection-sampling loop
   returns if it runs out of attempts.
+- `kem::SharedSecret::derive_key` is the SP 800-108r1 KMAC256 key derivation that was
+  `kem::shell::Shell::derive_key`.
+- `dsa::KeyPair::from_seed` takes the seed as `&[u8; 32]`.
+- `Error::InvalidEncoding` covers the internal encoding consistency checks too, and reads
+  "malformed encoding". `slh_dsa::KeyPair::from_seeds` returns `Error::InvalidPrivateKey` for a
+  seed of the wrong length.
+
+### Removed
+
+- `kem::key_gen` and `dsa::key_gen`, and the free functions `generate` and `generate_with_rng` in
+  `kem::keypair` and `dsa::keypair`. `KeyPair::generate` and `KeyPair::generate_with_rng` do the
+  same.
+- The public modules `kem::encapsulate`, `kem::decapsulate`, `kem::keypair`, `kem::params`,
+  `kem::shell`, `dsa::keypair`, `dsa::params`, `dsa::sign`, `dsa::verify` and `dsa::stamp`. Their
+  items are in `kem` and `dsa`.
+- The FIPS-internal constants on `ParameterSet`: `n`, `q`, `k`, `eta1`, `eta2`, `du` and `dv` for
+  ML-KEM; `dimensions`, `q`, `d`, `tau`, `gamma1`, `gamma2`, `eta`, `beta` and `omega` for ML-DSA.
+- `kem::PrivateKey::extract_public_key_bytes`; `extract_public_key` gives the public key.
+- `dsa::stamp::Stamp` and `kem::shell::Shell`.
+- The hidden `security` module and the 19 constant-time helpers the library did not use.
+- `Error::EncodingError` and `Error::InvalidParameter`.
 
 ## [2.0.3] - 2026-12-21
 

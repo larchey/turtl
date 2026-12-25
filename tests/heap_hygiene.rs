@@ -116,18 +116,18 @@ fn kem_leaves_no_secrets_in_freed_memory() {
 
         let mut bad = sk.as_bytes().to_vec();
         *bad.last_mut().unwrap() ^= 1; // z: still valid
-        bad[ps.k() * 768 + 32] ^= 1; // H(ek): rejected
+        let k = (ps.public_key_size() - 32) / 384;
+        bad[k * 768 + 32] ^= 1; // H(ek): rejected
         let hits = leaks(
             &[&s_hat],
             || assert!(kem::PrivateKey::new(bad, ps).is_err()),
         );
         assert_eq!(hits, [0], "{ps:?} rejected private key [s-hat]");
 
-        let shell = kem::shell::Shell::new(ss.clone());
         let hits = leaks(&[&key], || {
-            shell.derive_key::<64>(b"app", b"session");
+            ss.derive_key::<64>(b"app", b"session");
         });
-        assert_eq!(hits, [0], "{ps:?} Shell [K]");
+        assert_eq!(hits, [0], "{ps:?} derive_key [K]");
     }
 }
 
@@ -145,7 +145,13 @@ fn dsa_leaves_no_secrets_in_freed_memory() {
         let k = b[32..32 + LEN].to_vec();
         let s1 = b[128..128 + LEN].to_vec();
         let t0 = b[b.len() - 300..][..LEN].to_vec();
-        let t0_start = b.len() - ps.dimensions().0 * 416;
+        // k, the number of rows of A (FIPS 204 Table 1).
+        let rows = match ps {
+            dsa::ParameterSet::MlDsa44 => 4,
+            dsa::ParameterSet::MlDsa65 => 6,
+            _ => 8,
+        };
+        let t0_start = b.len() - rows * 416;
         let t0_poly = coefficients(&b[t0_start..], 13, |v| 4096 - v);
 
         let hits = leaks(&[&k, &s1, &t0, &xi], || {

@@ -102,17 +102,6 @@ pub enum ParameterSet {
 }
 
 impl ParameterSet {
-    /// Get the polynomial ring degree n.
-    ///
-    /// Returns 256 for all ML-KEM parameter sets as specified in FIPS 203.
-    ///
-    /// # Reference
-    ///
-    /// FIPS 203 Section 4.1
-    pub fn n(&self) -> usize {
-        256 // Same for all ML-KEM parameter sets per FIPS 203
-    }
-
     /// Get the NIST security category.
     ///
     /// Returns the security category (1, 3, or 5) which indicates the computational
@@ -128,17 +117,6 @@ impl ParameterSet {
         }
     }
 
-    /// Get the modulus q for ML-KEM.
-    ///
-    /// Returns 3329 for all ML-KEM parameter sets as specified in FIPS 203.
-    ///
-    /// # Reference
-    ///
-    /// FIPS 203 Section 4.1
-    pub fn q(&self) -> i32 {
-        3329 // Same for all ML-KEM parameter sets per FIPS 203
-    }
-
     /// Get the value of parameter k (matrix dimension).
     ///
     /// The matrix A in ML-KEM is k×k, and this parameter determines the
@@ -152,7 +130,7 @@ impl ParameterSet {
     /// # Reference
     ///
     /// FIPS 203 Table 2
-    pub fn k(&self) -> usize {
+    pub(crate) fn k(&self) -> usize {
         match self {
             Self::MlKem512 => 2,
             Self::MlKem768 => 3,
@@ -161,7 +139,7 @@ impl ParameterSet {
     }
 
     /// Get the value of parameter eta1 (coefficient range)
-    pub fn eta1(&self) -> usize {
+    pub(crate) fn eta1(&self) -> usize {
         match self {
             Self::MlKem512 => 3,
             Self::MlKem768 => 2,
@@ -170,7 +148,7 @@ impl ParameterSet {
     }
 
     /// Get the value of parameter eta2 (coefficient range)
-    pub fn eta2(&self) -> usize {
+    pub(crate) fn eta2(&self) -> usize {
         match self {
             Self::MlKem512 => 2,
             Self::MlKem768 => 2,
@@ -179,7 +157,7 @@ impl ParameterSet {
     }
 
     /// Get the value of parameter du (compression parameter)
-    pub fn du(&self) -> usize {
+    pub(crate) fn du(&self) -> usize {
         match self {
             Self::MlKem512 => 10,
             Self::MlKem768 => 10,
@@ -188,7 +166,7 @@ impl ParameterSet {
     }
 
     /// Get the value of parameter dv (compression parameter)
-    pub fn dv(&self) -> usize {
+    pub(crate) fn dv(&self) -> usize {
         match self {
             Self::MlKem512 => 4,
             Self::MlKem768 => 4,

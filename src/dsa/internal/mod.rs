@@ -10,7 +10,7 @@ use crate::common::{hash, keccak, ntt::NTTContext, poly::Polynomial, sha2};
 use crate::dsa::{HashFunction, ParameterSet, PrivateKey, PublicKey};
 use crate::error::{Error, Result};
 use crate::security::declassify::{declassify, declassify_slice};
-use alloc::{format, string::ToString, vec, vec::Vec};
+use alloc::{vec, vec::Vec};
 use zeroize::Zeroizing;
 
 /// Generate a keypair from a seed.
@@ -979,9 +979,7 @@ fn encode_w1(w1: &[Polynomial], gamma2: usize) -> Result<Vec<u8>> {
     }
 
     if declassify(out_of_range != 0) {
-        return Err(Error::EncodingError(
-            "Coefficient out of range for w1 encoding".to_string(),
-        ));
+        return Err(Error::InvalidEncoding);
     }
     Ok(result)
 }
@@ -1000,10 +998,7 @@ fn encode_hint(h: &[Polynomial], omega: usize) -> Result<Vec<u8>> {
         for j in 0..256 {
             if h[i].coeffs[j] == 1 {
                 if index >= omega {
-                    return Err(Error::EncodingError(format!(
-                        "Too many ones in hint, maximum allowed: {}",
-                        omega
-                    )));
+                    return Err(Error::InvalidEncoding);
                 }
                 result[index] = j as u8;
                 index += 1;
@@ -1349,7 +1344,7 @@ fn decode_hint(bytes: &[u8], k: usize, omega: usize) -> Result<Vec<Polynomial>> 
 fn encode_poly(poly: &Polynomial, bits: usize, bound: u32) -> Result<Vec<u8>> {
     let coeffs = poly.coeffs.iter().map(|&c| c as u32);
     if coeffs.clone().any(|c| c > bound) {
-        return Err(Error::EncodingError("Coefficient out of range".to_string()));
+        return Err(Error::InvalidEncoding);
     }
 
     let mut result = Vec::with_capacity(32 * bits);
@@ -1361,18 +1356,12 @@ fn encode_poly(poly: &Polynomial, bits: usize, bound: u32) -> Result<Vec<u8>> {
 fn decode_poly(bytes: &[u8], bits: usize, bound: u32) -> Result<Polynomial> {
     let bytes_needed = 32 * bits;
     if bytes.len() < bytes_needed {
-        return Err(Error::EncodingError(format!(
-            "Not enough bytes for polynomial: have {}, need {}",
-            bytes.len(),
-            bytes_needed
-        )));
+        return Err(Error::InvalidEncoding);
     }
 
     let values = unpack(bytes, bits);
     if values.iter().any(|&v| v > bound) {
-        return Err(Error::EncodingError(
-            "Decoded coefficient out of range".to_string(),
-        ));
+        return Err(Error::InvalidEncoding);
     }
 
     let mut poly = Polynomial::new();
@@ -1396,9 +1385,7 @@ fn encode_poly_signed(poly: &Polynomial, a: usize, b: usize) -> Result<Vec<u8>> 
         .clone()
         .fold(0, |acc, c| acc | c | ((a + b) as i32 - c));
     if declassify(range < 0) {
-        return Err(Error::EncodingError(
-            "Coefficient out of range for BitPack".to_string(),
-        ));
+        return Err(Error::InvalidEncoding);
     }
 
     let mut result = Vec::with_capacity(32 * bits);
@@ -1411,11 +1398,7 @@ fn decode_poly_signed(bytes: &[u8], a: usize, b: usize) -> Result<Polynomial> {
     let bits = bitlen((a + b) as u32);
     let bytes_needed = 32 * bits;
     if bytes.len() < bytes_needed {
-        return Err(Error::EncodingError(format!(
-            "Not enough bytes for polynomial: have {}, need {}",
-            bytes.len(),
-            bytes_needed
-        )));
+        return Err(Error::InvalidEncoding);
     }
 
     let mut poly = Polynomial::new();
@@ -1428,9 +1411,7 @@ fn decode_poly_signed(bytes: &[u8], a: usize, b: usize) -> Result<Polynomial> {
     }
 
     if declassify(range < 0) {
-        return Err(Error::EncodingError(
-            "Decoded coefficient out of range".to_string(),
-        ));
+        return Err(Error::InvalidEncoding);
     }
     Ok(poly)
 }

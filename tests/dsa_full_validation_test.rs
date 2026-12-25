@@ -22,7 +22,8 @@ fn test_full_validation(param: ParameterSet, name: &str) {
     eprintln!("\n=== Testing {} ===", name);
 
     // Test 1: Keypair generation produces non-empty, distinct keys
-    let (pk, sk) = dsa::key_gen(param).expect("keygen failed");
+    let pair = dsa::KeyPair::generate(param).expect("keygen failed");
+    let (pk, sk) = (pair.public_key(), pair.private_key());
     assert!(!pk.as_bytes().is_empty(), "Public key is empty");
     assert!(!sk.as_bytes().is_empty(), "Private key is empty");
     assert_ne!(
@@ -77,7 +78,8 @@ fn test_full_validation(param: ParameterSet, name: &str) {
     }
 
     // Test 6: Wrong key fails verification
-    let (pk2, _sk2) = dsa::key_gen(param).expect("keygen2 failed");
+    let pair = dsa::KeyPair::generate(param).expect("keygen2 failed");
+    let (pk2, _sk2) = (pair.public_key(), pair.private_key());
     let result = dsa::verify(&pk2, msg, &sig, b"").expect("verify failed");
     assert!(
         !result,
@@ -201,8 +203,10 @@ fn test_mldsa87_full_validation() {
 fn test_cross_parameter_set_rejection() {
     let msg = b"cross-parameter test";
 
-    let (pk44, sk44) = dsa::key_gen(ParameterSet::MlDsa44).unwrap();
-    let (pk65, _sk65) = dsa::key_gen(ParameterSet::MlDsa65).unwrap();
+    let pair = dsa::KeyPair::generate(ParameterSet::MlDsa44).unwrap();
+    let (pk44, sk44) = (pair.public_key(), pair.private_key());
+    let pair = dsa::KeyPair::generate(ParameterSet::MlDsa65).unwrap();
+    let (pk65, _sk65) = (pair.public_key(), pair.private_key());
 
     let sig44 = dsa::sign(&sk44, msg, b"", SigningMode::Hedged).unwrap();
 
@@ -230,7 +234,8 @@ fn test_key_and_signature_sizes() {
         (ParameterSet::MlDsa65, 1952, 4032, 3309, "ML-DSA-65"),
         (ParameterSet::MlDsa87, 2592, 4896, 4627, "ML-DSA-87"),
     ] {
-        let (pk, sk) = dsa::key_gen(param).unwrap();
+        let pair = dsa::KeyPair::generate(param).unwrap();
+        let (pk, sk) = (pair.public_key(), pair.private_key());
         assert_eq!(
             pk.as_bytes().len(),
             pk_size,

@@ -65,12 +65,9 @@ use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 mod der_keys;
 #[cfg(feature = "pkcs8")]
 pub use der_keys::encode_seed_pkcs8;
-pub mod decapsulate;
-pub mod encapsulate;
 mod internal;
-pub mod keypair;
-pub mod params;
-pub mod shell;
+mod keypair;
+mod params;
 
 pub use keypair::KeyPair;
 pub use params::ParameterSet;
@@ -89,10 +86,11 @@ pub use params::ParameterSet;
 /// # Example
 ///
 /// ```no_run
-/// use turtl::kem::{key_gen, ParameterSet};
+/// use turtl::kem::{KeyPair, ParameterSet};
 ///
 /// # fn main() -> Result<(), turtl::error::Error> {
-/// let (public_key, _private_key) = key_gen(ParameterSet::MlKem768)?;
+/// let pair = KeyPair::generate(ParameterSet::MlKem768)?;
+/// let (public_key, _private_key) = (pair.public_key(), pair.private_key());
 ///
 /// println!("Public key size: {} bytes", public_key.as_bytes().len());
 /// println!("Parameter set: {:?}", public_key.parameter_set());
@@ -168,10 +166,10 @@ impl PublicKey {
     /// # Example
     ///
     /// ```no_run
-    /// use turtl::kem::{key_gen, ParameterSet};
+    /// use turtl::kem::{KeyPair, ParameterSet};
     ///
     /// # fn main() -> Result<(), turtl::error::Error> {
-    /// let (public_key, _) = key_gen(ParameterSet::MlKem768)?;
+    /// let public_key = KeyPair::generate(ParameterSet::MlKem768)?.public_key();
     /// let bytes = public_key.as_bytes();
     /// assert_eq!(bytes.len(), ParameterSet::MlKem768.public_key_size());
     /// # Ok(())
@@ -205,10 +203,11 @@ impl PublicKey {
 /// # Example
 ///
 /// ```no_run
-/// use turtl::kem::{key_gen, encapsulate, decapsulate, ParameterSet};
+/// use turtl::kem::{KeyPair, encapsulate, decapsulate, ParameterSet};
 ///
 /// # fn main() -> Result<(), turtl::error::Error> {
-/// let (public_key, private_key) = key_gen(ParameterSet::MlKem768)?;
+/// let pair = KeyPair::generate(ParameterSet::MlKem768)?;
+/// let (public_key, private_key) = (pair.public_key(), pair.private_key());
 /// let (ciphertext, shared_secret1) = encapsulate(&public_key)?;
 /// let shared_secret2 = decapsulate(&private_key, &ciphertext)?;
 ///
@@ -323,7 +322,7 @@ impl PrivateKey {
     /// dk_pke || ek_pke || H(ek_pke) || z
     ///
     /// This method extracts the embedded public key (ek_pke) from the private key.
-    pub fn extract_public_key_bytes(&self) -> Result<Vec<u8>> {
+    pub(crate) fn extract_public_key_bytes(&self) -> Result<Vec<u8>> {
         // ML-KEM private key format (FIPS 203):
         // - dk_pke: ByteEncode_12(s) for each polynomial in s (k * 384 bytes)
         // - ek_pke: public key (parameter_set.public_key_size() bytes)
@@ -366,10 +365,11 @@ impl PrivateKey {
     /// # Example
     ///
     /// ```no_run
-    /// use turtl::kem::{key_gen, ParameterSet};
+    /// use turtl::kem::{KeyPair, ParameterSet};
     ///
     /// # fn main() -> Result<(), turtl::error::Error> {
-    /// let (original_pk, private_key) = key_gen(ParameterSet::MlKem768)?;
+    /// let pair = KeyPair::generate(ParameterSet::MlKem768)?;
+    /// let (original_pk, private_key) = (pair.public_key(), pair.private_key());
     /// let extracted_pk = private_key.extract_public_key()?;
     ///
     /// assert_eq!(original_pk.as_bytes(), extracted_pk.as_bytes());
@@ -396,10 +396,11 @@ impl PrivateKey {
 /// # Example
 ///
 /// ```no_run
-/// use turtl::kem::{key_gen, encapsulate, decapsulate, ParameterSet};
+/// use turtl::kem::{KeyPair, encapsulate, decapsulate, ParameterSet};
 ///
 /// # fn main() -> Result<(), turtl::error::Error> {
-/// let (public_key, private_key) = key_gen(ParameterSet::MlKem768)?;
+/// let pair = KeyPair::generate(ParameterSet::MlKem768)?;
+/// let (public_key, private_key) = (pair.public_key(), pair.private_key());
 /// let (ciphertext, shared_secret1) = encapsulate(&public_key)?;
 ///
 /// // Send ciphertext to the private key holder
@@ -482,10 +483,11 @@ impl Ciphertext {
 /// # Example
 ///
 /// ```no_run
-/// use turtl::kem::{key_gen, encapsulate, decapsulate, ParameterSet};
+/// use turtl::kem::{KeyPair, encapsulate, decapsulate, ParameterSet};
 ///
 /// # fn main() -> Result<(), turtl::error::Error> {
-/// let (public_key, private_key) = key_gen(ParameterSet::MlKem768)?;
+/// let pair = KeyPair::generate(ParameterSet::MlKem768)?;
+/// let (public_key, private_key) = (pair.public_key(), pair.private_key());
 /// let (ciphertext, sender_secret) = encapsulate(&public_key)?;
 /// let receiver_secret = decapsulate(&private_key, &ciphertext)?;
 ///
@@ -560,57 +562,33 @@ impl SharedSecret {
     pub fn as_bytes(&self) -> &[u8; 32] {
         &self.bytes
     }
-}
 
-/// Generate a new ML-KEM key pair.
-///
-/// This function generates a fresh public/private key pair using the specified
-/// ML-KEM parameter set. The key generation uses a cryptographically secure
-/// random number generator.
-///
-/// # Arguments
-///
-/// * `parameter_set` - The ML-KEM parameter set to use (ML-KEM-512, ML-KEM-768, or ML-KEM-1024)
-///
-/// # Returns
-///
-/// A tuple containing `(public_key, private_key)` on success.
-///
-/// # Errors
-///
-/// Returns `Error::RandomnessError` if the random number generator fails
-/// (extremely rare with a properly functioning system RNG).
-///
-/// # Example
-///
-/// ```no_run
-/// use turtl::kem::{key_gen, ParameterSet};
-///
-/// # fn main() -> Result<(), turtl::error::Error> {
-/// // Generate keys for ML-KEM-768 (security category 3)
-/// let (public_key, private_key) = key_gen(ParameterSet::MlKem768)?;
-///
-/// println!("Generated ML-KEM-768 key pair");
-/// println!("Public key size: {} bytes", public_key.as_bytes().len());
-/// println!("Private key size: {} bytes", private_key.as_bytes().len());
-/// # Ok(())
-/// # }
-/// ```
-///
-/// # Security
-///
-/// - This function uses the system's cryptographically secure RNG
-/// - Ensure the system RNG is properly seeded before calling this function
-/// - The private key is automatically zeroized when dropped
-///
-/// # Reference
-///
-/// FIPS 203 Section 7.1 - ML-KEM.KeyGen
-#[cfg(feature = "getrandom")]
-#[cfg_attr(docsrs, doc(cfg(feature = "getrandom")))]
-pub fn key_gen(parameter_set: ParameterSet) -> Result<(PublicKey, PrivateKey)> {
-    let keypair = keypair::generate(parameter_set)?;
-    Ok((keypair.public_key(), keypair.private_key()))
+    /// Derives an `N`-byte key with the KMAC-based key derivation function of
+    /// NIST SP 800-108r1, §4.4:
+    ///
+    /// K_OUT = KMAC256(K = shared secret, X = `context`, L = 8N, S = `label`)
+    ///
+    /// `label` names what the key is for (say `b"MyApp v1 AES-256-GCM key"`);
+    /// `context` binds it to the session, such as a transcript hash or the
+    /// parties' identities. Keys with a different label, context or length
+    /// are independent. Either may be empty, but a label unique to the
+    /// protocol is what keeps its keys apart from any other use of the
+    /// same secret.
+    ///
+    /// The key is wiped when dropped.
+    ///
+    /// ```
+    /// # use turtl::kem::SharedSecret;
+    /// # let secret = SharedSecret::new([7; 32]);
+    /// let key = secret.derive_key::<32>(b"MyApp v1 AES-256-GCM key", b"session 42");
+    /// assert_eq!(key.len(), 32);
+    /// ```
+    pub fn derive_key<const N: usize>(&self, label: &[u8], context: &[u8]) -> Zeroizing<[u8; N]> {
+        const { assert!(N > 0, "SP 800-108r1 derives at least one byte") };
+        let mut key = Zeroizing::new([0u8; N]);
+        crate::common::hash::kmac256(&self.bytes, context, label, key.as_mut());
+        key
+    }
 }
 
 /// Encapsulate a shared secret using a public key.
@@ -637,10 +615,11 @@ pub fn key_gen(parameter_set: ParameterSet) -> Result<(PublicKey, PrivateKey)> {
 /// # Example
 ///
 /// ```no_run
-/// use turtl::kem::{key_gen, encapsulate, ParameterSet};
+/// use turtl::kem::{KeyPair, encapsulate, ParameterSet};
 ///
 /// # fn main() -> Result<(), turtl::error::Error> {
-/// let (public_key, _private_key) = key_gen(ParameterSet::MlKem768)?;
+/// let pair = KeyPair::generate(ParameterSet::MlKem768)?;
+/// let (public_key, _private_key) = (pair.public_key(), pair.private_key());
 ///
 /// // Encapsulate a shared secret
 /// let (ciphertext, shared_secret) = encapsulate(&public_key)?;
@@ -664,7 +643,7 @@ pub fn key_gen(parameter_set: ParameterSet) -> Result<(PublicKey, PrivateKey)> {
 #[cfg(feature = "getrandom")]
 #[cfg_attr(docsrs, doc(cfg(feature = "getrandom")))]
 pub fn encapsulate(public_key: &PublicKey) -> Result<(Ciphertext, SharedSecret)> {
-    encapsulate::encapsulate(public_key)
+    internal::encapsulate_internal(public_key, &mut getrandom::SysRng)
 }
 
 /// Encapsulate a shared secret using a public key, with `rng`.
@@ -682,7 +661,7 @@ pub fn encapsulate_with_rng<R>(
 where
     R: rand_core::TryCryptoRng + ?Sized,
 {
-    encapsulate::encapsulate_with_rng(public_key, rng)
+    internal::encapsulate_internal(public_key, rng)
 }
 
 /// Encapsulate using a caller-supplied 32-byte message `m` instead of fresh
@@ -720,10 +699,11 @@ pub fn encapsulate_deterministic(
 /// # Example
 ///
 /// ```no_run
-/// use turtl::kem::{key_gen, encapsulate, decapsulate, ParameterSet};
+/// use turtl::kem::{KeyPair, encapsulate, decapsulate, ParameterSet};
 ///
 /// # fn main() -> Result<(), turtl::error::Error> {
-/// let (public_key, private_key) = key_gen(ParameterSet::MlKem768)?;
+/// let pair = KeyPair::generate(ParameterSet::MlKem768)?;
+/// let (public_key, private_key) = (pair.public_key(), pair.private_key());
 ///
 /// // Sender encapsulates
 /// let (ciphertext, sender_secret) = encapsulate(&public_key)?;
@@ -747,5 +727,37 @@ pub fn encapsulate_deterministic(
 ///
 /// FIPS 203 Section 7.3 - ML-KEM.Decaps
 pub fn decapsulate(private_key: &PrivateKey, ciphertext: &Ciphertext) -> Result<SharedSecret> {
-    decapsulate::decapsulate(private_key, ciphertext)
+    internal::decapsulate_internal(private_key, ciphertext)
+}
+
+#[cfg(test)]
+mod derive_key_tests {
+    use super::*;
+    use crate::common::hash::kmac256;
+
+    /// `derive_key` is KMAC256 with the secret as key, the context as data and
+    /// the label as customization string, in that order.
+    #[test]
+    fn derive_key_is_sp800_108_kmac() {
+        let ss = [9u8; 32];
+        let secret = SharedSecret::new(ss);
+        let key = secret.derive_key::<48>(b"label", b"context");
+        let mut expected = [0u8; 48];
+        kmac256(&ss, b"context", b"label", &mut expected);
+        assert_eq!(*key, expected);
+        // Length is an input (L), not a truncation.
+        assert_ne!(
+            secret.derive_key::<32>(b"label", b"context")[..],
+            expected[..32]
+        );
+        // Label and context are not interchangeable.
+        assert_ne!(
+            *secret.derive_key::<32>(b"context", b"label"),
+            *secret.derive_key::<32>(b"label", b"context")
+        );
+        assert_ne!(
+            *secret.derive_key::<32>(b"a", b""),
+            *secret.derive_key::<32>(b"", b"a")
+        );
+    }
 }

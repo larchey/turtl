@@ -93,8 +93,11 @@ pub mod kem;
 pub mod ecdh {
     pub use crate::ecc::{p256, p384, x25519};
 }
-// Constant-time helpers, public only so the timing and Valgrind tests can reach
-// them. Not a supported API.
+// Constant-time helpers. The Valgrind check builds with `--cfg turtl_ctgrind`,
+// which makes the declassification hook reachable from `tests/ctgrind.rs`.
+#[cfg(not(turtl_ctgrind))]
+mod security;
+#[cfg(turtl_ctgrind)]
 #[doc(hidden)]
 pub mod security;
 pub mod slh_dsa;
