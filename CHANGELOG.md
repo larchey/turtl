@@ -70,6 +70,8 @@ All notable changes to this project are documented in this file. The format foll
     `Error::InvalidParameterSet` for another algorithm, and `Error::InvalidPrivateKey` or
     `Error::InvalidPublicKey` for a key that fails its checks.
   - The `pkcs8` crate is no longer re-exported.
+  - PEM must start with its `-----BEGIN` line: a blank or text line before it, which 2.0.3
+    accepted, is now refused with `Error::InvalidEncoding`.
 - `Error::RandomnessError` documents that it is also what a bounded rejection-sampling loop
   returns if it runs out of attempts.
 - `kem::SharedSecret::derive_key` is the SP 800-108r1 KMAC256 key derivation that was
