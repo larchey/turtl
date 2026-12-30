@@ -28,6 +28,10 @@ All notable changes to this project are documented in this file. The format foll
   `sign` makes for the whole message. Checked against NIST's ACVP vectors for the internal
   interface with external mu (deterministic and hedged signing, and verification), against the
   `fips204` reference for the whole message, under Valgrind and in the `dsa_verify` fuzz oracle.
+- `tests/openssl.rs`: interoperability with OpenSSL 3.5, which hatch uses to sign its bundles.
+  turtl reads OpenSSL's ML-DSA, ML-KEM and SLH-DSA keys in every form and writes the same bytes,
+  verifies its signatures, matches its deterministic signatures byte for byte, and decapsulates its
+  ML-KEM ciphertexts to the same secret.
 
 ## [3.0.0] - 2026-12-25
 
