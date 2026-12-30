@@ -29,8 +29,8 @@ turtl is checked against the `fips203`, `fips204` and `fips205` reference implem
   other's, both agree on damaged ones, and every hash value of a signature is checked.
 - **Project Wycheproof vectors** (`tests/wycheproof.rs`): edge cases and known attack inputs, such as
   malformed hints, norm violations and long rejection loops. Cases with given signing randomness
-  run through `dsa::sign_with_rng`. Cases that need an external mu are skipped, as the public API
-  has no entry point for it.
+  run through `dsa::sign_with_rng`, and the 69 cases that give only an external mu through
+  `dsa::sign_mu`.
 - **P-256 and P-384** (`tests/ecdh.rs`, `tests/wycheproof.rs`): NIST's CAVP ECC CDH vectors;
   Wycheproof's 2,804 secp256r1 and secp384r1 ECDH cases, among them invalid-curve points and edge
   cases of the doubling and addition formulas; and agreement with RustCrypto's independent `p256`

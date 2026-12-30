@@ -171,12 +171,16 @@ impl rand::TryRng for Fixed {
 impl rand::TryCryptoRng for Fixed {}
 
 /// Signing must give the expected signature: deterministic, or hedged with the
-/// case's randomness. Cases that supply only mu have no public entry point in
-/// turtl.
+/// case's randomness. Cases that supply only mu (flagged `Internal`) go
+/// through `dsa::sign_mu`.
 fn sign(t: &Value, key: Result<dsa::PrivateKey>) -> Option<bool> {
     if !has(t, "msg") {
         assert!(t["flags"].to_string().contains("Internal"));
-        return None;
+        assert!(!has(t, "rnd"), "mu cases are deterministic");
+        let mu: [u8; 64] = bytes(t, "mu").try_into().expect("mu is 64 bytes");
+        let mu = dsa::Mu::from_bytes(mu);
+        let sig = key.and_then(|sk| dsa::sign_mu(&sk, &mu, dsa::SigningMode::Deterministic));
+        return Some(sig.is_ok_and(|s| s.as_bytes() == bytes(t, "sig")));
     }
     let ctx = if has(t, "ctx") {
         bytes(t, "ctx")
