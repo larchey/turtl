@@ -81,11 +81,13 @@ pub(crate) mod internal;
 #[cfg(feature = "pkcs8")]
 pub use der_keys::encode_seed_pkcs8;
 mod keypair;
+mod mu;
 mod params;
 mod sign;
 mod verify;
 
 pub use keypair::KeyPair;
+pub use mu::{Mu, MuHasher};
 pub use params::ParameterSet;
 
 /// ML-DSA signing mode.
@@ -828,6 +830,56 @@ pub fn verify(
     context: &[u8],
 ) -> Result<bool> {
     verify::verify(public_key, message, signature, context)
+}
+
+/// Sign mu, the message representative, computed by the caller (FIPS 204
+/// Section 6.2, "external mu").
+///
+/// The signature is the one [`sign()`](fn@sign) makes for the same message and
+/// context. Use a [`MuHasher`] to compute mu over a message too large to hold
+/// in memory, or on another machine than the one with the private key.
+///
+/// # Errors
+///
+/// - `Error::RandomnessError` if the generator fails (only in hedged mode)
+///
+/// # Security
+///
+/// mu must come from the signer's own public key: a signature made from any
+/// other mu does not verify. Signing mu that someone else computed signs
+/// whatever message they hashed, so take it only from a party you would let
+/// choose the message.
+pub fn sign_mu(private_key: &PrivateKey, mu: &Mu, mode: SigningMode) -> Result<Signature> {
+    sign::sign_mu(private_key, mu, mode)
+}
+
+/// Sign mu, hedged with randomness from `rng`.
+///
+/// The same as [`sign_mu()`](fn@sign_mu) in hedged mode.
+///
+/// # Errors
+///
+/// - `Error::RandomnessError` if `rng` fails
+pub fn sign_mu_with_rng<R>(private_key: &PrivateKey, mu: &Mu, rng: &mut R) -> Result<Signature>
+where
+    R: rand_core::TryCryptoRng + ?Sized,
+{
+    sign::sign_mu_with_rng(private_key, mu, rng)
+}
+
+/// Verify a signature over mu, the message representative, computed by the
+/// caller (FIPS 204 Section 6.2, "external mu").
+///
+/// Accepts exactly the signatures [`verify()`](fn@verify) accepts for the
+/// message and context mu was computed from, with this public key.
+///
+/// Returns `Ok(false)` for an invalid signature.
+///
+/// # Errors
+///
+/// - `Error::InvalidParameterSet` if the key and the signature have different parameter sets
+pub fn verify_mu(public_key: &PublicKey, mu: &Mu, signature: &Signature) -> Result<bool> {
+    verify::verify_mu(public_key, mu, signature)
 }
 
 /// Sign a message with pre-hashing.

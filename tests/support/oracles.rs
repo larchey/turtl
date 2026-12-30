@@ -250,6 +250,15 @@ macro_rules! dsa_oracles {
                 Err(turtl::Error::ContextTooLong) => assert!(ctx.len() > 255),
                 Err(e) => panic!("verify returned Err({e:?}) for a well-sized signature"),
             }
+            // External mu must reach the same verdict.
+            if let Ok(mu) = dsa::Mu::new(turtl_pk, msg, ctx) {
+                let by_mu = dsa::verify_mu(turtl_pk, &mu, &turtl_sig);
+                assert_eq!(
+                    by_mu,
+                    Ok(ref_ok),
+                    "verify_mu verdict differs from reference"
+                );
+            }
             true
         }
 

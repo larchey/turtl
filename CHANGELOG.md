@@ -22,6 +22,12 @@ All notable changes to this project are documented in this file. The format foll
 - `KeyPair::pairwise_check` in `kem`, `dsa` and `slh_dsa`: the pairwise consistency test FIPS
   140-3 asks for after key generation (encapsulate and decapsulate; sign and verify). ML-KEM's
   `KeyPair::from_keys` runs the same check as before.
+- `dsa`: external mu (FIPS 204 Section 6.2). `MuHasher` computes the message representative mu
+  over a message fed in pieces, so a large file or stream never has to be in memory, and
+  `sign_mu`, `sign_mu_with_rng` and `verify_mu` sign and verify it. The signatures are the ones
+  `sign` makes for the whole message. Checked against NIST's ACVP vectors for the internal
+  interface with external mu (deterministic and hedged signing, and verification), against the
+  `fips204` reference for the whole message, under Valgrind and in the `dsa_verify` fuzz oracle.
 
 ## [3.0.0] - 2026-12-25
 

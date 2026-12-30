@@ -24,7 +24,7 @@ turtl is checked against the `fips203`, `fips204` and `fips205` reference implem
   deterministic encapsulation and deterministic signing reproduce the reference byte for byte.
 - **NIST ACVP vectors** (`tests/acvp.rs`): key generation, encapsulation, decapsulation, key
   checks, signing and verification, including HashML-DSA and HashSLH-DSA with all four supported hash
-  functions.
+  functions, and ML-DSA signing (deterministic and hedged) and verification with external mu.
 - **SLH-DSA** (`tests/slh_dsa.rs`): the same signatures as the reference, each verifies the
   other's, both agree on damaged ones, and every hash value of a signature is checked.
 - **Project Wycheproof vectors** (`tests/wycheproof.rs`): edge cases and known attack inputs, such as
@@ -131,7 +131,7 @@ every change and daily, and checks packaging with `--locked`.
   on 64-bit ARM. They also cover ML-DSA-65 and ML-DSA-87: loading a private key, and signing with
   different secrets.
 - `tests/ctgrind.rs` runs key generation, key loading, encapsulation and decapsulation under Valgrind with the secrets
-  marked as undefined, and the same for ML-DSA and SLH-DSA, X-Wing, the three RFC 10024 hybrids (with every secret drawn from a generator whose output is
+  marked as undefined, and the same for ML-DSA (signing a message and signing external mu) and SLH-DSA, X-Wing, the three RFC 10024 hybrids (with every secret drawn from a generator whose output is
   marked), P-256, P-384 and X25519 public keys and ECDH, and PKCS #8 key
   import. CI fails if the compiled code has a branch or a
   memory index that depends on them, on x86-64 at four optimization levels and on 64-bit ARM at two.

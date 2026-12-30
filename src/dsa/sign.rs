@@ -2,8 +2,10 @@
 //!
 //! This module implements the signing algorithms for ML-DSA.
 
-use super::internal::{ml_dsa_hash_sign_internal, ml_dsa_sign_internal, pure_message_prefix};
-use super::{HashFunction, PrivateKey, Signature, SigningMode};
+use super::internal::{
+    ml_dsa_hash_sign_internal, ml_dsa_sign_internal, pure_message_prefix, Message,
+};
+use super::{HashFunction, Mu, PrivateKey, Signature, SigningMode};
 use crate::error::{Error, Result};
 use rand_core::TryCryptoRng;
 use zeroize::Zeroizing;
@@ -44,12 +46,37 @@ fn sign_with_randomness(
     // Call internal signing function
     let signature_bytes = ml_dsa_sign_internal(
         private_key.as_bytes(),
-        &[&prefix, message],
+        Message::Encoded(&[&prefix, message]),
         rnd,
         private_key.parameter_set(),
     )?;
 
     // Create signature object
+    Signature::new(signature_bytes, private_key.parameter_set())
+}
+
+/// Sign mu, computed by the caller
+pub fn sign_mu(private_key: &PrivateKey, mu: &Mu, mode: SigningMode) -> Result<Signature> {
+    let rnd = mode_randomness(mode)?;
+    sign_mu_with_randomness(private_key, mu, &rnd)
+}
+
+/// Sign mu, hedged with randomness from `rng`
+pub fn sign_mu_with_rng<R>(private_key: &PrivateKey, mu: &Mu, rng: &mut R) -> Result<Signature>
+where
+    R: TryCryptoRng + ?Sized,
+{
+    let rnd = rng_randomness(rng)?;
+    sign_mu_with_randomness(private_key, mu, &rnd)
+}
+
+fn sign_mu_with_randomness(private_key: &PrivateKey, mu: &Mu, rnd: &[u8; 32]) -> Result<Signature> {
+    let signature_bytes = ml_dsa_sign_internal(
+        private_key.as_bytes(),
+        Message::Mu(mu.as_bytes()),
+        rnd,
+        private_key.parameter_set(),
+    )?;
     Signature::new(signature_bytes, private_key.parameter_set())
 }
 

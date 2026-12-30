@@ -145,12 +145,28 @@ fn message_representative(tr: &[u8], message: &[&[u8]]) -> Zeroizing<Vec<u8>> {
     ctx.squeeze(64)
 }
 
+/// What ML-DSA signs: the encoded message M', in pieces, or the message
+/// representative mu = H(tr || M', 64) computed by the caller (FIPS 204
+/// Section 6.2, "external mu").
+#[derive(Clone, Copy)]
+pub(crate) enum Message<'a> {
+    Encoded(&'a [&'a [u8]]),
+    Mu(&'a [u8; 64]),
+}
+
+impl Message<'_> {
+    fn representative(self, tr: &[u8]) -> Zeroizing<Vec<u8>> {
+        match self {
+            Message::Encoded(pieces) => message_representative(tr, pieces),
+            Message::Mu(mu) => Zeroizing::new(mu.to_vec()),
+        }
+    }
+}
+
 /// Internal function for ML-DSA signing
-///
-/// The encoded message M' is given in pieces.
 pub(crate) fn ml_dsa_sign_internal(
     private_key_bytes: &[u8],
-    message: &[&[u8]],
+    message: Message<'_>,
     rnd: &[u8; 32],
     parameter_set: ParameterSet,
 ) -> Result<Vec<u8>> {
@@ -192,8 +208,8 @@ pub(crate) fn ml_dsa_sign_internal(
         t0_hat.push(t0_i);
     }
 
-    // Compute mu = H(tr || message)
-    let mu = message_representative(&tr, message);
+    // Compute mu = H(tr || message), unless the caller gave it
+    let mu = message.representative(&tr);
 
     // Generate rho' = H(K || rnd || mu)
     // Sized up front: growing the Vec would free old blocks still holding K.
@@ -363,7 +379,7 @@ pub(crate) fn ml_dsa_sign_internal(
 /// Internal function for ML-DSA verification
 pub(crate) fn ml_dsa_verify_internal(
     public_key_bytes: &[u8],
-    message: &[&[u8]],
+    message: Message<'_>,
     signature_bytes: &[u8],
     parameter_set: ParameterSet,
 ) -> Result<bool> {
@@ -411,8 +427,8 @@ pub(crate) fn ml_dsa_verify_internal(
     // Compute tr
     let tr = hash::h_function(public_key_bytes, 64);
 
-    // Compute mu = H(tr || message)
-    let mu = message_representative(&tr, message);
+    // Compute mu = H(tr || message), unless the caller gave it
+    let mu = message.representative(&tr);
 
     // Sample c from challenge space
     let c = sample_in_ball(&c_tilde, tau)?;
@@ -531,7 +547,12 @@ pub(crate) fn ml_dsa_hash_sign_internal(
     parameter_set: ParameterSet,
 ) -> Result<Vec<u8>> {
     let m_prime = prehash_message(message, context, hash_function, parameter_set.lambda())?;
-    ml_dsa_sign_internal(private_key_bytes, &[&m_prime], rnd, parameter_set)
+    ml_dsa_sign_internal(
+        private_key_bytes,
+        Message::Encoded(&[&m_prime]),
+        rnd,
+        parameter_set,
+    )
 }
 
 /// Internal function for ML-DSA hash-then-verify
@@ -546,7 +567,7 @@ pub(crate) fn ml_dsa_hash_verify_internal(
     let m_prime = prehash_message(message, context, hash_function, parameter_set.lambda())?;
     ml_dsa_verify_internal(
         public_key_bytes,
-        &[&m_prime],
+        Message::Encoded(&[&m_prime]),
         signature_bytes,
         parameter_set,
     )
