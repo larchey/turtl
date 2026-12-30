@@ -241,7 +241,13 @@ fn dsa_keys_with_same_public_part(ps: dsa::ParameterSet) -> [dsa::PrivateKey; 2]
 #[test]
 #[ignore]
 fn dsa_load_different_secret() {
-    let ps = dsa::ParameterSet::MlDsa65;
+    // ML-DSA-87 is the set hatch and shell use.
+    for ps in [dsa::ParameterSet::MlDsa65, dsa::ParameterSet::MlDsa87] {
+        dsa_load(ps);
+    }
+}
+
+fn dsa_load(ps: dsa::ParameterSet) {
     let [a, b] = dsa_keys_with_same_public_part(ps);
     let t = measure(
         || [a.as_bytes(), b.as_bytes()],
@@ -250,7 +256,7 @@ fn dsa_load_different_secret() {
             black_box(dsa::PrivateKey::new(bytes.clone(), ps).unwrap());
         },
     );
-    check("ML-DSA-65 load private key", t);
+    check(&format!("{ps:?} load private key"), t);
 }
 
 /// Signing with two different secrets. The number of attempts varies with the
@@ -259,8 +265,13 @@ fn dsa_load_different_secret() {
 #[test]
 #[ignore]
 fn dsa_sign_different_secret() {
+    for ps in [dsa::ParameterSet::MlDsa65, dsa::ParameterSet::MlDsa87] {
+        dsa_sign(ps);
+    }
+}
+
+fn dsa_sign(ps: dsa::ParameterSet) {
     const POOL: usize = 40;
-    let ps = dsa::ParameterSet::MlDsa65;
     let keys = dsa_keys_with_same_public_part(ps);
     let sign = |k: usize, m: u32| {
         let mode = dsa::SigningMode::Deterministic;
@@ -311,7 +322,7 @@ fn dsa_sign_different_secret() {
             black_box(dsa::sign(sk, message, b"", mode).unwrap());
         },
     );
-    check("ML-DSA-65 sign", t);
+    check(&format!("{ps:?} sign"), t);
 }
 
 /// ECDH with a sparse secret (one set bit, so nearly every window is zero

@@ -7,7 +7,7 @@ the library, its dependencies or the harness. Any finding fails the run.
 |--------------|---------------------------------------------------------------------------------------------------|----------------------------|
 | differential | Seeded, structure-aware mutations of genuine keys/ciphertexts/signatures, checked against `fips203`/`fips204`/`fips205` | `tests/adversarial.rs`     |
 | fuzz         | Coverage-guided libFuzzer on the same oracles, one job per target                                 | `fuzz/fuzz_targets/*`      |
-| timing       | dudect-style Welch t-tests on decapsulation, ML-DSA signing and `ct_eq`, plus a known-leaky control                | `tests/timing_leakage.rs`  |
+| timing       | dudect-style Welch t-tests on decapsulation, ML-DSA signing and `ct_eq`, plus a known-leaky control, on x86-64 and 64-bit ARM | `tests/timing_leakage.rs`  |
 
 ## Oracles (`tests/support/oracles.rs`)
 
