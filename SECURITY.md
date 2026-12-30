@@ -119,8 +119,9 @@ every change and daily, and checks packaging with `--locked`.
 - `tests/timing_leakage.rs` runs dudect-style Welch t-tests on ML-KEM decapsulation (valid vs.
   invalid ciphertext, fixed vs. random ciphertext, different secrets under one public key) and on
   `ct_eq`, with a deliberately leaky
-  control that the harness must detect. The nightly adversarial workflow runs them. It also covers
-  ML-DSA-65: loading a private key, and signing with different secrets.
+  control that the harness must detect. The nightly adversarial workflow runs them on x86-64 and
+  on 64-bit ARM. They also cover ML-DSA-65 and ML-DSA-87: loading a private key, and signing with
+  different secrets.
 - `tests/ctgrind.rs` runs key generation, key loading, encapsulation and decapsulation under Valgrind with the secrets
   marked as undefined, and the same for ML-DSA and SLH-DSA, X-Wing, the three RFC 10024 hybrids (with every secret drawn from a generator whose output is
   marked), P-256, P-384 and X25519 public keys and ECDH, and PKCS #8 key
