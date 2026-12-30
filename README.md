@@ -34,6 +34,8 @@ A pure-Rust implementation of NIST's post-quantum standards: **ML-KEM** (FIPS 20
   tests
 - Pure and pre-hash (HashML-DSA, HashSLH-DSA, with SHA-2, SHA-3 or SHAKE) signing, hedged or
   deterministic, with context strings
+- ML-DSA with external mu (FIPS 204 Section 6.2): hash a message of any size as a stream, or on
+  another machine, and sign or verify the 64-byte result. The signatures are ordinary ML-DSA ones
 - FIPS 203 key input checks; ML-DSA private keys are range-checked
 - Known-answer self-tests (`self_test::run`) and pairwise consistency checks after key generation
   (`KeyPair::pairwise_check`), of the kind FIPS 140-3 asks for. turtl is not a validated module

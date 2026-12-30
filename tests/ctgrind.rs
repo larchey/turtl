@@ -187,6 +187,17 @@ fn ml_dsa_has_no_secret_dependent_branch_or_index() {
             public(key);
         });
         assert_eq!(sign, 0, "{ps:?} signing");
+
+        let pk = dsa::KeyPair::from_seed(&xi, ps).unwrap().public_key();
+        let sign_mu = errors(|| {
+            mark_key();
+            for i in 0..20 {
+                let mu = dsa::Mu::new(&pk, &[i], b"").unwrap();
+                black_box(dsa::sign_mu(&sk, &mu, dsa::SigningMode::Deterministic).unwrap());
+            }
+            public(key);
+        });
+        assert_eq!(sign_mu, 0, "{ps:?} signing mu");
     }
 }
 

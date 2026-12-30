@@ -2,8 +2,10 @@
 //!
 //! This module implements the verification algorithms for ML-DSA.
 
-use super::internal::{ml_dsa_hash_verify_internal, ml_dsa_verify_internal, pure_message_prefix};
-use super::{HashFunction, PublicKey, Signature};
+use super::internal::{
+    ml_dsa_hash_verify_internal, ml_dsa_verify_internal, pure_message_prefix, Message,
+};
+use super::{HashFunction, Mu, PublicKey, Signature};
 use crate::error::{Error, Result};
 
 /// Verify a signature using ML-DSA
@@ -22,7 +24,20 @@ pub fn verify(
 
     ml_dsa_verify_internal(
         public_key.as_bytes(),
-        &[&prefix, message],
+        Message::Encoded(&[&prefix, message]),
+        signature.as_bytes(),
+        public_key.parameter_set(),
+    )
+}
+
+/// Verify a signature over mu, computed by the caller
+pub fn verify_mu(public_key: &PublicKey, mu: &Mu, signature: &Signature) -> Result<bool> {
+    if public_key.parameter_set() != signature.parameter_set() {
+        return Err(Error::InvalidParameterSet);
+    }
+    ml_dsa_verify_internal(
+        public_key.as_bytes(),
+        Message::Mu(mu.as_bytes()),
         signature.as_bytes(),
         public_key.parameter_set(),
     )

@@ -81,6 +81,26 @@ fn too_weak(mode: &str, lambda: usize) -> bool {
     prehash(mode).is_some_and(|h| h.collision_strength() < lambda)
 }
 
+/// A generator that gives one fixed 32-byte value: the rnd of a hedged ACVP
+/// case, which turtl draws in a single call.
+struct Fixed([u8; 32]);
+
+impl rand::TryRng for Fixed {
+    type Error = core::convert::Infallible;
+    fn try_next_u32(&mut self) -> Result<u32, Self::Error> {
+        unreachable!("turtl draws rnd with one fill")
+    }
+    fn try_next_u64(&mut self) -> Result<u64, Self::Error> {
+        unreachable!("turtl draws rnd with one fill")
+    }
+    fn try_fill_bytes(&mut self, out: &mut [u8]) -> Result<(), Self::Error> {
+        out.copy_from_slice(&self.0);
+        Ok(())
+    }
+}
+
+impl rand::TryCryptoRng for Fixed {}
+
 fn check(f: &[&str]) {
     let weak = match f[0] {
         "dg" | "dv" => too_weak(f[2], dsa_set(f[1]).lambda()),
@@ -167,6 +187,25 @@ fn check(f: &[&str]) {
                 .unwrap_or(false);
             assert_eq!(ok, f[7] == "1");
         }
+        "dm" => {
+            let sk = dsa::PrivateKey::new(unhex(f[3]), dsa_set(f[1])).unwrap();
+            let mu = dsa::Mu::from_bytes(unhex(f[2]).try_into().unwrap());
+            let rnd: [u8; 32] = unhex(f[4]).try_into().unwrap();
+            let sig = if rnd == [0; 32] {
+                dsa::sign_mu(&sk, &mu, SigningMode::Deterministic)
+            } else {
+                dsa::sign_mu_with_rng(&sk, &mu, &mut Fixed(rnd))
+            };
+            assert_eq!(digest(sig.unwrap().as_bytes()), f[5]);
+        }
+        "dmv" => {
+            let pk = dsa::PublicKey::new(unhex(f[2]), dsa_set(f[1])).unwrap();
+            let mu = dsa::Mu::from_bytes(unhex(f[3]).try_into().unwrap());
+            let ok = dsa::Signature::new(unhex(f[4]), dsa_set(f[1]))
+                .and_then(|sig| dsa::verify_mu(&pk, &mu, &sig))
+                .unwrap_or(false);
+            assert_eq!(ok, f[5] == "1");
+        }
         "sk" => {
             let [sk_seed, sk_prf, pk_seed] = [f[2], f[3], f[4]].map(unhex);
             let kp = slh_dsa::KeyPair::from_seeds(&sk_seed, &sk_prf, &pk_seed, slh_set(f[1]));
@@ -223,7 +262,7 @@ fn nist_acvp_vectors() {
     // Every kind of vector must be there.
     let kinds: BTreeSet<&str> = vectors.iter().map(|(_, f)| f[0]).collect();
     let expected = [
-        "dg", "dk", "dv", "kd", "kdc", "ke", "kec", "kk", "sg", "sk", "sv",
+        "dg", "dk", "dm", "dmv", "dv", "kd", "kdc", "ke", "kec", "kk", "sg", "sk", "sv",
     ];
     assert_eq!(kinds, BTreeSet::from(expected));
     // Every pre-hash still has vectors at a strength turtl accepts, for both
