@@ -62,14 +62,9 @@ impl KeyPair {
             return Err(Error::InvalidPublicKey);
         }
 
-        // Pair-wise consistency test (FIPS 203 Section 7.1). It protects nothing,
-        // so the message can be fixed. Its outcome is public: the error says it.
-        let (ciphertext, secret) = encapsulate_deterministic_internal(&public_key, &[0; 32])?;
-        if !declassify(decapsulate_internal(&private_key, &ciphertext)? == secret) {
-            return Err(Error::InvalidPrivateKey);
-        }
-
-        Ok(Self::from_matching_keys(public_key, private_key))
+        let pair = Self::from_matching_keys(public_key, private_key);
+        pair.pairwise_check()?;
+        Ok(pair)
     }
 
     /// The caller guarantees that the two keys belong together.
@@ -100,5 +95,42 @@ impl KeyPair {
     /// Get the parameter set associated with this key pair
     pub fn parameter_set(&self) -> ParameterSet {
         self.public_key.parameter_set()
+    }
+
+    /// Pairwise consistency test (FIPS 203 Section 7.1, and the test FIPS 140-3
+    /// asks for after key generation): encapsulate to the public key and check
+    /// that the private key decapsulates the same secret.
+    ///
+    /// [`from_keys`](Self::from_keys) runs it. Run it after
+    /// `generate` where a computation fault must not go
+    /// unnoticed; it costs about one encapsulation and one decapsulation.
+    ///
+    /// # Errors
+    ///
+    /// - `Error::InvalidPrivateKey` if the private key does not decapsulate
+    ///   what the public key encapsulates
+    pub fn pairwise_check(&self) -> Result<()> {
+        // It protects nothing, so the message can be fixed. Its outcome is
+        // public: the error says it.
+        let (ciphertext, secret) = encapsulate_deterministic_internal(&self.public_key, &[0; 32])?;
+        if !declassify(decapsulate_internal(&self.private_key, &ciphertext)? == secret) {
+            return Err(Error::InvalidPrivateKey);
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pairwise_check() {
+        let ps = ParameterSet::MlKem768;
+        let a = KeyPair::from_seeds(&[1; 32], &[2; 32], ps).unwrap();
+        let b = KeyPair::from_seeds(&[3; 32], &[4; 32], ps).unwrap();
+        assert_eq!(a.pairwise_check(), Ok(()));
+        let mixed = KeyPair::from_matching_keys(a.public_key(), b.private_key());
+        assert_eq!(mixed.pairwise_check(), Err(Error::InvalidPrivateKey));
     }
 }

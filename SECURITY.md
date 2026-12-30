@@ -171,6 +171,10 @@ every change and daily, and checks packaging with `--locked`.
 - **LMS and HSS are verify-only.** turtl does not sign with them: an LMS key must never sign
   twice with one one-time key, which needs state that survives crashes, restores and copies.
   That belongs in the signer, typically an HSM.
+- **Self-tests are not validation.** `self_test::run` and `pairwise_check` do what a FIPS
+  140-3 module's self-tests do, for applications that need them, but turtl has no CMVP
+  certificate and these are not evidence of one. `generate` does not run `pairwise_check`
+  itself; call it where a computation fault must not go unnoticed.
 - **Needs `alloc`.** The crate is `no_std` but allocates; without the `std` feature there is no OS
   generator, and the `*_with_rng` functions take one.
 - Byte buffers returned to the caller (for example the copies the caller makes of

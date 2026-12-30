@@ -14,6 +14,14 @@ All notable changes to this project are documented in this file. The format foll
   SHA-256 and SHAKE256, with no new dependency. Checked against RFC 8554's test cases, those of
   draft-fluhrer-lms-more-parm-sets, NIST's ACVP vectors and signatures from hsslms, an independent
   implementation, and by a new fuzz target, `lms`.
+- `self_test::run`: known-answer self-tests of SHA-256, SHA-512, SHA3-256, SHAKE256, ML-KEM-1024,
+  ML-DSA-87 and SLH-DSA-SHAKE-128f, each through key generation, its main operation and a damaged
+  input, of the kind FIPS 140-3 asks a module to run at start-up. The expected values come from
+  NIST's examples and the `fips203`, `fips204` and `fips205` references, and a unit test recomputes
+  them. turtl is not a validated module.
+- `KeyPair::pairwise_check` in `kem`, `dsa` and `slh_dsa`: the pairwise consistency test FIPS
+  140-3 asks for after key generation (encapsulate and decapsulate; sign and verify). ML-KEM's
+  `KeyPair::from_keys` runs the same check as before.
 
 ## [3.0.0] - 2026-12-25
 
