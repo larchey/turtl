@@ -31,7 +31,7 @@ A pure-Rust implementation of NIST's post-quantum standards: **ML-KEM** (FIPS 20
   behind the `pkcs8` feature
 - Passes NIST's ACVP vectors; byte-for-byte agreement with the `fips203`/`fips204`/`fips205`
   reference crates (keygen, deterministic encapsulation and signing), plus two-way interoperability
-  tests
+  tests, and agreement with OpenSSL 3.5 on keys in every form and on signatures byte for byte
 - Pure and pre-hash (HashML-DSA, HashSLH-DSA, with SHA-2, SHA-3 or SHAKE) signing, hedged or
   deterministic, with context strings
 - ML-DSA with external mu (FIPS 204 Section 6.2): hash a message of any size as a stream, or on
@@ -130,6 +130,28 @@ fn main() -> turtl::Result<()> {
 }
 ```
 
+### Signing a large file (ML-DSA with external mu)
+
+Feed the message in pieces and sign the 64-byte result; the signature is the one `sign` makes for
+the whole message, so `verify` accepts it too.
+
+```rust
+use turtl::dsa::{sign_mu, verify, KeyPair, MuHasher, ParameterSet, SigningMode};
+
+fn main() -> turtl::Result<()> {
+    let keypair = KeyPair::generate(ParameterSet::MlDsa87)?;
+
+    let mut hasher = MuHasher::new(&keypair.public_key(), b"bundle-v1")?;
+    for chunk in [&b"first part, "[..], b"second part"] {
+        hasher.update(chunk); // e.g. each block read from a file
+    }
+    let signature = sign_mu(&keypair.private_key(), &hasher.finalize(), SigningMode::Hedged)?;
+
+    assert!(verify(&keypair.public_key(), b"first part, second part", &signature, b"bundle-v1")?);
+    Ok(())
+}
+```
+
 ### Hash-based signatures (SLH-DSA)
 
 ```rust
@@ -142,6 +164,38 @@ fn main() -> turtl::Result<()> {
     let signature = sign(&keypair.private_key(), message, b"", SigningMode::Hedged)?;
     assert!(verify(&keypair.public_key(), message, &signature, b"")?);
     Ok(())
+}
+```
+
+### Verifying LMS and HSS signatures
+
+turtl verifies LMS and HSS signatures (RFC 8554, SP 800-208), for example on firmware signed by an
+HSM. It does not sign with them.
+
+```rust
+use turtl::lms::{verify, PublicKey};
+
+/// `public_key` is an HSS public key as RFC 8554 encodes it; for a single LMS key, use
+/// `PublicKey::from_lms`.
+fn firmware_is_genuine(public_key: Vec<u8>, image: &[u8], signature: &[u8]) -> bool {
+    match PublicKey::new(public_key) {
+        Ok(key) => verify(&key, image, signature),
+        Err(_) => false,
+    }
+}
+# fn main() { assert!(!firmware_is_genuine(vec![0; 60], b"image", b"")); }
+```
+
+### Self-tests
+
+```rust
+fn main() {
+    // Known-answer tests of the hashes, ML-KEM, ML-DSA and SLH-DSA, about 0.1 s.
+    turtl::self_test::run().expect("turtl self-test failed");
+
+    // After generating a key, where a computation fault must not go unnoticed:
+    let keypair = turtl::dsa::KeyPair::generate(turtl::dsa::ParameterSet::MlDsa87).unwrap();
+    keypair.pairwise_check().unwrap();
 }
 ```
 
@@ -305,9 +359,15 @@ src/
 ├── error.rs
 ├── kem/            ML-KEM (FIPS 203): keys, encaps/decaps, SP 800-108r1 KDF
 │   └── internal/   K-PKE and the *_internal algorithms
-├── dsa/            ML-DSA (FIPS 204): keys, sign/verify
+├── dsa/            ML-DSA (FIPS 204): keys, sign/verify, external mu
 │   └── internal/   KeyGen/Sign/Verify internals, encodings, sampling
 ├── slh_dsa/        SLH-DSA (FIPS 205): keys, sign/verify
+├── lms.rs          LMS and HSS verification (RFC 8554, SP 800-208)
+├── hybrid.rs       TLS 1.3 hybrid key exchange (RFC 10024)
+├── xwing.rs        X-Wing hybrid KEM (`xwing` feature)
+├── ecc/            P-256, P-384 and X25519
+├── pkcs8.rs        PKCS #8 and SubjectPublicKeyInfo, DER and PEM (`pkcs8` feature)
+├── self_test.rs    known-answer self-tests
 ├── common/         NTT, polynomial arithmetic, constant-time reduction, SHA-2, SHA-3/SHAKE
 └── security/       constant-time helpers
 tests/              KAT, interop, negative, adversarial and timing tests
