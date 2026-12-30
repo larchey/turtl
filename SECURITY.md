@@ -49,6 +49,14 @@ turtl is checked against the `fips203`, `fips204` and `fips205` reference implem
   X25519, lengths); and full TLS 1.3 handshakes between rustls running turtl's key exchange and
   Go's `crypto/tls`, turtl as client and as server, for all three groups. A planted byte-order bug
   makes the handshake test fail.
+- **LMS and HSS verification** (`tests/lms.rs`): RFC 8554's two test cases and the four of
+  draft-fluhrer-lms-more-parm-sets (SHA-256, SHA-256/192, SHAKE256/256, SHAKE256/192), every NIST
+  ACVP LMS verification case and valid signatures from its signing cases, and 86 keys and
+  signatures made with hsslms, an independent Python implementation, covering every SHA-256 and
+  SHA-256/192 one-time width, one to three levels, and damaged signatures. Each valid signature
+  is also damaged throughout, lengthened and shortened, and must fail. The `lms` fuzz target
+  edits genuine keys, messages and signatures. The SHAKE sets have only the draft's valid
+  vectors as an outside check.
 - **Interoperability** (`tests/fips_interop.rs`): each implementation encapsulates to and
   verifies signatures from the other, including SHAKE128 HashML-DSA.
 - **Hashes** (`tests/hash_vectors.rs`): turtl's own SHA-256, SHA-384, SHA-512, SHA-512/256,
@@ -160,6 +168,9 @@ every change and daily, and checks packaging with `--locked`.
   verifying, with `Error::HashTooWeak`, and leaves out the 112-bit SHA-224, SHA-512/224 and
   SHA3-224 altogether. A signature another implementation made with SHA3-256 under ML-DSA-65, for
   example, does not verify in turtl. `HashFunction`'s documentation has the table.
+- **LMS and HSS are verify-only.** turtl does not sign with them: an LMS key must never sign
+  twice with one one-time key, which needs state that survives crashes, restores and copies.
+  That belongs in the signer, typically an HSM.
 - **Needs `alloc`.** The crate is `no_std` but allocates; without the `std` feature there is no OS
   generator, and the `*_with_rng` functions take one.
 - Byte buffers returned to the caller (for example the copies the caller makes of

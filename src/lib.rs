@@ -10,6 +10,7 @@
 //! * ML-KEM with all parameter sets (512, 768, 1024)
 //! * ML-DSA with all parameter sets (44, 65, 87)
 //! * SLH-DSA with all twelve parameter sets, SHAKE and SHA-2
+//! * LMS and HSS signature verification (RFC 8554, SP 800-208), every parameter set, in [`lms`]
 //! * The TLS 1.3 hybrid key exchanges of RFC 10024 (`X25519MLKEM768`,
 //!   `SecP256r1MLKEM768`, `SecP384r1MLKEM1024`) in [`hybrid`]
 //! * X-Wing, the ML-KEM-768 + X25519 hybrid KEM (draft-connolly-cfrg-xwing-kem-11),
@@ -83,6 +84,7 @@ mod ecc;
 pub mod error;
 pub mod hybrid;
 pub mod kem;
+pub mod lms;
 /// Classical elliptic-curve Diffie–Hellman: P-256, P-384 and X25519.
 ///
 /// **Not post-quantum safe.** These curves fall to a quantum computer. They

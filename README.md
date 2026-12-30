@@ -3,7 +3,7 @@ o/\.
 # TURTL: Trusted Uniform Rust Toolkit for Lattice-cryptography
 
 A pure-Rust implementation of NIST's post-quantum standards: **ML-KEM** (FIPS 203),
-**ML-DSA** (FIPS 204) and **SLH-DSA** (FIPS 205).
+**ML-DSA** (FIPS 204) and **SLH-DSA** (FIPS 205), and verification of **LMS/HSS** (SP 800-208).
 
 > **turtl has not had an independent security audit.** It is tested against NIST's vectors, the
 > reference implementations and continuous fuzzing, but no outside party has reviewed it. Weigh
@@ -16,6 +16,9 @@ A pure-Rust implementation of NIST's post-quantum standards: **ML-KEM** (FIPS 20
 ## Features
 
 - ML-KEM-512 / 768 / 1024, ML-DSA-44 / 65 / 87 and all twelve SLH-DSA sets (SHAKE and SHA-2)
+- LMS and HSS signature verification (RFC 8554, NIST SP 800-208), every parameter set: the
+  stateful hash-based signatures CNSA 2.0 names for software and firmware signing. Verify only;
+  signing needs state the signer must keep
 - The TLS 1.3 hybrid key exchanges of RFC 10024, `X25519MLKEM768`, `SecP256r1MLKEM768` and
   `SecP384r1MLKEM1024`, with ML-KEM and all three curves written in turtl; tested with real
   handshakes against Go's `crypto/tls`

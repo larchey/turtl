@@ -116,3 +116,10 @@ path = "fuzz_targets/xwing.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "lms"
+path = "fuzz_targets/lms.rs"
+test = false
+doc = false
+bench = false

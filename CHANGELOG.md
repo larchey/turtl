@@ -6,6 +6,15 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+### Added
+
+- `lms`: LMS and HSS signature verification (RFC 8554, NIST SP 800-208), for every parameter set:
+  SHA-256, SHA-256/192, SHAKE256/256 and SHAKE256/192, tree heights 5 to 25 and one-time widths
+  1 to 8, in the HSS format and as single LMS keys. Verify only. Written in turtl on its own
+  SHA-256 and SHAKE256, with no new dependency. Checked against RFC 8554's test cases, those of
+  draft-fluhrer-lms-more-parm-sets, NIST's ACVP vectors and signatures from hsslms, an independent
+  implementation, and by a new fuzz target, `lms`.
+
 ## [3.0.0] - 2026-12-25
 
 ### Added
