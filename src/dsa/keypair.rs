@@ -85,4 +85,40 @@ impl KeyPair {
     pub fn parameter_set(&self) -> ParameterSet {
         self.public_key.parameter_set()
     }
+
+    /// Pairwise consistency test, as FIPS 140-3 asks for after key
+    /// generation: sign a fixed message deterministically and verify it.
+    ///
+    /// Run it after `generate` where a computation fault
+    /// must not go unnoticed; it costs about one signature and one
+    /// verification. [`from_keys`](Self::from_keys) already checks that the
+    /// keys belong together.
+    ///
+    /// # Errors
+    ///
+    /// - `Error::InvalidPrivateKey` if the signature does not verify
+    pub fn pairwise_check(&self) -> Result<()> {
+        let message = b"turtl pairwise consistency test";
+        let mode = super::SigningMode::Deterministic;
+        let signature = super::sign(&self.private_key, message, b"", mode)?;
+        match super::verify(&self.public_key, message, &signature, b"") {
+            Ok(true) => Ok(()),
+            _ => Err(Error::InvalidPrivateKey),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pairwise_check() {
+        let ps = ParameterSet::MlDsa87;
+        let a = KeyPair::from_seed(&[1; 32], ps).unwrap();
+        let b = KeyPair::from_seed(&[2; 32], ps).unwrap();
+        assert_eq!(a.pairwise_check(), Ok(()));
+        let mixed = KeyPair::from_matching_keys(a.public_key(), b.private_key());
+        assert_eq!(mixed.pairwise_check(), Err(Error::InvalidPrivateKey));
+    }
 }

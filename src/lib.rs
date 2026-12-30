@@ -21,6 +21,8 @@
 //!   behind the `pkcs8` feature
 //! * FIPS 203/204/205 conformance is cross-checked against reference implementations:
 //!   interoperability and byte-for-byte keygen KATs pass for every parameter set
+//! * Known-answer self-tests ([`self_test::run`]) and pairwise checks after key generation, of
+//!   the kind FIPS 140-3 asks for (turtl is not a validated module)
 //! * Private keys and shared secrets zeroize their buffers on drop
 //! * Simple, developer-friendly API
 //! * `#![no_std]` with `alloc`: without the default `std` feature, the
@@ -102,6 +104,7 @@ mod security;
 #[cfg(turtl_ctgrind)]
 #[doc(hidden)]
 pub mod security;
+pub mod self_test;
 pub mod slh_dsa;
 #[cfg(feature = "xwing")]
 #[cfg_attr(docsrs, doc(cfg(feature = "xwing")))]
