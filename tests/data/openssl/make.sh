@@ -1,0 +1,37 @@
+#!/bin/sh
+# Test data from OpenSSL 3.5 for turtl's interop test. Test keys only.
+#
+# Run with OpenSSL 3.5 or later, with this folder mounted at /out, e.g.
+#   docker run --rm --network none -v "$PWD":/out -v "$PWD/make.sh":/make.sh:ro \
+#     IMAGE sh /make.sh
+# The seed-only and priv-only keys are then stored as DER, decoded from
+# OpenSSL's PEM output without re-encoding:
+#   for f in *-seed-only.key *-priv-only.key; do
+#     sed '1d;$d' "$f" | base64 -d > "${f%.key}.der" && rm "$f"; done
+# and msg is removed (tests/openssl.rs has the same message).
+set -eu
+cd /out
+printf 'turtl and OpenSSL' > msg
+for a in ML-DSA-44 ML-DSA-65 ML-DSA-87 SLH-DSA-SHAKE-128f SLH-DSA-SHA2-128f SLH-DSA-SHAKE-256s ML-KEM-512 ML-KEM-768 ML-KEM-1024; do
+  l=$(echo $a | tr A-Z a-z)
+  openssl genpkey -algorithm $a -out $l.key
+  openssl pkey -in $l.key -pubout -out $l.pub
+  case $a in
+    ML-DSA-*)
+      p=ml-dsa
+      for f in seed-only priv-only; do openssl pkey -in $l.key -provparam $p.output_formats=$f -out $l-$f.key; done
+      openssl pkeyutl -sign -rawin -inkey $l.key -in msg -pkeyopt deterministic:1 -out $l-det.sig
+      openssl pkeyutl -sign -rawin -inkey $l.key -in msg -pkeyopt deterministic:1 -pkeyopt context-string:openssl -out $l-det-ctx.sig
+      openssl pkeyutl -sign -rawin -inkey $l.key -in msg -out $l-hedged.sig ;;
+    SLH-DSA-*)
+      openssl pkeyutl -sign -rawin -inkey $l.key -in msg -pkeyopt deterministic:1 -out $l-det.sig
+      openssl pkeyutl -sign -rawin -inkey $l.key -in msg -pkeyopt deterministic:1 -pkeyopt context-string:openssl -out $l-det-ctx.sig
+      openssl pkeyutl -sign -rawin -inkey $l.key -in msg -out $l-hedged.sig ;;
+    ML-KEM-*)
+      for f in seed-only priv-only; do openssl pkey -in $l.key -provparam ml-kem.output_formats=$f -out $l-$f.key; done
+      openssl pkeyutl -encap -pubin -inkey $l.pub -out $l.ct -secret $l.ss
+      openssl pkeyutl -decap -inkey $l.key -in $l.ct -secret $l.ss2
+      cmp $l.ss $l.ss2 && rm $l.ss2 ;;
+  esac
+done
+openssl version > VERSION

@@ -59,6 +59,11 @@ turtl is checked against the `fips203`, `fips204` and `fips205` reference implem
   vectors as an outside check.
 - **Interoperability** (`tests/fips_interop.rs`): each implementation encapsulates to and
   verifies signatures from the other, including SHAKE128 HashML-DSA.
+- **OpenSSL 3.5** (`tests/openssl.rs`, data from `tests/data/openssl/make.sh`): turtl reads
+  OpenSSL's PEM keys for ML-DSA-44/65/87, ML-KEM-512/768/1024 and three SLH-DSA sets, in the seed,
+  expanded and combined forms, and writes the same PKCS #8 bytes; verifies OpenSSL's deterministic
+  and hedged signatures, with and without a context; produces the same deterministic signatures
+  byte for byte; and decapsulates OpenSSL's ML-KEM ciphertexts to the same secret.
 - **Hashes** (`tests/hash_vectors.rs`): turtl's own SHA-256, SHA-384, SHA-512, SHA-512/256,
   SHA3-256/384/512 and SHAKE128/256 pass every NIST CAVP short-message, long-message, Monte Carlo
   and variable-output vector for them, and match the RustCrypto `sha2` and `sha3` crates
