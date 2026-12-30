@@ -20,7 +20,8 @@ Each oracle reads its first input byte as the parameter-set selector and panics 
 - `kem_dk`: attacker decapsulation keys. The outcome must match the reference's, and a key turtl
   accepts must always be usable.
 - `dsa_verify`: raw signature bytes, or sparse edits of a genuine signature. The verdict must
-  match the reference, and a well-sized signature must never produce `Err`.
+  match the reference, and a well-sized signature must never produce `Err`. `verify_mu` on the
+  same message's external mu must reach the same verdict.
 - `dsa_pk`, `dsa_sk`: attacker public/private keys. Behaviour must match the reference,
   which like turtl rejects private keys with s1/s2 out of range.
 - `hash` (`fuzz/fuzz_targets/hash.rs`): arbitrary messages, fed in arbitrary pieces, through
@@ -41,6 +42,10 @@ both must accept the same secret keys and SEC 1 encodings, raw or edited, decode
 point and compute the same shared secret. It also checks X25519 against `x25519-dalek`: the same
 public key and shared secret for any scalar and u-coordinate, with turtl refusing exactly the
 all-zero results.
+
+`fuzz/fuzz_targets/lms.rs` feeds LMS and HSS verification raw signatures, and sparse edits of the
+genuine signatures, keys and messages in `tests/data/lms.txt`. There is no Rust reference to
+compare with, so the oracle is that nothing panics and only the genuine input verifies.
 
 `fuzz/fuzz_targets/hybrid.rs` feeds the RFC 10024 hybrids attacker-controlled key shares, the
 client's and the server's. turtl must accept exactly the shares that independent checks of each

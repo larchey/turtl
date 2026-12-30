@@ -39,6 +39,11 @@ SP 800-108r1 (§4.4) with the shared secret as key; it is not part of FIPS 203.
 
 Pure signing builds `M' = 0 || |ctx| || ctx || M` in `dsa/sign.rs` / `dsa/verify.rs`.
 
+External mu (Section 6.2): `dsa/mu.rs` computes `mu = SHAKE256(tr || M', 64)`, with
+`tr = SHAKE256(pk, 64)`, over a message fed in pieces (`MuHasher`). `sign_mu` and `verify_mu` pass
+it to the internal algorithms as `Message::Mu`, which then skip their own mu step; every other
+caller passes `Message::Encoded`, the pieces of `M'`.
+
 ## SLH-DSA (FIPS 205)
 
 | Spec                                   | Code                                                   |
@@ -130,6 +135,29 @@ Each algorithm's `der_keys.rs` maps its parameter sets to OIDs and turns the CHO
 `internal::public_key_of` derives t = As1 + s2 once, checks the key's tr and t0 against it, and
 returns the public key: the checks of `from_keys` without deriving t twice. SLH-DSA private keys are the raw
 SK.seed ‖ SK.prf ‖ PK.seed ‖ PK.root; importing one recomputes PK.root.
+
+## LMS and HSS (RFC 8554, SP 800-208)
+
+Verification only, in `lms.rs`, on turtl's own SHA-256 and SHAKE256.
+
+| Spec                                      | Code                                         |
+|-------------------------------------------|----------------------------------------------|
+| LM-OTS public key candidate (Alg. 4b)     | `ots_candidate`                              |
+| LMS verification (Alg. 6a)                | `LmsKey::verify`                             |
+| HSS verification (Alg. 6b)                | `verify_hss`, `signed_key_parts`             |
+| Parameter sets (RFC 8554 §4.1, §5.1; SP 800-208 §4) | `LmOtsType`, `LmsType`             |
+
+All 16 LM-OTS and 20 LMS types are supported: SHA-256, SHA-256/192, SHAKE256/256 and
+SHAKE256/192, tree heights 5 to 25. An LMS key and its one-time keys must share the hash and
+output length, as SP 800-208 requires. Every input is public, so the code need not be constant
+time; it fails rather than panics on any malformed input.
+
+## Self-tests
+
+`self_test.rs` runs known-answer tests of SHA-256, SHA-512, SHA3-256, SHAKE256, ML-KEM-1024,
+ML-DSA-87 and SLH-DSA-SHAKE-128f from fixed seeds, comparing SHA3-256 digests of the outputs with
+stored values. `KeyPair::pairwise_check` in `kem/keypair.rs`, `dsa/keypair.rs` and
+`slh_dsa/mod.rs` encapsulates and decapsulates, or signs and verifies, with the new key.
 
 ## Shared
 

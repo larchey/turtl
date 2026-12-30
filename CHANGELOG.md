@@ -32,6 +32,9 @@ All notable changes to this project are documented in this file. The format foll
   turtl reads OpenSSL's ML-DSA, ML-KEM and SLH-DSA keys in every form and writes the same bytes,
   verifies its signatures, matches its deterministic signatures byte for byte, and decapsulates its
   ML-KEM ciphertexts to the same secret.
+- README examples for signing a large file with external mu, verifying LMS and HSS signatures,
+  and the self-tests, compiled and run as doctests. `docs/IMPLEMENTATION.md` maps LMS, HSS,
+  external mu and the self-tests to the code, and `ADVERSARIAL.md` describes the `lms` fuzz target.
 
 ## [3.0.0] - 2026-12-25
 
