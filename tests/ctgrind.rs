@@ -460,6 +460,39 @@ ecdh_ctgrind!(
     "P-384"
 );
 
+/// ECDSA P-384 signing: the key, and the nonce derived from it, must not
+/// steer a branch or an index, deterministic or hedged.
+#[cfg(feature = "ecdsa")]
+#[test]
+#[ignore = "run under valgrind"]
+fn ecdsa_p384_has_no_secret_dependent_branch_or_index() {
+    use turtl::ecdsa::p384::SigningKey;
+    let mut scalars = [[0u8; 48]; 3];
+    for (i, b) in scalars[0].iter_mut().enumerate() {
+        *b = (i * 0x11) as u8 & 0x7f;
+    }
+    scalars[1] = [0x3c; 48];
+    scalars[2][47] = 1;
+    for scalar in &scalars {
+        let sign = errors(|| {
+            secret(scalar);
+            let key = SigningKey::from_bytes(scalar).unwrap();
+            black_box(key.sign(b"message"));
+            black_box(key.verifying_key());
+            public(scalar);
+        });
+        assert_eq!(sign, 0, "ECDSA P-384 signing");
+        let hedged = errors(|| {
+            secret(scalar);
+            let key = SigningKey::from_bytes(scalar).unwrap();
+            let mut rng = <rand::rngs::ChaCha20Rng as rand::SeedableRng>::seed_from_u64(1);
+            black_box(key.sign_with_rng(b"message", &mut rng).unwrap());
+            public(scalar);
+        });
+        assert_eq!(hedged, 0, "ECDSA P-384 hedged signing");
+    }
+}
+
 #[cfg(feature = "ecdh")]
 #[test]
 #[ignore = "run under valgrind"]

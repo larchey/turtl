@@ -47,6 +47,10 @@ all-zero results.
 genuine signatures, keys and messages in `tests/data/lms.txt`. There is no Rust reference to
 compare with, so the oracle is that nothing panics and only the genuine input verifies.
 
+`fuzz/fuzz_targets/ecdsa.rs` checks ECDSA P-384 against RustCrypto's `p384`: both must accept the
+same signing keys and make the same RFC 6979 signature, reach the same verdict on raw, DER and
+bit-flipped signatures, and read any DER signature RustCrypto accepts to the same values.
+
 `fuzz/fuzz_targets/hybrid.rs` feeds the RFC 10024 hybrids attacker-controlled key shares, the
 client's and the server's. turtl must accept exactly the shares that independent checks of each
 half accept (`fips203` for the ML-KEM key, RustCrypto for the points, `x25519-dalek` for the

@@ -11,6 +11,8 @@
 //! - turtl's deterministic signatures equal OpenSSL's byte for byte, so
 //!   OpenSSL accepts them as well.
 //! - turtl decapsulates OpenSSL's ML-KEM ciphertexts to the same secret.
+//! - ECDSA P-384 (`ecdsa` feature): turtl verifies OpenSSL's signatures, and
+//!   OpenSSL verified turtl's, which the test checks byte for byte.
 #![cfg(feature = "pkcs8")]
 
 use turtl::pkcs8::{DecodePrivateKey, DecodePublicKey, EncodePrivateKey};
@@ -171,5 +173,32 @@ fn ml_kem() {
         let secret: [u8; 32] = bytes(&format!("{name}.ss")).try_into().unwrap();
         let ours = kem::decapsulate(&pair.private_key(), &ct).unwrap();
         assert!(ours == kem::SharedSecret::new(secret), "{name}");
+    }
+}
+
+/// ECDSA P-384 with SHA-384: OpenSSL's key is turtl's key, OpenSSL's
+/// signatures (DER, random nonces) verify in turtl, and turtl's deterministic
+/// signatures are the ones OpenSSL verified when the data was made.
+#[cfg(feature = "ecdsa")]
+#[test]
+fn ecdsa_p384() {
+    use turtl::ecdsa::p384::{Signature, SigningKey, VerifyingKey};
+    let unhex = |name: &str| hex::decode(text(name).trim()).unwrap();
+    let d = unhex("ecdsa-p384.d.hex");
+    // OpenSSL prints a leading zero byte when the top bit is set.
+    let key = SigningKey::from_bytes(&d[d.len() - 48..]).unwrap();
+    let public = VerifyingKey::from_sec1_bytes(&unhex("ecdsa-p384.q.hex")).unwrap();
+    assert_eq!(key.verifying_key(), public);
+    for i in 1..=3 {
+        let message = format!("turtl and OpenSSL, ECDSA message {i}");
+        let theirs = Signature::from_der(&bytes(&format!("ecdsa-p384-openssl{i}.sig"))).unwrap();
+        assert!(public.verify(message.as_bytes(), &theirs), "{i}");
+        assert!(!public.verify(b"another message", &theirs));
+        let ours = key.sign(message.as_bytes());
+        assert_eq!(
+            ours.to_der(),
+            bytes(&format!("ecdsa-p384-turtl{i}.sig")),
+            "{i}"
+        );
     }
 }

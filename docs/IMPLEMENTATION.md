@@ -107,6 +107,15 @@ generator before the classical key, and encapsulation before the ephemeral class
 | SEC 1 encoding, SP 800-56A validation  | `mod.rs::nist_ecdh!`, `PublicKey::from_sec1_bytes`     |
 | FIPS 186-5 A.4.2 key generation        | `SecretKey::generate_with_rng`                         |
 | RFC 7748 §5 X25519                     | `x25519.rs::x25519` (Montgomery ladder)                |
+| FIPS 186-5 §6.4 ECDSA sign and verify  | `ecdsa.rs::p384` (`SigningKey::sign_inner`, `try_sign`, `VerifyingKey::verify_digest`) |
+| RFC 6979 §3.2 deterministic nonce      | `ecdsa.rs::p384::SigningKey::sign_inner` (HMAC-SHA-384) |
+| Arithmetic modulo n                    | `ecdsa.rs::p384::Order`, the same `Fe` as the field    |
+
+ECDSA reuses the field code for arithmetic modulo the group order n: `Order` is another `Modulus`,
+so multiplication and Fermat inversion (exponent n − 2, public) are the same branch-free Montgomery
+code. A 384-bit digest or x-coordinate is below 2n, and the Montgomery conversion reduces it modulo
+n. Verification computes u1·G + u2·Q with two constant-time scalar multiplications; it handles
+public data only, so speed was not the goal.
 
 ## PKCS #8 and SubjectPublicKeyInfo (RFC 9935, 9881, 9909)
 

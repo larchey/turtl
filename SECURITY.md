@@ -38,6 +38,12 @@ turtl is checked against the `fips203`, `fips204` and `fips205` reference implem
   shared secrets and which encodings are accepted, for random keys and some 800 edge-case scalars.
   The field arithmetic is checked against arbitrary-precision arithmetic on values at carry
   boundaries.
+- **ECDSA P-384** (`tests/ecdsa.rs`, `src/ecc/ecdsa.rs`, `tests/wycheproof.rs`, `tests/openssl.rs`):
+  RFC 6979's P-384 SHA-384 vectors, nonce included; NIST's CAVP FIPS 186-4 vectors for P-384 with
+  SHA-384 (key pairs, public key validation, signing with the given nonce, and verification); all
+  784 of Wycheproof's ECDSA P-384 SHA-384 cases, DER and r ‖ s; byte-for-byte agreement with
+  RustCrypto's `p384` on deterministic signatures, and each accepting the other's hedged ones; and
+  OpenSSL 3.5, which verifies turtl's signatures and whose signatures turtl verifies.
 - **X25519** (`tests/ecdh.rs`, `tests/wycheproof.rs`): RFC 7748's vectors, the iterated one to a
   million steps included; all 518 of Wycheproof's X25519 cases, checked exactly (the "acceptable"
   twist, low-order and non-canonical cases too); and agreement with `x25519-dalek` on random inputs
@@ -103,6 +109,9 @@ every change and daily, and checks packaging with `--locked`.
   identity. With cofactor 1 this also rules out small-subgroup points.
 - `ecdh::p256::SecretKey::from_bytes` and the same for P-384: exactly 32 or 48 bytes, with
   1 ≤ d < n.
+- `ecdsa::p384::VerifyingKey::from_sec1_bytes`: the same validation as ECDH's.
+  `VerifyingKey::verify` returns `false` for r or s outside [1, n − 1], and
+  `Signature::from_der` accepts only strict DER (minimal lengths and integers, no trailing data).
 - `hybrid::PublicKey::new` (a client's key share): exact length, the ML-KEM check of FIPS 203
   §7.2, and full validation of a P-256 or P-384 point, which must be uncompressed.
   `hybrid::decapsulate` validates the server's point the same way (`Error::InvalidCiphertext`),
