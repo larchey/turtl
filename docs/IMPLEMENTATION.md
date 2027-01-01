@@ -117,6 +117,16 @@ code. A 384-bit digest or x-coordinate is below 2n, and the Montgomery conversio
 n. Verification computes u1·G + u2·Q with two constant-time scalar multiplications; it handles
 public data only, so speed was not the goal.
 
+## SSH `ssh-mldsa87-p384` (OpenSSH 10.7)
+
+`ssh.rs` follows OpenSSH's `ssh-mldsa-ecdsa.c` (draft-ietf-sshm-composite-sigs-01). Both halves
+sign M' = "CompositeAlgorithmSignatures2025" ‖ "COMPSIG-MLDSA87-ECDSA-P384-SHA512" ‖ 0x00 ‖
+SHA-512(M): ML-DSA-87 with the label as its context, ECDSA P-384 with SHA-384. The key blob holds
+the ML-DSA-87 key and, as a string, the uncompressed point; the signature blob holds the ML-DSA-87
+signature and r and s as `mpint`s; the private part of the key file is the 32-byte ML-DSA seed ξ
+and the scalar as an `mpint`. ML-DSA signs hedged unless `sign_deterministic` is used; ECDSA is
+RFC 6979, with extra randomness in `sign_with_rng`.
+
 ## PKCS #8 and SubjectPublicKeyInfo (RFC 9935, 9881, 9909)
 
 `pkcs8.rs` holds what the three have in common, with turtl's own DER and PEM: the
