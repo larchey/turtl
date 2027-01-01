@@ -49,10 +49,32 @@ agree on whether the message read as a sealed ciphertext opens and to what, and 
 message with one bit flipped.
 
 `fuzz/fuzz_targets/aes_gcm.rs` checks AES-256-GCM against RustCrypto's `aes-gcm` in the same way.
+`fuzz/fuzz_targets/kdf.rs` checks HMAC and HKDF against RustCrypto's `hmac` and `hkdf` on an
+arbitrary hash, key or salt, message or input keying material, label and output length, up to past
+the 255-block limit: the tags and outputs must match, and both must refuse the same lengths.
+`verify_hmac` must accept the tag and refuse it with one bit changed.
 
 `fuzz/fuzz_targets/lms.rs` feeds LMS and HSS verification raw signatures, and sparse edits of the
 genuine signatures, keys and messages in `tests/data/lms.txt`. There is no Rust reference to
 compare with, so the oracle is that nothing panics and only the genuine input verifies.
+
+`fuzz/fuzz_targets/ecdsa.rs` checks ECDSA P-384 against RustCrypto's `p384`: both must accept the
+same signing keys and make the same RFC 6979 signature, reach the same verdict on raw, DER and
+bit-flipped signatures, and read any DER signature RustCrypto accepts to the same values.
+
+`fuzz/fuzz_targets/ssh.rs` feeds the `ssh-mldsa87-p384` parsers attacker bytes: key blobs (which
+must encode back to themselves), key lines, signature blobs, private key files, certificate lines
+and armored SSH signatures. None may panic,
+and a genuine signature with any one bit flipped must not verify.
+`fuzz/fuzz_targets/composite.rs` feeds composite ML-DSA-87 / ECDSA P-384 raw and encoded keys
+that must encode back to the same bytes, and signatures, hostile or the genuine one with a bit
+flipped, on which turtl must reach the verdict of `fips204` and RustCrypto's `p384` together. The
+corpus starts from the RFC 10073 vectors (`fuzz/seed_composite.py`).
+
+`fuzz/fuzz_targets/composite_kem.rs` feeds composite ML-KEM-1024 / ECDH P-384 raw and encoded
+keys that must encode back to the same bytes, and ciphertexts for the draft's vector key: turtl
+must refuse exactly the points RustCrypto refuses, and otherwise give the secret `fips203`,
+RustCrypto's `p384` and the `sha3` crate give together.
 
 `fuzz/fuzz_targets/hybrid.rs` feeds the RFC 10024 hybrids attacker-controlled key shares, the
 client's and the server's. turtl must accept exactly the shares that independent checks of each

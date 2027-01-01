@@ -10,7 +10,7 @@ readme = "README.md"
 rust-version = "1.88"
 # The ACVP vectors (2 MB) stay in the repository; every other test ships and passes
 # from the packaged crate.
-exclude = [".github/", "fuzz/", "interop/", "CLAUDE.md", "rust-toolchain.toml", "tests/acvp.rs", "tests/data/acvp.txt", "tests/wycheproof.rs", "tests/ctgrind.rs", "tests/hash_vectors.rs", "tests/data/cavp/"]
+exclude = [".github/", "fuzz/", "interop/", "release/", "CLAUDE.md", "rust-toolchain.toml", "tests/acvp.rs", "tests/acvp_server.rs", "tests/data/acvp.txt", "tests/wycheproof.rs", "tests/ctgrind.rs", "tests/hash_vectors.rs", "tests/data/cavp/"]
 keywords = ["cryptography", "post-quantum", "lattice", "kem", "signature"]
 categories = ["cryptography", "no-std"]
 
@@ -35,13 +35,26 @@ getrandom = ["dep:getrandom"]
 # Classical ECDH on P-256, P-384 and X25519, written in turtl. Not post-quantum safe:
 # for hybrids with ML-KEM and for peers that offer nothing else.
 ecdh = []
+# Classical ECDSA on P-384 with SHA-384, written in turtl. Not post-quantum safe:
+# for use beside ML-DSA-87 and for verifiers that accept nothing else.
+ecdsa = []
+# OpenSSH's composite ML-DSA-87 and ECDSA P-384 keys and signatures
+# (ssh-mldsa87-p384, OpenSSH 10.7). Brings in `ecdsa`.
+ssh = ["ecdsa"]
 # X-Wing hybrid KEM (draft-connolly-cfrg-xwing-kem-11). Off by default while the draft is open.
 xwing = []
 # PKCS #8 and SubjectPublicKeyInfo key encodings (RFC 9881, 9909 and 9935).
 pkcs8 = []
+# Composite ML-DSA with ECDSA P-384 (RFC 10073), with its X.509 key encodings.
+composite = ["ecdsa", "pkcs8"]
+# Composite ML-KEM with ECDH P-384 (draft-ietf-lamps-pq-composite-kem-24), with
+# its X.509 key encodings. Off by default until the draft is published.
+composite-kem = ["ecdh", "pkcs8"]
 # ChaCha20-Poly1305 (RFC 8439), XChaCha20-Poly1305 and AES-256-GCM (SP 800-38D) authenticated
 # encryption, written in turtl.
 aead = []
+# HMAC and HKDF (RFC 5869) with SHA-256, SHA-384 and SHA-512, on turtl's own SHA-2.
+kdf = []
 
 [dev-dependencies]
 criterion = "0.5"
@@ -56,7 +69,7 @@ fips204 = "0.5.2"
 fips205 = "0.5.0"
 # RustCrypto's P-256 and P-384, independent implementations to check turtl's against.
 rustcrypto_p256 = { package = "p256", version = "0.14", default-features = false, features = ["arithmetic", "ecdh"] }
-rustcrypto_p384 = { package = "p384", version = "0.14", default-features = false, features = ["arithmetic", "ecdh"] }
+rustcrypto_p384 = { package = "p384", version = "0.14", default-features = false, features = ["arithmetic", "ecdh", "ecdsa"] }
 # x25519-dalek, an independent X25519 to check turtl's against.
 x25519-dalek = { version = "3.0.0", default-features = false }
 # Arbitrary-precision arithmetic, to check the field arithmetic.
@@ -70,6 +83,9 @@ pkcs8 = { version = "0.11.0", features = ["alloc", "pem"] }
 chacha20poly1305 = "0.10.1"
 # RustCrypto's AES-256-GCM, to check turtl's against.
 aes-gcm = "0.10.3"
+# RustCrypto's HMAC and HKDF, over its sha2 above, to check turtl's against.
+hmac = "0.13.0"
+hkdf = "0.13.0"
 
 # SLH-DSA makes millions of hash calls, so its tests take a very long time
 # unoptimized. Optimize the dependencies fully and turtl lightly: debug

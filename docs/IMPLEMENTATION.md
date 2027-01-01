@@ -107,6 +107,25 @@ generator before the classical key, and encapsulation before the ephemeral class
 | SEC 1 encoding, SP 800-56A validation  | `mod.rs::nist_ecdh!`, `PublicKey::from_sec1_bytes`     |
 | FIPS 186-5 A.4.2 key generation        | `SecretKey::generate_with_rng`                         |
 | RFC 7748 §5 X25519                     | `x25519.rs::x25519` (Montgomery ladder)                |
+| FIPS 186-5 §6.4 ECDSA sign and verify  | `ecdsa.rs::p384` (`SigningKey::sign_inner`, `try_sign`, `VerifyingKey::verify_digest`) |
+| RFC 6979 §3.2 deterministic nonce      | `ecdsa.rs::p384::SigningKey::sign_inner` (HMAC-SHA-384) |
+| Arithmetic modulo n                    | `ecdsa.rs::p384::Order`, the same `Fe` as the field    |
+
+ECDSA reuses the field code for arithmetic modulo the group order n: `Order` is another `Modulus`,
+so multiplication and Fermat inversion (exponent n − 2, public) are the same branch-free Montgomery
+code. A 384-bit digest or x-coordinate is below 2n, and the Montgomery conversion reduces it modulo
+n. Verification computes u1·G + u2·Q with two constant-time scalar multiplications; it handles
+public data only, so speed was not the goal.
+
+## SSH `ssh-mldsa87-p384` (OpenSSH 10.7)
+
+`ssh.rs` follows OpenSSH's `ssh-mldsa-ecdsa.c` (draft-ietf-sshm-composite-sigs-01). Both halves
+sign M' = "CompositeAlgorithmSignatures2025" ‖ "COMPSIG-MLDSA87-ECDSA-P384-SHA512" ‖ 0x00 ‖
+SHA-512(M): ML-DSA-87 with the label as its context, ECDSA P-384 with SHA-384. The key blob holds
+the ML-DSA-87 key and, as a string, the uncompressed point; the signature blob holds the ML-DSA-87
+signature and r and s as `mpint`s; the private part of the key file is the 32-byte ML-DSA seed ξ
+and the scalar as an `mpint`. ML-DSA signs hedged unless `sign_deterministic` is used; ECDSA is
+RFC 6979, with extra randomness in `sign_with_rng`.
 
 ## PKCS #8 and SubjectPublicKeyInfo (RFC 9935, 9881, 9909)
 
@@ -187,11 +206,20 @@ at counter 2; the length check keeps that 32-bit counter from wrapping (2^32 - 2
 `decrypt_in_place` computes the tag over the ciphertext, compares it with `ct_eq` and decrypts
 only if it matches.
 
+## HMAC and HKDF (RFC 2104, RFC 5869)
+
+`kdf.rs` runs HMAC and HKDF over `common/sha2.rs`, the SHA-2 that ML-DSA's pre-hash and SLH-DSA's
+SHA-2 sets use. `sha2::hmac` hashes a key longer than the block (RFC 2104 Section 2); HKDF-Extract
+passes an empty salt as the HMAC key, which HMAC's zero padding makes the same as HashLen zeros,
+and HKDF-Expand builds T(1), T(2), ... up to 255 blocks. `verify_hmac` compares with `ct_eq`.
+
 ## Self-tests
 
 `self_test.rs` runs known-answer tests of SHA-256, SHA-512, SHA3-256, SHAKE256, ML-KEM-1024,
 ML-DSA-87 and SLH-DSA-SHAKE-128f from fixed seeds, comparing SHA3-256 digests of the outputs with
-stored values. `KeyPair::pairwise_check` in `kem/keypair.rs`, `dsa/keypair.rs` and
+stored values. turtl does not sign LMS, so its test verifies a stored HSS signature
+(SHA-256/192, H5, W8, test case 1 of draft-fluhrer-lms-more-parm-sets) and checks that a damaged
+copy, and another message, fail. `KeyPair::pairwise_check` in `kem/keypair.rs`, `dsa/keypair.rs` and
 `slh_dsa/mod.rs` encapsulates and decapsulates, or signs and verifies, with the new key.
 
 ## Shared
