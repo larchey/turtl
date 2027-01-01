@@ -25,6 +25,12 @@ turtl is checked against the `fips203`, `fips204` and `fips205` reference implem
 - **NIST ACVP vectors** (`tests/acvp.rs`): key generation, encapsulation, decapsulation, key
   checks, signing and verification, including HashML-DSA and HashSLH-DSA with all four supported hash
   functions, and ML-DSA signing (deterministic and hedged) and verification with external mu.
+  That file is a subset that runs offline with every `cargo test`. CI also runs every case of
+  NIST's ACVP server files for ML-KEM, ML-DSA and SLH-DSA (`tests/acvp_server.rs`, both file
+  revisions, at a pinned commit) on every change: of 4,926 cases, 3,042 give NIST's output or
+  verdict, 315 are refused as they must be (a pre-hash weaker than the set), and the test names the
+  1,569 that turtl's API cannot express: SLH-DSA's internal interface, 224-bit pre-hashes, and the
+  SP 800-230 sets for at most 2^24 signatures. ML-DSA's internal interface runs through external mu.
 - **SLH-DSA** (`tests/slh_dsa.rs`): the same signatures as the reference, each verifies the
   other's, both agree on damaged ones, and every hash value of a signature is checked.
 - **Project Wycheproof vectors** (`tests/wycheproof.rs`): edge cases and known attack inputs, such as

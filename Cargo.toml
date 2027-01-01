@@ -10,7 +10,7 @@ readme = "README.md"
 rust-version = "1.88"
 # The ACVP vectors (2 MB) stay in the repository; every other test ships and passes
 # from the packaged crate.
-exclude = [".github/", "fuzz/", "interop/", "release/", "CLAUDE.md", "rust-toolchain.toml", "tests/acvp.rs", "tests/data/acvp.txt", "tests/wycheproof.rs", "tests/ctgrind.rs", "tests/hash_vectors.rs", "tests/data/cavp/"]
+exclude = [".github/", "fuzz/", "interop/", "release/", "CLAUDE.md", "rust-toolchain.toml", "tests/acvp.rs", "tests/acvp_server.rs", "tests/data/acvp.txt", "tests/wycheproof.rs", "tests/ctgrind.rs", "tests/hash_vectors.rs", "tests/data/cavp/"]
 keywords = ["cryptography", "post-quantum", "lattice", "kem", "signature"]
 categories = ["cryptography", "no-std"]
 

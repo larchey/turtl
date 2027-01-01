@@ -49,6 +49,10 @@ All notable changes to this project are documented in this file. The format foll
   SHA-256 sums, made with turtl itself (`release/tool`, outside the published crate); and
   `release/verify.sh` checks one offline, with OpenSSL 3.5 or turtl. `release/selftest.sh` tests it
   on every change with a throwaway key. No release has been signed and no real key exists yet.
+- `tests/acvp_server.rs`: every case of NIST's ACVP server files for ML-KEM, ML-DSA and SLH-DSA
+  that turtl's API can express, 3,357 of 4,926, now runs in CI on every change (3,042 give NIST's
+  output or verdict; 315 are weak pre-hashes that turtl must refuse). The rest are named and
+  counted: SLH-DSA's internal interface, 224-bit pre-hashes, and the SP 800-230 sets.
 - `lms`: LMS and HSS signature verification (RFC 8554, NIST SP 800-208), for every parameter set:
   SHA-256, SHA-256/192, SHAKE256/256 and SHAKE256/192, tree heights 5 to 25 and one-time widths
   1 to 8, in the HSS format and as single LMS keys. Verify only. Written in turtl on its own

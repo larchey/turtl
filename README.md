@@ -38,7 +38,8 @@ A pure-Rust implementation of NIST's post-quantum standards: **ML-KEM** (FIPS 20
   that offer nothing else
 - Optional PKCS #8 and SubjectPublicKeyInfo key encodings (RFC 9935, 9881, 9909, and RFC 5480 and
   5915 for P-384), DER and PEM, behind the `pkcs8` feature
-- Passes NIST's ACVP vectors; byte-for-byte agreement with the `fips203`/`fips204`/`fips205`
+- Passes every NIST ACVP case its API can express (3,357 of the ACVP server's 4,926 for ML-KEM,
+  ML-DSA and SLH-DSA, on every change); byte-for-byte agreement with the `fips203`/`fips204`/`fips205`
   reference crates (keygen, deterministic encapsulation and signing), plus two-way interoperability
   tests, and agreement with OpenSSL 3.5 on keys in every form and on signatures byte for byte
 - Pure and pre-hash (HashML-DSA, HashSLH-DSA, with SHA-2, SHA-3 or SHAKE) signing, hedged or
