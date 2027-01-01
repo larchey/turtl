@@ -360,3 +360,84 @@ fn hmac_and_hkdf() {
         });
     }
 }
+
+/// ChaCha20-Poly1305 and XChaCha20-Poly1305: every valid case must encrypt
+/// to the listed ciphertext and tag and decrypt back, and every invalid one
+/// (changed tags, edge-case Poly1305 keys and ciphertexts) must be refused.
+/// Nonces of other sizes are not expressible: the API takes fixed-size arrays.
+#[cfg(feature = "aead")]
+fn aead_case<const N: usize>(
+    t: &Value,
+    encrypt: impl Fn(&[u8; 32], &[u8; N], &[u8], &[u8]) -> Result<Vec<u8>>,
+    decrypt: impl Fn(&[u8; 32], &[u8; N], &[u8], &[u8]) -> Result<Vec<u8>>,
+) -> Option<bool> {
+    let key: [u8; 32] = bytes(t, "key").try_into().unwrap();
+    let nonce: [u8; N] = bytes(t, "iv").try_into().ok()?;
+    let (aad, msg) = (bytes(t, "aad"), bytes(t, "msg"));
+    let mut sealed = bytes(t, "ct");
+    sealed.extend(bytes(t, "tag"));
+    let opened = decrypt(&key, &nonce, &aad, &sealed);
+    Some(match t["result"].as_str().unwrap() {
+        "valid" => {
+            opened.as_deref() == Ok(&msg[..])
+                && encrypt(&key, &nonce, &aad, &msg).as_deref() == Ok(&sealed[..])
+        }
+        _ => opened.is_ok(),
+    })
+}
+
+#[cfg(feature = "aead")]
+#[test]
+#[ignore = "needs the Wycheproof vectors"]
+fn chacha20_poly1305() {
+    use turtl::aead::{ChaCha20Poly1305, XChaCha20Poly1305};
+    run("chacha20_poly1305_test.json", |_, t| {
+        aead_case::<12>(
+            t,
+            |k, n, a, m| ChaCha20Poly1305::new(k).encrypt(n, a, m),
+            |k, n, a, c| {
+                ChaCha20Poly1305::new(k)
+                    .decrypt(n, a, c)
+                    .map(|p| p.to_vec())
+            },
+        )
+    });
+    run("xchacha20_poly1305_test.json", |_, t| {
+        aead_case::<24>(
+            t,
+            |k, n, a, m| XChaCha20Poly1305::new(k).encrypt(n, a, m),
+            |k, n, a, c| {
+                XChaCha20Poly1305::new(k)
+                    .decrypt(n, a, c)
+                    .map(|p| p.to_vec())
+            },
+        )
+    });
+}
+
+/// Wycheproof's ECDSA P-384 SHA-384 cases, with DER signatures (BER and other
+/// malleable encodings must be refused) and with r || s (IEEE P1363): edge
+/// cases of r and s, of the arithmetic and of the public key.
+#[cfg(feature = "ecdsa")]
+#[test]
+#[ignore = "needs the Wycheproof vectors"]
+fn ecdsa_p384() {
+    use turtl::ecdsa::p384::{Signature, VerifyingKey};
+    let check = |g: &Value, t: &Value, p1363: bool| {
+        let key = VerifyingKey::from_sec1_bytes(&bytes(&g["publicKey"], "uncompressed"))
+            .expect("Wycheproof's keys are valid");
+        let sig = bytes(t, "sig");
+        let sig = if p1363 {
+            Signature::from_bytes(&sig)
+        } else {
+            Signature::from_der(&sig)
+        };
+        Some(sig.is_ok_and(|sig| key.verify(&bytes(t, "msg"), &sig)))
+    };
+    run("ecdsa_secp384r1_sha384_test.json", |g, t| {
+        check(g, t, false)
+    });
+    run("ecdsa_secp384r1_sha384_p1363_test.json", |g, t| {
+        check(g, t, true)
+    });
+}

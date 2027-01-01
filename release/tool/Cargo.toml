@@ -1,0 +1,13 @@
+[package]
+name = "turtl-release"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "Signs and verifies turtl release folders with turtl's own ML-DSA-87"
+
+[dependencies]
+turtl = { path = "../..", features = ["pkcs8"] }
+getrandom = "0.4"
+
+# Not part of turtl's workspace or its published crate.
+[workspace]

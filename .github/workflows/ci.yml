@@ -53,6 +53,22 @@ jobs:
         env:
           TURTL_WYCHEPROOF_DIR: ${{ github.workspace }}/wycheproof/testvectors_v1
         run: cargo test --release --all-features --test wycheproof -- --ignored --nocapture
+      - name: Fetch NIST's ACVP vectors for ML-KEM, ML-DSA and SLH-DSA
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: usnistgov/ACVP-Server
+          ref: 3adf0837732eab0f801b387692b2db2166687208
+          path: acvp
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            gen-val/json-files/ML-KEM-*/internalProjection.json
+            gen-val/json-files/ML-DSA-*/internalProjection.json
+            gen-val/json-files/SLH-DSA-*/internalProjection.json
+            gen-val/json-files/SLH-DSA-*/InternalProjection.json
+      - name: Every NIST ACVP case turtl can express (3,357)
+        env:
+          TURTL_ACVP_DIR: ${{ github.workspace }}/acvp/gen-val/json-files
+        run: cargo test --release --test acvp_server -- --ignored --nocapture
       - name: Fetch the NIST CAVP long-message hash vectors
         run: |
           set -euo pipefail
@@ -121,13 +137,13 @@ jobs:
       - name: Build for thumbv7em-none-eabihf
         run: |
           cargo build --release --no-default-features --target thumbv7em-none-eabihf
-          cargo build --release --no-default-features --features xwing,pkcs8,ecdh,kdf --target thumbv7em-none-eabihf
+          cargo build --release --no-default-features --features xwing,pkcs8,ecdh,ecdsa,ssh,composite,composite-kem,aead,kdf --target thumbv7em-none-eabihf
       - name: Clippy without default features
-        run: cargo clippy --lib --test rng --no-default-features --features xwing,pkcs8,ecdh,kdf -- -D warnings
+        run: cargo clippy --lib --test rng --no-default-features --features xwing,pkcs8,ecdh,ecdsa,ssh,composite,composite-kem,aead,kdf -- -D warnings
       - name: Tests without default features
-        run: cargo test --release --no-default-features --features xwing,pkcs8,ecdh,kdf --lib --test rng
+        run: cargo test --release --no-default-features --features xwing,pkcs8,ecdh,ecdsa,ssh,composite,composite-kem,aead,kdf --lib --test rng
       - name: Docs without default features
-        run: cargo doc --no-deps --no-default-features --features xwing,pkcs8,ecdh,kdf
+        run: cargo doc --no-deps --no-default-features --features xwing,pkcs8,ecdh,ecdsa,ssh,composite,composite-kem,aead,kdf
         env:
           RUSTDOCFLAGS: -D warnings
 
@@ -141,7 +157,7 @@ jobs:
       - name: Build and test on the minimum supported Rust version
         run: |
           cargo +1.88 test --release --all-features
-          cargo +1.88 build --lib --no-default-features --features xwing,pkcs8,ecdh,kdf
+          cargo +1.88 build --lib --no-default-features --features xwing,pkcs8,ecdh,ecdsa,ssh,composite,composite-kem,aead,kdf
 
   minimal-versions:
     runs-on: ubuntu-latest
@@ -156,7 +172,7 @@ jobs:
           # must really work: pin each direct dependency to its floor.
           cargo +nightly update -Z direct-minimal-versions
           cargo +1.88 test --release --all-features
-          cargo +1.88 build --lib --no-default-features --features xwing,pkcs8,ecdh,kdf
+          cargo +1.88 build --lib --no-default-features --features xwing,pkcs8,ecdh,ecdsa,ssh,composite,composite-kem,aead,kdf
 
   tls-interop:
     runs-on: ubuntu-latest
@@ -180,8 +196,25 @@ jobs:
         run: cargo install cargo-audit --locked
       - name: Check dependencies against the RustSec advisory database
         run: |
-          # The fuzz and interop lockfiles are audited too, so they must be
+          # The fuzz, interop and release tool lockfiles are audited too, so they must be
           # current: --locked fails if a dependency change left one behind.
           cargo metadata --locked --format-version 1 --manifest-path fuzz/Cargo.toml > /dev/null
           cargo metadata --locked --format-version 1 --manifest-path interop/Cargo.toml > /dev/null
+          cargo metadata --locked --format-version 1 --manifest-path release/tool/Cargo.toml > /dev/null
           cargo audit && cargo audit -f fuzz/Cargo.lock && cargo audit -f interop/Cargo.lock
+          cargo audit -f release/tool/Cargo.lock
+
+  # Signed releases: pack this commit with a throwaway ML-DSA-87 key, check the folder
+  # offline, and check that every kind of tampering is refused (RELEASING.md).
+  release-process:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
+      - name: Lint the release tool
+        working-directory: release/tool
+        run: |
+          cargo fmt --check
+          cargo clippy --locked -- -D warnings
+      - name: Pack, verify offline and refuse tampering, with a throwaway key
+        run: release/selftest.sh
