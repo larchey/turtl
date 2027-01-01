@@ -381,13 +381,18 @@ pub fn mgf1<H: Hash>(seed: &[&[u8]], out: &mut [u8]) {
     }
 }
 
-/// HMAC (RFC 2104) with a key no longer than the block, as `out.len()`
-/// bytes (at most `OUTPUT`).
+/// HMAC (RFC 2104, FIPS 198-1), as `out.len()` bytes (at most `OUTPUT`).
+/// A key longer than the block is hashed first, as RFC 2104 says.
 pub fn hmac<H: Hash>(key: &[u8], message: &[&[u8]], out: &mut [u8]) {
-    assert!(key.len() <= H::BLOCK, "HMAC keys here are short");
     let mut pad = [0u8; 128];
     let pad = &mut pad[..H::BLOCK];
-    pad[..key.len()].copy_from_slice(key);
+    if key.len() > H::BLOCK {
+        let mut h = H::new();
+        h.update(key);
+        h.finalize_into(&mut pad[..H::OUTPUT]);
+    } else {
+        pad[..key.len()].copy_from_slice(key);
+    }
     pad.iter_mut().for_each(|b| *b ^= 0x36);
     let mut inner = H::new();
     inner.update(pad);

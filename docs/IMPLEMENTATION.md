@@ -186,6 +186,12 @@ round functions are shifts and rotations. The round keys are kept expanded in th
 at counter 2; the length check keeps that 32-bit counter from wrapping (2^32 - 2 blocks).
 `decrypt_in_place` computes the tag over the ciphertext, compares it with `ct_eq` and decrypts
 only if it matches.
+## HMAC and HKDF (RFC 2104, RFC 5869)
+
+`kdf.rs` runs HMAC and HKDF over `common/sha2.rs`, the SHA-2 that ML-DSA's pre-hash and SLH-DSA's
+SHA-2 sets use. `sha2::hmac` hashes a key longer than the block (RFC 2104 Section 2); HKDF-Extract
+passes an empty salt as the HMAC key, which HMAC's zero padding makes the same as HashLen zeros,
+and HKDF-Expand builds T(1), T(2), ... up to 255 blocks. `verify_hmac` compares with `ct_eq`.
 
 ## Self-tests
 

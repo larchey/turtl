@@ -32,6 +32,8 @@ A pure-Rust implementation of NIST's post-quantum standards: **ML-KEM** (FIPS 20
 - Optional ChaCha20-Poly1305 (RFC 8439), XChaCha20-Poly1305 and AES-256-GCM (SP 800-38D)
   authenticated encryption, to encrypt under a KEM's shared secret, written in turtl, behind the
   `aead` feature
+- Optional HMAC and HKDF (RFC 5869) with SHA-256, SHA-384 and SHA-512, to derive keys from a KEM's
+  shared secret, on turtl's own SHA-2, behind the `kdf` feature
 - Passes NIST's ACVP vectors; byte-for-byte agreement with the `fips203`/`fips204`/`fips205`
   reference crates (keygen, deterministic encapsulation and signing), plus two-way interoperability
   tests, and agreement with OpenSSL 3.5 on keys in every form and on signatures byte for byte
@@ -69,8 +71,8 @@ turtl = { git = "https://github.com/larchey/turtl", tag = "v3.0.0" }
 ```
 
 Optional features: `xwing` (the X-Wing hybrid KEM), `ecdh` (classical P-256, P-384 and X25519
-ECDH), `pkcs8` (PKCS #8 and SPKI key encodings) and `aead` (ChaCha20-Poly1305,
-XChaCha20-Poly1305 and AES-256-GCM).
+ECDH), `pkcs8` (PKCS #8 and SPKI key encodings), `aead` (ChaCha20-Poly1305,
+XChaCha20-Poly1305 and AES-256-GCM) and `kdf` (HMAC and HKDF).
 
 ### Without the standard library
 
@@ -241,6 +243,26 @@ assert_eq!(&cipher.decrypt(&nonce, b"header", &sealed)?[..], b"attack at dawn");
 # Ok(())
 # }
 # #[cfg(not(feature = "aead"))]
+# fn main() {}
+```
+
+### Deriving keys from a shared secret (`kdf` feature)
+
+```rust
+# #[cfg(feature = "kdf")]
+# fn main() -> turtl::Result<()> {
+use turtl::kdf::{hkdf, Sha2};
+use turtl::kem::{encapsulate, KeyPair, ParameterSet};
+
+let keypair = KeyPair::generate(ParameterSet::MlKem1024)?;
+let (_ciphertext, secret) = encapsulate(&keypair.public_key())?;
+// One key per purpose, each bound to its own label.
+let encryption_key = hkdf(Sha2::Sha384, b"salt", secret.as_bytes(), b"encryption", 32)?;
+let mac_key = hkdf(Sha2::Sha384, b"salt", secret.as_bytes(), b"authentication", 48)?;
+assert_ne!(encryption_key[..], mac_key[..32]);
+# Ok(())
+# }
+# #[cfg(not(feature = "kdf"))]
 # fn main() {}
 ```
 
@@ -418,6 +440,7 @@ src/
 ├── pkcs8.rs        PKCS #8 and SubjectPublicKeyInfo, DER and PEM (`pkcs8` feature)
 ├── aead.rs         ChaCha20-Poly1305, XChaCha20-Poly1305, AES-256-GCM (`aead` feature)
 ├── aead/           bitsliced AES-256 and GHASH
+├── kdf.rs          HMAC and HKDF with SHA-2 (`kdf` feature)
 ├── self_test.rs    known-answer self-tests
 ├── common/         NTT, polynomial arithmetic, constant-time reduction, SHA-2, SHA-3/SHAKE
 └── security/       constant-time helpers

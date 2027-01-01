@@ -1174,6 +1174,8 @@ dependencies = [
  "fips205",
  "getrandom 0.4.4",
  "hex",
+ "hkdf",
+ "hmac",
  "num-bigint",
  "p256",
  "p384",
