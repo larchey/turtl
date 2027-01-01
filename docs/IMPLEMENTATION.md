@@ -152,6 +152,13 @@ SHAKE256/192, tree heights 5 to 25. An LMS key and its one-time keys must share 
 output length, as SP 800-208 requires. Every input is public, so the code need not be constant
 time; it fails rather than panics on any malformed input.
 
+## HMAC and HKDF (RFC 2104, RFC 5869)
+
+`kdf.rs` runs HMAC and HKDF over `common/sha2.rs`, the SHA-2 that ML-DSA's pre-hash and SLH-DSA's
+SHA-2 sets use. `sha2::hmac` hashes a key longer than the block (RFC 2104 Section 2); HKDF-Extract
+passes an empty salt as the HMAC key, which HMAC's zero padding makes the same as HashLen zeros,
+and HKDF-Expand builds T(1), T(2), ... up to 255 blocks. `verify_hmac` compares with `ct_eq`.
+
 ## Self-tests
 
 `self_test.rs` runs known-answer tests of SHA-256, SHA-512, SHA3-256, SHAKE256, ML-KEM-1024,

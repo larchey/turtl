@@ -631,6 +631,8 @@ dependencies = [
  "fips203",
  "fips204",
  "fips205",
+ "hkdf",
+ "hmac",
  "libfuzzer-sys",
  "p256",
  "p384",

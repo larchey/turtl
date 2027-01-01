@@ -43,6 +43,11 @@ point and compute the same shared secret. It also checks X25519 against `x25519-
 public key and shared secret for any scalar and u-coordinate, with turtl refusing exactly the
 all-zero results.
 
+`fuzz/fuzz_targets/kdf.rs` checks HMAC and HKDF against RustCrypto's `hmac` and `hkdf` on an
+arbitrary hash, key or salt, message or input keying material, label and output length, up to past
+the 255-block limit: the tags and outputs must match, and both must refuse the same lengths.
+`verify_hmac` must accept the tag and refuse it with one bit changed.
+
 `fuzz/fuzz_targets/lms.rs` feeds LMS and HSS verification raw signatures, and sparse edits of the
 genuine signatures, keys and messages in `tests/data/lms.txt`. There is no Rust reference to
 compare with, so the oracle is that nothing panics and only the genuine input verifies.

@@ -39,6 +39,8 @@ ecdh = []
 xwing = []
 # PKCS #8 and SubjectPublicKeyInfo key encodings (RFC 9881, 9909 and 9935).
 pkcs8 = []
+# HMAC and HKDF (RFC 5869) with SHA-256, SHA-384 and SHA-512, on turtl's own SHA-2.
+kdf = []
 
 [dev-dependencies]
 criterion = "0.5"
@@ -63,6 +65,9 @@ sha2 = "0.11.3"
 sha3 = "0.10.9"
 # An independent PKCS #8 implementation, to check turtl's encodings against.
 pkcs8 = { version = "0.11.0", features = ["alloc", "pem"] }
+# RustCrypto's HMAC and HKDF, over its sha2 above, to check turtl's against.
+hmac = "0.13.0"
+hkdf = "0.13.0"
 
 # SLH-DSA makes millions of hash calls, so its tests take a very long time
 # unoptimized. Optimize the dependencies fully and turtl lightly: debug

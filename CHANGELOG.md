@@ -8,6 +8,13 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Added
 
+- `kdf`: HMAC (RFC 2104, FIPS 198-1) and HKDF (RFC 5869, SP 800-56C) with SHA-256, SHA-384 and
+  SHA-512, behind the new off-by-default `kdf` feature, to derive keys from a KEM's shared
+  secret. `hmac`, `verify_hmac` (constant-time), `hkdf_extract`, `hkdf_expand` and `hkdf`, on
+  turtl's own SHA-2, with no new dependency. Checked against RFC 4231's and RFC 5869's vectors,
+  all 774 of Wycheproof's HMAC and HKDF cases for the three hashes, and RustCrypto's `hmac` and
+  `hkdf`; under Valgrind; and by a new fuzz target, `kdf`. The internal HMAC now hashes a key
+  longer than the block, as RFC 2104 says, instead of refusing it.
 - `lms`: LMS and HSS signature verification (RFC 8554, NIST SP 800-208), for every parameter set:
   SHA-256, SHA-256/192, SHAKE256/256 and SHAKE256/192, tree heights 5 to 25 and one-time widths
   1 to 8, in the HSS format and as single LMS keys. Verify only. Written in turtl on its own
