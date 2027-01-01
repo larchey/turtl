@@ -24,6 +24,8 @@
 pub(crate) mod field;
 pub(crate) mod point;
 
+#[cfg(feature = "ecdsa")]
+pub(crate) mod ecdsa;
 pub mod p256;
 pub mod p384;
 pub mod x25519;
@@ -121,7 +123,7 @@ macro_rules! nist_ecdh {
                 key
             }
 
-            fn to_point(&self) -> Point<$n, $curve> {
+            pub(crate) fn to_point(&self) -> Point<$n, $curve> {
                 // Both coordinates were checked when the key was made.
                 let (x, _) = Field::from_be_bytes(&self.x);
                 let (y, _) = Field::from_be_bytes(&self.y);

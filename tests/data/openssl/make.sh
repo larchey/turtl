@@ -35,3 +35,29 @@ for a in ML-DSA-44 ML-DSA-65 ML-DSA-87 SLH-DSA-SHAKE-128f SLH-DSA-SHA2-128f SLH-
   esac
 done
 openssl version > VERSION
+
+# ECDSA P-384 (tests/openssl.rs, ecdsa feature). After OpenSSL's part below,
+# turtl signs ecdsa-msg1..3 with ecdsa-p384.key deterministically, as DER,
+# into ecdsa-p384-turtl1..3.sig; OpenSSL then verifies those (and refuses a
+# tampered message) with
+#   openssl dgst -sha384 -verify ecdsa-p384.pub -signature ecdsa-p384-turtlN.sig ecdsa-msgN
+# The messages are removed afterwards: the test has them.
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-384 -pkeyopt ec_param_enc:named_curve -out ecdsa-p384.key
+# The raw scalar and uncompressed point, as hex.
+openssl pkey -in ecdsa-p384.key -text -noout | awk '/^priv:/{m="d"} /^pub:/{m="q"} /^ASN1|^NIST/{m=""} m && /^ /{gsub(/[ :]/,""); printf "%s", $0 > ("ecdsa-p384." m ".hex")}'
+for i in 1 2 3; do
+  printf 'turtl and OpenSSL, ECDSA message %s' "$i" > ecdsa-msg$i
+  openssl dgst -sha384 -sign ecdsa-p384.key -out ecdsa-p384-openssl$i.sig ecdsa-msg$i
+done
+openssl pkey -in ecdsa-p384.key -pubout -out ecdsa-p384.pub
+
+# P-384 keys in PKCS #8 and SubjectPublicKeyInfo (tests/openssl.rs, ecdsa and
+# pkcs8 features): turtl reads the key above and writes it back byte for byte,
+# reads the same key without its public point, and refuses a P-256 key and a
+# P-384 key with explicit curve parameters.
+openssl ec -in ecdsa-p384.key -no_public -out ecdsa-p384-no-public.sec1
+openssl pkcs8 -topk8 -nocrypt -in ecdsa-p384-no-public.sec1 -out ecdsa-p384-no-public.key
+rm ecdsa-p384-no-public.sec1
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out ecdsa-p256.key
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-384 -pkeyopt ec_param_enc:explicit -out ecdsa-p384-explicit.key
+openssl pkey -in ecdsa-p384-explicit.key -pubout -out ecdsa-p384-explicit.pub
