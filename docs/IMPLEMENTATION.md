@@ -156,7 +156,9 @@ time; it fails rather than panics on any malformed input.
 
 `self_test.rs` runs known-answer tests of SHA-256, SHA-512, SHA3-256, SHAKE256, ML-KEM-1024,
 ML-DSA-87 and SLH-DSA-SHAKE-128f from fixed seeds, comparing SHA3-256 digests of the outputs with
-stored values. `KeyPair::pairwise_check` in `kem/keypair.rs`, `dsa/keypair.rs` and
+stored values. turtl does not sign LMS, so its test verifies a stored HSS signature
+(SHA-256/192, H5, W8, test case 1 of draft-fluhrer-lms-more-parm-sets) and checks that a damaged
+copy, and another message, fail. `KeyPair::pairwise_check` in `kem/keypair.rs`, `dsa/keypair.rs` and
 `slh_dsa/mod.rs` encapsulates and decapsulates, or signs and verifies, with the new key.
 
 ## Shared
