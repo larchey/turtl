@@ -73,7 +73,7 @@ turtl = { git = "https://github.com/larchey/turtl", tag = "v3.0.0" }
 ```
 
 Optional features: `xwing` (the X-Wing hybrid KEM), `ecdh` (classical P-256, P-384 and X25519
-ECDH), `ecdsa` (classical ECDSA on P-384), `pkcs8` (PKCS #8 and SPKI key encodings) and
+ECDH), `ecdsa` (classical ECDSA on P-384), `pkcs8` (PKCS #8 and SPKI key encodings),
 `composite` (composite ML-DSA with ECDSA P-384; it turns on `ecdsa` and `pkcs8`) and
 `composite-kem` (composite ML-KEM with ECDH P-384; it turns on `ecdh` and `pkcs8`).
 
