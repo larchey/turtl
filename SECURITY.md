@@ -84,6 +84,14 @@ the default `std` feature) and `zeroize`. The `pkcs8` feature's DER and PEM are 
 code and add no dependency. CI runs `cargo audit` against the RustSec advisory database on
 every change and daily, and checks packaging with `--locked`.
 
+### Releases
+
+The release process in [RELEASING.md](RELEASING.md) signs each release folder with ML-DSA-87 and
+lists every dependency crate, with its Cargo.lock hash, in a CycloneDX SBOM. `release/verify.sh`
+checks a folder offline against a key fingerprint published apart from it. CI tests the process on
+every change with a throwaway key, including twelve kinds of tampering it must refuse. No release
+has been signed with it yet.
+
 ### Input validation
 
 - `kem::PublicKey::new`: length and the FIPS 203 §7.2 modulus check.

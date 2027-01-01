@@ -180,8 +180,25 @@ jobs:
         run: cargo install cargo-audit --locked
       - name: Check dependencies against the RustSec advisory database
         run: |
-          # The fuzz and interop lockfiles are audited too, so they must be
+          # The fuzz, interop and release tool lockfiles are audited too, so they must be
           # current: --locked fails if a dependency change left one behind.
           cargo metadata --locked --format-version 1 --manifest-path fuzz/Cargo.toml > /dev/null
           cargo metadata --locked --format-version 1 --manifest-path interop/Cargo.toml > /dev/null
+          cargo metadata --locked --format-version 1 --manifest-path release/tool/Cargo.toml > /dev/null
           cargo audit && cargo audit -f fuzz/Cargo.lock && cargo audit -f interop/Cargo.lock
+          cargo audit -f release/tool/Cargo.lock
+
+  # Signed releases: pack this commit with a throwaway ML-DSA-87 key, check the folder
+  # offline, and check that every kind of tampering is refused (RELEASING.md).
+  release-process:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
+      - name: Lint the release tool
+        working-directory: release/tool
+        run: |
+          cargo fmt --check
+          cargo clippy --locked -- -D warnings
+      - name: Pack, verify offline and refuse tampering, with a throwaway key
+        run: release/selftest.sh

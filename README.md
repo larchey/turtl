@@ -58,6 +58,10 @@ an independent audit, and it has no power/EM countermeasures), and how to report
 
 ## Installation
 
+Each release is meant to come as a folder signed with ML-DSA-87 by turtl itself, with a CycloneDX
+SBOM and the log of the checks; [RELEASING.md](RELEASING.md) says how it is made and how to check
+one offline.
+
 turtl is not on crates.io. Depend on a release tag from GitHub:
 
 ```toml
