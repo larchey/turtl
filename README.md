@@ -51,6 +51,35 @@ A pure-Rust implementation of NIST's post-quantum standards: **ML-KEM** (FIPS 20
   against every NIST CAVP vector for them
 - `#![forbid(unsafe_code)]`
 
+## Quick start
+
+Add turtl (see [Installation](#installation)), then agree a key, sign and verify:
+
+```rust
+use turtl::{dsa, kem};
+
+fn main() -> turtl::Result<()> {
+    // Encrypt: ML-KEM agrees a secret with the holder of `receiver`; both sides derive the same
+    // 32-byte key for an AEAD such as AES-256-GCM (turtl has no cipher of its own).
+    let receiver = kem::KeyPair::generate(kem::ParameterSet::MlKem768)?;
+    let (ciphertext, secret) = kem::encapsulate(&receiver.public_key())?; // send `ciphertext`
+    let key = secret.derive_key::<32>(b"MyApp v1 file key", b"");
+
+    let received = kem::decapsulate(&receiver.private_key(), &ciphertext)?;
+    assert_eq!(received.derive_key::<32>(b"MyApp v1 file key", b""), key);
+
+    // Sign and verify: ML-DSA-65 with an empty context.
+    let signer = dsa::KeyPair::generate(dsa::ParameterSet::MlDsa65)?;
+    let signature = dsa::sign(&signer.private_key(), b"hello", b"", dsa::SigningMode::Hedged)?;
+    assert!(dsa::verify(&signer.public_key(), b"hello", &signature, b"")?);
+    Ok(())
+}
+```
+
+Keys and signatures are bytes (`as_bytes()`, and `PublicKey::new` to read one back), so store
+and send them however you like. More below: [Quick Examples](#quick-examples), and the
+[parameter sets](#parameter-sets) to choose from.
+
 ## Security
 
 See [SECURITY.md](SECURITY.md) for the assurance evidence, the limitations (turtl has not yet had
