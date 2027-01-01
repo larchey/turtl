@@ -531,6 +531,62 @@ pub mod p384 {
         out
     }
 
+    /// Keys in PKCS #8 and SubjectPublicKeyInfo (RFC 5480, RFC 5915), the
+    /// forms OpenSSL reads and writes: `id-ecPublicKey` with the named curve
+    /// secp384r1.
+    #[cfg(feature = "pkcs8")]
+    mod der_keys {
+        use super::{SigningKey, VerifyingKey};
+        use crate::pkcs8::ec::P384;
+        use crate::pkcs8::{DecodePrivateKey, DecodePublicKey, EncodePrivateKey, EncodePublicKey};
+        use crate::{Error, Result};
+        use alloc::vec::Vec;
+        use zeroize::Zeroizing;
+
+        /// The point is written uncompressed.
+        impl EncodePublicKey for VerifyingKey {
+            fn to_public_key_der(&self) -> Vec<u8> {
+                P384.encode_spki(&self.to_uncompressed())
+            }
+        }
+
+        /// The point, compressed or not, is checked as
+        /// [`VerifyingKey::from_sec1_bytes`] checks it. Another curve, or
+        /// explicit curve parameters, give `Error::InvalidParameterSet`.
+        impl DecodePublicKey for VerifyingKey {
+            fn from_public_key_der(der: &[u8]) -> Result<Self> {
+                VerifyingKey::from_sec1_bytes(P384.decode_spki(der)?)
+            }
+        }
+
+        /// As OpenSSL writes it: version 1, with the public point in the
+        /// ECPrivateKey and the curve only in the AlgorithmIdentifier.
+        impl EncodePrivateKey for SigningKey {
+            fn to_pkcs8_der(&self) -> Zeroizing<Vec<u8>> {
+                P384.encode_pkcs8(self.as_bytes(), &self.verifying_key().to_uncompressed())
+            }
+        }
+
+        /// The scalar must be 48 bytes and in [1, n − 1]. A public point, in
+        /// the ECPrivateKey or the OneAsymmetricKey, must be d·G; curve
+        /// parameters in the ECPrivateKey must name secp384r1.
+        impl DecodePrivateKey for SigningKey {
+            fn from_pkcs8_der(der: &[u8]) -> Result<Self> {
+                let (scalar, points) = P384.decode_pkcs8(der)?;
+                let key = SigningKey::from_bytes(scalar)?;
+                let public = key.verifying_key();
+                for point in points.into_iter().flatten() {
+                    let given = VerifyingKey::from_sec1_bytes(point)
+                        .map_err(|_| Error::InvalidPrivateKey)?;
+                    if given != public {
+                        return Err(Error::InvalidPrivateKey);
+                    }
+                }
+                Ok(key)
+            }
+        }
+    }
+
     #[cfg(test)]
     mod tests {
         use super::*;

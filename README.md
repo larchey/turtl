@@ -31,8 +31,8 @@ A pure-Rust implementation of NIST's post-quantum standards: **ML-KEM** (FIPS 20
 - Optional classical ECDH on P-256, P-384 and X25519, constant-time and written in turtl, behind the
   `ecdh` feature. **Not post-quantum safe on its own**: it is for hybrids with ML-KEM and for peers
   that offer nothing else
-- Optional PKCS #8 and SubjectPublicKeyInfo key encodings (RFC 9935, 9881, 9909), DER and PEM,
-  behind the `pkcs8` feature
+- Optional PKCS #8 and SubjectPublicKeyInfo key encodings (RFC 9935, 9881, 9909, and RFC 5480 and
+  5915 for P-384), DER and PEM, behind the `pkcs8` feature
 - Passes NIST's ACVP vectors; byte-for-byte agreement with the `fips203`/`fips204`/`fips205`
   reference crates (keygen, deterministic encapsulation and signing), plus two-way interoperability
   tests, and agreement with OpenSSL 3.5 on keys in every form and on signatures byte for byte
@@ -400,6 +400,11 @@ With the `pkcs8` feature, ML-KEM, ML-DSA and SLH-DSA keys read and write PKCS #8
 SubjectPublicKeyInfo, in DER or PEM, with the traits of `turtl::pkcs8`. The DER and PEM code is
 turtl's own and adds no dependency. The formats are those of RFC 9935 (ML-KEM), RFC 9881 (ML-DSA) and RFC 9909
 (SLH-DSA), so the keys work with other tools that follow those RFCs.
+
+With the `ecdsa` feature as well, ECDSA P-384 keys do the same, in the form OpenSSL reads and
+writes: `id-ecPublicKey` with the named curve secp384r1 (RFC 5480), and the RFC 5915 ECPrivateKey
+inside PKCS #8. turtl writes OpenSSL's bytes for the same key, and refuses other curves and
+explicit curve parameters.
 
 ```rust,ignore
 use turtl::dsa;
