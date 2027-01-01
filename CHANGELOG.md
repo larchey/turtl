@@ -44,9 +44,11 @@ All notable changes to this project are documented in this file. The format foll
   and reading certificates to check their signature. `ssh::sshsig`: `ssh-keygen -Y` signatures,
   signed and verified. Stock OpenSSH 10.7p2 accepts a login with turtl's user certificate, runs
   the command one forces, and trusts a server by turtl's host certificate.
-
-### Added
-
+- A signed release process ([RELEASING.md](RELEASING.md)): `release/pack.sh` makes a folder with
+  the crate, the source, a CycloneDX 1.6 SBOM, the test log and an ML-DSA-87 signature over their
+  SHA-256 sums, made with turtl itself (`release/tool`, outside the published crate); and
+  `release/verify.sh` checks one offline, with OpenSSL 3.5 or turtl. `release/selftest.sh` tests it
+  on every change with a throwaway key. No release has been signed and no real key exists yet.
 - `lms`: LMS and HSS signature verification (RFC 8554, NIST SP 800-208), for every parameter set:
   SHA-256, SHA-256/192, SHAKE256/256 and SHAKE256/192, tree heights 5 to 25 and one-time widths
   1 to 8, in the HSS format and as single LMS keys. Verify only. Written in turtl on its own
