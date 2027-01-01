@@ -52,7 +52,8 @@ same signing keys and make the same RFC 6979 signature, reach the same verdict o
 bit-flipped signatures, and read any DER signature RustCrypto accepts to the same values.
 
 `fuzz/fuzz_targets/ssh.rs` feeds the `ssh-mldsa87-p384` parsers attacker bytes: key blobs (which
-must encode back to themselves), key lines, signature blobs and private key files. None may panic,
+must encode back to themselves), key lines, signature blobs, private key files, certificate lines
+and armored SSH signatures. None may panic,
 and a genuine signature with any one bit flipped must not verify.
 
 `fuzz/fuzz_targets/hybrid.rs` feeds the RFC 10024 hybrids attacker-controlled key shares, the

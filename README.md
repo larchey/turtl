@@ -373,8 +373,25 @@ let signature = ca.sign(&certificate_body)?;         // the SSH signature blob
 assert!(PublicKey::from_openssh(&line)?.verify(&certificate_body, &signature));
 ```
 
+`turtl::ssh::certificate` signs OpenSSH user and host certificates with such a CA key, for a key
+of any type (`ssh-ed25519`, ECDSA, RSA or `ssh-mldsa87-p384`), with principals, validity, critical
+options and extensions, and `turtl::ssh::sshsig` makes and checks `ssh-keygen -Y` signatures.
+
+```rust,ignore
+use turtl::ssh::certificate::{Builder, CertificateType};
+
+let certificate = Builder::new(&user_public_key_line, CertificateType::User)?
+    .key_id("alice@example")
+    .principal("alice")
+    .valid(now, now + 8 * 3600)
+    .extension("permit-pty", "")
+    .sign(&ca)?;
+std::fs::write("id_ed25519-cert.pub", certificate.to_openssh("alice"))?;
+```
+
 Stock OpenSSH 10.7p2 accepts turtl's signatures (`ssh-keygen -Y verify`) and a user certificate
-turtl signed as a CA (an `sshd` login with `TrustedUserCAKeys`), and refuses them damaged; turtl
+turtl signed as a CA (an `sshd` login with `TrustedUserCAKeys`, one that forces a command, and a
+client that knows the server only by its turtl host certificate), and refuses them damaged; turtl
 verifies OpenSSH's. `tests/data/ssh/make.sh` repeats the check.
 
 ## Key encodings (`pkcs8` feature)

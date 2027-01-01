@@ -2,7 +2,7 @@
 # Test data for tests/ssh.rs, from stock OpenSSH 10.7p2. Test keys only.
 #
 #   OPENSSH=/prefix ./make.sh openssh   keys, and OpenSSH's signature and certificate
-#   TURTL_SSH_WRITE=1 cargo test --features ssh --test ssh   turtl's signatures and certificate
+#   TURTL_SSH_WRITE=1 cargo test --features ssh --test ssh   turtl's signatures and certificates
 #   OPENSSH=/prefix ./make.sh check     stock OpenSSH checks turtl's files, and an sshd login
 #
 # `check` runs sshd on 127.0.0.1:2222 and adds a user "alice"; run it as root in a
@@ -15,9 +15,10 @@ K=$B/bin/ssh-keygen
 
 case "${1:-}" in
 openssh)
-  rm -f ca ca.pub user user.pub msg1.openssh.sig openssh-user-cert.pub
+  rm -f ca ca.pub user user.pub host host.pub msg1.openssh.sig openssh-user-cert.pub
   $K -q -t mldsa87-p384 -N "" -C "turtl test CA" -f ca
   $K -q -t ed25519 -N "" -C user -f user
+  $K -q -t ed25519 -N "" -C host -f host
   printf 'turtl and OpenSSH, message 1\n' > msg1
   printf 'turtl and OpenSSH, message 2\n' > msg2
   $K -q -Y sign -f ca -n file msg1 && mv msg1.sig msg1.openssh.sig
@@ -53,12 +54,13 @@ check)
     echo 'alice:x:1001:1001::/tmp:/bin/sh' >> /etc/passwd
     echo 'alice:*:20000:0:99999:7:::' >> /etc/shadow
   }
-  $K -q -t ed25519 -N "" -f $T/hostkey
+  cp host $T/hostkey; cp host-cert.pub $T/hostkey-cert.pub; chmod 600 $T/hostkey
   cp ca.pub $T/ca.pub; cp user $T/user; chmod 600 $T/user
   cat > $T/sshd_config <<C
 Port 2222
 ListenAddress 127.0.0.1
 HostKey $T/hostkey
+HostCertificate $T/hostkey-cert.pub
 TrustedUserCAKeys $T/ca.pub
 AuthorizedKeysFile none
 PasswordAuthentication no
@@ -68,15 +70,23 @@ PidFile $T/sshd.pid
 C
   $B/sbin/sshd -f $T/sshd_config -E $T/sshd.log || cat $T/sshd.log
   sleep 1
+  # The client trusts the server only through its host certificate.
+  echo "@cert-authority 127.0.0.1 $(cat ca.pub)" > $T/known_hosts
   login() {
-    $B/bin/ssh -F none -p 2222 -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=no \
-      -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -i $T/user -o CertificateFile="$1" \
+    $B/bin/ssh -F none -p 2222 -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
+      -o UserKnownHostsFile=$T/known_hosts -o LogLevel=ERROR -i $T/user -o CertificateFile="$1" \
       alice@127.0.0.1 echo logged-in 2>&1
   }
   out=$(login "$PWD/user-cert.pub"); echo "  ssh: $out"
-  desc="sshd login with the certificate turtl signed"; ok [ "$out" = logged-in ]
+  desc="login with the user certificate turtl signed, to a server known only by its turtl host certificate"; ok [ "$out" = logged-in ]
   out=$(login "$T/bad-cert.pub"); echo "  ssh: $out"
   desc="sshd login with that certificate damaged"; ok sh -c "echo \"$out\" | grep -q \"Permission denied (publickey)\""
+  out=$(login "$PWD/user-forced-cert.pub"); echo "  ssh: $out"
+  desc="sshd runs the command the turtl certificate forces"; ok [ "$out" = forced-by-turtl-cert ]
+  # The host certificate: without a CA it trusts, the client refuses the server.
+  echo "@cert-authority 127.0.0.1 $(cat user.pub)" > $T/known_hosts
+  out=$(login "$PWD/user-cert.pub"); echo "  ssh: $out"
+  desc="client refuses the server when it trusts another CA"; ok sh -c "echo \"$out\" | grep -q 'Host key verification failed'"
   cat $T/sshd.log
   kill "$(cat $T/sshd.pid)"
   rm -rf "$T"
