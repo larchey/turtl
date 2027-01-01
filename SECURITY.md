@@ -47,7 +47,10 @@ turtl is checked against the `fips203`, `fips204` and `fips205` reference implem
 - **SSH `ssh-mldsa87-p384`** (`tests/ssh.rs`, `tests/data/ssh/`): stock OpenSSH 10.7p2 wrote the
   key and a signature and certificate that turtl verifies; it verified turtl's signatures and
   accepted an `sshd` login with a certificate turtl signed, and refused each of them damaged in
-  either half. The tests check that turtl still makes those files byte for byte.
+  either half. It also accepted a login with a certificate that forces a command, and trusted a
+  server by its turtl host certificate. The tests check that turtl still makes those files byte for
+  byte, and that they equal what the tests build by hand from PROTOCOL.certkeys and
+  PROTOCOL.sshsig.
 - **X25519** (`tests/ecdh.rs`, `tests/wycheproof.rs`): RFC 7748's vectors, the iterated one to a
   million steps included; all 518 of Wycheproof's X25519 cases, checked exactly (the "acceptable"
   twist, low-order and non-canonical cases too); and agreement with `x25519-dalek` on random inputs

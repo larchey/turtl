@@ -7,17 +7,23 @@
 //!   derives the same public key line.
 //! - turtl verifies OpenSSH's `ssh-keygen -Y sign` signature and a user
 //!   certificate `ssh-keygen -s` signed.
-//! - turtl's deterministic signatures and certificate equal the committed
-//!   files byte for byte. Stock OpenSSH accepted those files: `ssh-keygen -Y
-//!   verify` for the signatures, and sshd for a login with the certificate.
-//!   It refused them damaged.
+//! - turtl's deterministic signatures (`ssh::sshsig`) and certificates
+//!   (`ssh::certificate`) equal the committed files byte for byte, and equal
+//!   what this file builds by hand from PROTOCOL.sshsig and
+//!   PROTOCOL.certkeys. Stock OpenSSH accepted those files: `ssh-keygen -Y
+//!   verify` for the signatures; sshd for a login with the user certificate,
+//!   and with the one that forces a command, which it ran; and the client
+//!   for a server with the host certificate. It refused each of them
+//!   damaged.
 //!
 //! Set `TURTL_SSH_WRITE=1` to write turtl's files again (`make.sh`).
 #![cfg(feature = "ssh")]
 
 use rand::SeedableRng;
 use turtl::common::base64;
+use turtl::ssh::certificate::{Builder, Certificate, CertificateType};
 use turtl::ssh::mldsa87_p384::{PublicKey, SigningKey, ALGORITHM};
+use turtl::ssh::sshsig;
 
 fn path(name: &str) -> String {
     format!("{}/tests/data/ssh/{name}", env!("CARGO_MANIFEST_DIR"))
@@ -184,10 +190,80 @@ fn verifies_openssh_signatures() {
     assert!(!public.verify(&sshsig_signed_data("file", &bytes("msg2")), &signature));
     assert!(!public.verify(&sshsig_signed_data("other", &bytes("msg1")), &signature));
 
+    // The same through `ssh::sshsig`.
+    let armored = text("msg1.openssh.sig");
+    assert!(sshsig::verify(&public, "file", &bytes("msg1"), &armored));
+    assert!(!sshsig::verify(&public, "file", &bytes("msg2"), &armored));
+    assert!(!sshsig::verify(&public, "git", &bytes("msg1"), &armored));
+
     // A user certificate that `ssh-keygen -s` signed.
     let cert = text("openssh-user-cert.pub");
     assert!(certificate_verifies(&public, &cert));
+    assert!(Certificate::from_openssh(&cert).unwrap().verify(&public));
+    let other = SigningKey::generate_with_rng(&mut rand::rngs::ChaCha20Rng::seed_from_u64(2));
+    assert!(!Certificate::from_openssh(&cert)
+        .unwrap()
+        .verify(&other.unwrap().public_key()));
 }
+
+/// The certificates turtl signed for the OpenSSH checks in `make.sh`.
+fn turtl_certificates(ca: &SigningKey) -> Vec<(&'static str, Certificate)> {
+    let sign = |b: Builder| b.nonce([7; 32]).sign_with_rng(ca, &mut NoRng).unwrap();
+    let user = || Builder::new(&text("user.pub"), CertificateType::User).unwrap();
+    vec![
+        (
+            "user-cert.pub",
+            sign(
+                user()
+                    .serial(1)
+                    .key_id("turtl-interop")
+                    .principal("alice")
+                    .extension("permit-pty", ""),
+            ),
+        ),
+        (
+            "user-forced-cert.pub",
+            sign(
+                user()
+                    .serial(2)
+                    .key_id("turtl-forced")
+                    .principal("alice")
+                    .valid(1_700_000_000, 4_000_000_000)
+                    // Given out of order: the builder sorts them.
+                    .critical_option("source-address", "127.0.0.1/32")
+                    .critical_option("force-command", "echo forced-by-turtl-cert"),
+            ),
+        ),
+        (
+            "host-cert.pub",
+            sign(
+                Builder::new(&text("host.pub"), CertificateType::Host)
+                    .unwrap()
+                    .serial(3)
+                    .key_id("turtl-host")
+                    .principal("127.0.0.1"),
+            ),
+        ),
+    ]
+}
+
+/// Deterministic signing with a set nonce needs no randomness.
+struct NoRng;
+
+impl rand::TryRng for NoRng {
+    type Error = core::convert::Infallible;
+    fn try_next_u32(&mut self) -> Result<u32, Self::Error> {
+        unreachable!()
+    }
+    fn try_next_u64(&mut self) -> Result<u64, Self::Error> {
+        unreachable!()
+    }
+    fn try_fill_bytes(&mut self, _: &mut [u8]) -> Result<(), Self::Error> {
+        unreachable!("a certificate with a set nonce drew randomness")
+    }
+}
+
+impl rand::TryCryptoRng for NoRng {}
 
 #[test]
 fn turtl_files_are_what_openssh_accepted() {
@@ -198,6 +274,10 @@ fn turtl_files_are_what_openssh_accepted() {
             .sign_deterministic(&sshsig_signed_data("file", &bytes(name)))
             .unwrap();
         let armored = sshsig_armor(&key, "file", &signature);
+        assert_eq!(
+            sshsig::sign_deterministic(&key, "file", &bytes(name)).unwrap(),
+            armored
+        );
         let file = format!("{name}.turtl.sig");
         if write {
             std::fs::write(path(&file), &armored).unwrap();
@@ -207,12 +287,149 @@ fn turtl_files_are_what_openssh_accepted() {
             .public_key()
             .verify(&sshsig_signed_data("file", &bytes(name)), &signature));
     }
-    let cert = certificate(&key, &text("user.pub"), "alice");
-    if write {
-        std::fs::write(path("user-cert.pub"), &cert).unwrap();
+    // The first certificate was built by hand before `ssh::certificate`
+    // existed; the library must give the same bytes.
+    let by_hand = certificate(&key, &text("user.pub"), "alice");
+    for (file, cert) in turtl_certificates(&key) {
+        let line = cert.to_openssh("user");
+        if file == "user-cert.pub" {
+            assert_eq!(line + "\n", by_hand);
+        }
+        let line = cert.to_openssh("user") + "\n";
+        if write {
+            std::fs::write(path(file), &line).unwrap();
+        }
+        assert_eq!(line, text(file), "{file}");
+        assert!(certificate_verifies(&key.public_key(), &line));
+        assert!(cert.verify(&key.public_key()));
+        assert_eq!(Certificate::from_openssh(&line).unwrap(), cert);
     }
-    assert_eq!(cert, text("user-cert.pub"));
-    assert!(certificate_verifies(&key.public_key(), &cert));
+}
+
+#[test]
+fn certificate_builder_rules() {
+    let ca = ca();
+    let mut rng = rand::rngs::ChaCha20Rng::seed_from_u64(3);
+    let user = || Builder::new(&text("user.pub"), CertificateType::User).unwrap();
+    // Random nonces and hedged signatures: two signings differ, both verify.
+    let a = user()
+        .principal("alice")
+        .sign_with_rng(&ca, &mut rng)
+        .unwrap();
+    let b = user()
+        .principal("alice")
+        .sign_with_rng(&ca, &mut rng)
+        .unwrap();
+    assert_ne!(a, b);
+    assert!(a.verify(&ca.public_key()) && b.verify(&ca.public_key()));
+    // Options come out sorted whatever order they went in.
+    let one = user()
+        .extension("permit-pty", "")
+        .extension("permit-agent-forwarding", "");
+    let two = user()
+        .extension("permit-agent-forwarding", "")
+        .extension("permit-pty", "");
+    assert_eq!(
+        one.nonce([1; 32]).sign_with_rng(&ca, &mut NoRng).unwrap(),
+        two.nonce([1; 32]).sign_with_rng(&ca, &mut NoRng).unwrap()
+    );
+    // A name twice, or validity that ends before it starts, is refused.
+    let twice = user()
+        .extension("permit-pty", "")
+        .extension("permit-pty", "");
+    assert!(twice.sign_with_rng(&ca, &mut rng).is_err());
+    assert!(user().valid(10, 10).sign_with_rng(&ca, &mut rng).is_err());
+    // Keys OpenSSH cannot certify, certificates and damaged lines are refused.
+    assert!(Builder::new(&text("user-cert.pub"), CertificateType::User).is_err());
+    assert!(Builder::new("ssh-dss AAAAB3NzaC1kc3MAAAA=", CertificateType::User).is_err());
+    let line = text("user.pub").replacen("ssh-ed25519", "ecdsa-sha2-nistp384", 1);
+    assert!(Builder::new(&line, CertificateType::User).is_err());
+    // A certificate for a ssh-mldsa87-p384 key, too.
+    let cert = Builder::new(&text("ca.pub"), CertificateType::Host)
+        .unwrap()
+        .sign_with_rng(&ca, &mut rng)
+        .unwrap();
+    assert!(cert
+        .to_openssh("")
+        .starts_with("ssh-mldsa87-p384-cert AAAA"));
+    assert_eq!(
+        Certificate::from_openssh(&cert.to_openssh("")).unwrap(),
+        cert
+    );
+    // One bit anywhere breaks the signature, or the parse.
+    let blob = a.as_blob().to_vec();
+    for i in (0..blob.len()).step_by(97) {
+        let mut bad = blob.clone();
+        bad[i] ^= 1;
+        let line = format!("ssh-ed25519-cert-v01@openssh.com {}", base64::encode(&bad));
+        assert!(
+            Certificate::from_openssh(&line).map_or(true, |c| !c.verify(&ca.public_key())),
+            "byte {i}"
+        );
+    }
+
+    // A certificate signed by the CA but naming another CA key, which
+    // OpenSSH would verify with, is refused.
+    let other = SigningKey::from_parts(&[3; 32], ca.ecdsa()).unwrap();
+    let (ours, theirs) = (ca.public_key().to_blob(), other.public_key().to_blob());
+    let at = blob.windows(ours.len()).position(|w| w == ours).unwrap();
+    let signed = at + ours.len();
+    let mut body = blob[..signed].to_vec();
+    body[at..].copy_from_slice(&theirs);
+    let signature = ca.sign_deterministic(&body).unwrap();
+    body.extend_from_slice(&(signature.len() as u32).to_be_bytes());
+    body.extend_from_slice(&signature);
+    let line = format!("ssh-ed25519-cert-v01@openssh.com {}", base64::encode(&body));
+    let renamed = Certificate::from_openssh(&line).unwrap();
+    assert!(!renamed.verify(&ca.public_key()));
+    assert!(!renamed.verify(&other.public_key()));
+    // The same body naming the right CA, re-signed, verifies: only the name changed.
+    body.truncate(signed);
+    body[at..].copy_from_slice(&ours);
+    let signature = ca.sign_deterministic(&body).unwrap();
+    body.extend_from_slice(&(signature.len() as u32).to_be_bytes());
+    body.extend_from_slice(&signature);
+    let line = format!("ssh-ed25519-cert-v01@openssh.com {}", base64::encode(&body));
+    assert!(Certificate::from_openssh(&line)
+        .unwrap()
+        .verify(&ca.public_key()));
+
+    // Key lines with missing or extra key fields are refused.
+    let user_line = text("user.pub");
+    let key = base64::decode(user_line.split_whitespace().nth(1).unwrap().as_bytes()).unwrap();
+    let extra = [&key[..], &[0, 0, 0, 0]].concat();
+    let short = &key[..key.len() - 36];
+    for bad in [&extra[..], short] {
+        let line = format!("ssh-ed25519 {}", base64::encode(bad));
+        assert!(Builder::new(&line, CertificateType::User).is_err());
+    }
+}
+
+#[test]
+fn sshsig_rules() {
+    let key = ca();
+    let mut rng = rand::rngs::ChaCha20Rng::seed_from_u64(4);
+    let a = sshsig::sign_with_rng(&key, "file", b"data", &mut rng).unwrap();
+    let b = sshsig::sign_with_rng(&key, "file", b"data", &mut rng).unwrap();
+    assert_ne!(a, b);
+    let public = key.public_key();
+    assert!(
+        sshsig::verify(&public, "file", b"data", &a)
+            && sshsig::verify(&public, "file", b"data", &b)
+    );
+    assert!(!sshsig::verify(&public, "file", b"date", &a));
+    assert!(!sshsig::verify(&public, "email", b"data", &a));
+    let other = SigningKey::generate_with_rng(&mut rng)
+        .unwrap()
+        .public_key();
+    assert!(!sshsig::verify(&other, "file", b"data", &a));
+    assert!(!sshsig::verify(
+        &public,
+        "file",
+        b"data",
+        &a.replace("SSH SIGNATURE", "PGP SIGNATURE")
+    ));
+    assert!(!sshsig::verify(&public, "file", b"data", ""));
 }
 
 #[test]
@@ -333,4 +550,64 @@ fn key_files_are_checked() {
     assert!(PublicKey::from_openssh(&line.replacen("ssh-mldsa87-p384", "ssh-ed25519", 1)).is_err());
     assert!(PublicKey::from_openssh(&line.replacen("AAAA", "AAA!", 1)).is_err());
     assert!(PublicKey::from_openssh(&text("user.pub")).is_err());
+}
+
+/// Each field of an SSHSIG blob must agree with what was signed, as
+/// `ssh-keygen -Y verify` checks: a signature made for one namespace is
+/// refused when the blob is rewritten to name another, and so on.
+#[test]
+fn sshsig_blob_fields_are_checked() {
+    let key = ca();
+    let public = key.public_key();
+    let message = b"release.tar.gz contents";
+    let signature = key
+        .sign_deterministic(&sshsig_signed_data("file", message))
+        .unwrap();
+    let genuine = sshsig_armor(&key, "file", &signature);
+    assert!(sshsig::verify(&public, "file", message, &genuine));
+
+    // A blob built from fields, so that one can be changed at a time.
+    let armor = |fields: [&[u8]; 5], trailing: &[u8]| {
+        let mut blob = b"SSHSIG".to_vec();
+        blob.extend_from_slice(&1u32.to_be_bytes());
+        for field in fields {
+            put(&mut blob, field);
+        }
+        blob.extend_from_slice(trailing);
+        let text = base64::encode(&blob);
+        format!("-----BEGIN SSH SIGNATURE-----\n{text}\n-----END SSH SIGNATURE-----\n")
+    };
+    let blob = public.to_blob();
+    let same = armor([&blob, b"file", b"", b"sha512", &signature], b"");
+    assert!(sshsig::verify(&public, "file", message, &same));
+
+    // The namespace in the blob must be the one asked for, even though the
+    // signature itself is over "file".
+    let renamed = armor([&blob, b"git", b"", b"sha512", &signature], b"");
+    assert!(!sshsig::verify(&public, "file", message, &renamed));
+    assert!(!sshsig::verify(&public, "git", message, &renamed));
+    // Only sha256 and sha512, and the one that was signed.
+    for hash in [&b"sha256"[..], b"sha1", b"SHA512", b""] {
+        let other = armor([&blob, b"file", b"", hash, &signature], b"");
+        assert!(
+            !sshsig::verify(&public, "file", message, &other),
+            "{hash:?}"
+        );
+    }
+    // The signer must be the key asked about.
+    let stranger = SigningKey::generate_with_rng(&mut rand::rngs::ChaCha20Rng::seed_from_u64(9))
+        .unwrap()
+        .public_key();
+    let claimed = armor(
+        [&stranger.to_blob(), b"file", b"", b"sha512", &signature],
+        b"",
+    );
+    assert!(!sshsig::verify(&public, "file", message, &claimed));
+    assert!(!sshsig::verify(&stranger, "file", message, &claimed));
+    // The reserved field is not signed (OpenSSH ignores it too), but nothing
+    // may follow the signature.
+    let reserved = armor([&blob, b"file", b"x", b"sha512", &signature], b"");
+    assert!(sshsig::verify(&public, "file", message, &reserved));
+    let trailing = armor([&blob, b"file", b"", b"sha512", &signature], b"\0");
+    assert!(!sshsig::verify(&public, "file", message, &trailing));
 }

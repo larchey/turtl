@@ -1,6 +1,7 @@
 //! OpenSSH's ssh-mldsa87-p384 parsers on attacker input: a public key blob,
-//! a public key line, a signature blob and a private key file must never
-//! panic, and a parsed public key must encode back to the same blob.
+//! a public key line, a signature blob, a private key file, a certificate
+//! line and an armored SSH signature must never panic, and a parsed public
+//! key must encode back to the same blob.
 //! Signatures from one fixed key, edited at one bit, must not verify.
 //!
 //! Input: a mode byte, then the data.
@@ -8,7 +9,9 @@
 
 use libfuzzer_sys::fuzz_target;
 use std::sync::OnceLock;
+use turtl::ssh::certificate::Certificate;
 use turtl::ssh::mldsa87_p384::{PublicKey, SigningKey};
+use turtl::ssh::sshsig;
 
 fn key() -> &'static (SigningKey, Vec<u8>) {
     static KEY: OnceLock<(SigningKey, Vec<u8>)> = OnceLock::new();
@@ -25,7 +28,7 @@ fuzz_target!(|data: &[u8]| {
         return;
     };
     let (key, genuine) = key();
-    match mode % 5 {
+    match mode % 7 {
         0 => {
             if let Ok(public) = PublicKey::from_blob(rest) {
                 assert_eq!(public.to_blob(), rest);
@@ -45,6 +48,18 @@ fuzz_target!(|data: &[u8]| {
         3 => {
             if let Ok(text) = core::str::from_utf8(rest) {
                 let _ = SigningKey::from_openssh(text);
+            }
+        }
+        4 => {
+            if let Ok(text) = core::str::from_utf8(rest) {
+                if let Ok(certificate) = Certificate::from_openssh(text) {
+                    let _ = certificate.verify(&key.public_key());
+                }
+            }
+        }
+        5 => {
+            if let Ok(text) = core::str::from_utf8(rest) {
+                let _ = sshsig::verify(&key.public_key(), "file", b"fuzz", text);
             }
         }
         _ => {
