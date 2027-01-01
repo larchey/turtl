@@ -19,6 +19,7 @@
 //!   feature. They are not post-quantum safe on their own
 //! * ECDSA on P-384 with SHA-384, behind the `ecdsa` feature, for signing beside ML-DSA-87. Not
 //!   post-quantum safe on its own
+//! * OpenSSH's composite `ssh-mldsa87-p384` keys and signatures, behind the `ssh` feature
 //! * PKCS #8 and SubjectPublicKeyInfo key encodings, DER and PEM (RFC 9935, 9881, 9909),
 //!   behind the `pkcs8` feature
 //! * FIPS 203/204/205 conformance is cross-checked against reference implementations:
@@ -111,6 +112,9 @@ pub mod ecdh {
 pub mod ecdsa {
     pub use crate::ecc::ecdsa::p384;
 }
+#[cfg(feature = "ssh")]
+#[cfg_attr(docsrs, doc(cfg(feature = "ssh")))]
+pub mod ssh;
 // Constant-time helpers. The Valgrind check builds with `--cfg turtl_ctgrind`,
 // which makes the declassification hook reachable from `tests/ctgrind.rs`.
 #[cfg(not(turtl_ctgrind))]

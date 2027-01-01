@@ -44,6 +44,10 @@ turtl is checked against the `fips203`, `fips204` and `fips205` reference implem
   784 of Wycheproof's ECDSA P-384 SHA-384 cases, DER and r ‖ s; byte-for-byte agreement with
   RustCrypto's `p384` on deterministic signatures, and each accepting the other's hedged ones; and
   OpenSSL 3.5, which verifies turtl's signatures and whose signatures turtl verifies.
+- **SSH `ssh-mldsa87-p384`** (`tests/ssh.rs`, `tests/data/ssh/`): stock OpenSSH 10.7p2 wrote the
+  key and a signature and certificate that turtl verifies; it verified turtl's signatures and
+  accepted an `sshd` login with a certificate turtl signed, and refused each of them damaged in
+  either half. The tests check that turtl still makes those files byte for byte.
 - **X25519** (`tests/ecdh.rs`, `tests/wycheproof.rs`): RFC 7748's vectors, the iterated one to a
   million steps included; all 518 of Wycheproof's X25519 cases, checked exactly (the "acceptable"
   twist, low-order and non-canonical cases too); and agreement with `x25519-dalek` on random inputs
@@ -112,6 +116,11 @@ every change and daily, and checks packaging with `--locked`.
 - `ecdsa::p384::VerifyingKey::from_sec1_bytes`: the same validation as ECDH's.
   `VerifyingKey::verify` returns `false` for r or s outside [1, n − 1], and
   `Signature::from_der` accepts only strict DER (minimal lengths and integers, no trailing data).
+- `ssh::mldsa87_p384`: public key blobs and lines must hold exactly a 2592-byte ML-DSA-87 key
+  and a valid uncompressed P-384 point, with no trailing data; signature blobs exactly a 4627-byte
+  ML-DSA-87 signature and r and s as minimal positive `mpint`s. Private key files must be
+  unencrypted `openssh-key-v1` with one key, correct padding and matching check words, and their
+  public key must match the private key.
 - `hybrid::PublicKey::new` (a client's key share): exact length, the ML-KEM check of FIPS 203
   §7.2, and full validation of a P-256 or P-384 point, which must be uncompressed.
   `hybrid::decapsulate` validates the server's point the same way (`Error::InvalidCiphertext`),
