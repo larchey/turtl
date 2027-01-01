@@ -530,6 +530,39 @@ fn aead_has_no_secret_dependent_branch_or_index() {
     assert_eq!(aead, 0, "ChaCha20-Poly1305 and XChaCha20-Poly1305");
 }
 
+/// AES-256-GCM: the key (and so the AES round keys and the GHASH key `H`)
+/// and the plaintext are secret, through the key schedule, the bitsliced
+/// rounds, GHASH and the tag comparison.
+#[cfg(feature = "aead")]
+#[test]
+#[ignore = "run under valgrind"]
+fn aes_gcm_has_no_secret_dependent_branch_or_index() {
+    use turtl::aead::Aes256Gcm;
+    let key = [0x42u8; 32];
+    // Four blocks and a partial one: both the four-wide and the partial path.
+    let message = [0x17u8; 75];
+    let nonce = [1u8; 12];
+    let sealed = Aes256Gcm::new(&key)
+        .encrypt(&nonce, b"ad", &message)
+        .unwrap();
+    let mut tampered = sealed.clone();
+    tampered[3] ^= 1;
+    let gcm = errors(|| {
+        secret(&key);
+        secret(&message);
+        let cipher = Aes256Gcm::new(&key);
+        let out = cipher.encrypt(&nonce, b"ad", &message).unwrap();
+        public(&out);
+        black_box(out);
+        black_box(cipher.decrypt(&nonce, b"ad", &sealed).unwrap());
+        // Whether a message is refused is public; nothing else about it is.
+        assert!(cipher.decrypt(&nonce, b"ad", &tampered).is_err());
+        public(&key);
+        public(&message);
+    });
+    assert_eq!(gcm, 0, "AES-256-GCM");
+}
+
 /// ECDSA P-384 signing: the key, and the nonce derived from it, must not
 /// steer a branch or an index, deterministic or hedged.
 #[cfg(feature = "ecdsa")]

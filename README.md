@@ -38,8 +38,9 @@ A pure-Rust implementation of NIST's post-quantum standards: **ML-KEM** (FIPS 20
   that offer nothing else
 - Optional PKCS #8 and SubjectPublicKeyInfo key encodings (RFC 9935, 9881, 9909, and RFC 5480 and
   5915 for P-384), DER and PEM, behind the `pkcs8` feature
-- Optional ChaCha20-Poly1305 (RFC 8439) and XChaCha20-Poly1305 authenticated encryption, to
-  encrypt under a KEM's shared secret, written in turtl, behind the `aead` feature
+- Optional ChaCha20-Poly1305 (RFC 8439), XChaCha20-Poly1305 and AES-256-GCM (SP 800-38D)
+  authenticated encryption, to encrypt under a KEM's shared secret, written in turtl, behind the
+  `aead` feature
 - Optional HMAC and HKDF (RFC 5869) with SHA-256, SHA-384 and SHA-512, to derive keys from a KEM's
   shared secret, on turtl's own SHA-2, behind the `kdf` feature
 - Passes every NIST ACVP case its API can express (3,357 of the ACVP server's 4,926 for ML-KEM,
@@ -116,8 +117,8 @@ Optional features: `xwing` (the X-Wing hybrid KEM), `ecdh` (classical P-256, P-3
 ECDH), `ecdsa` (classical ECDSA on P-384), `ssh` (OpenSSH's `ssh-mldsa87-p384`), `pkcs8`
 (PKCS #8 and SPKI key encodings), `composite` (composite ML-DSA with ECDSA P-384; it turns on
 `ecdsa` and `pkcs8`), `composite-kem` (composite ML-KEM with ECDH P-384; it turns on `ecdh`
-and `pkcs8`), `aead` (ChaCha20-Poly1305 and XChaCha20-Poly1305) and `kdf` (HMAC and
-HKDF).
+and `pkcs8`), `aead` (ChaCha20-Poly1305, XChaCha20-Poly1305 and
+AES-256-GCM) and `kdf` (HMAC and HKDF).
 
 ### Without the standard library
 
@@ -406,6 +407,7 @@ turtl = { git = "https://github.com/larchey/turtl", tag = "v3.0.0", features = [
 |--------------------|------|-------|------|-------------------|
 | ChaCha20-Poly1305  | 32 B | 12 B  | 16 B | 2^38 - 64 B       |
 | XChaCha20-Poly1305 | 32 B | 24 B  | 16 B | 2^38 - 64 B       |
+| AES-256-GCM        | 32 B | 12 B  | 16 B | 2^36 - 32 B       |
 
 `turtl::aead` is for the data a KEM's shared secret protects. ChaCha20-Poly1305 follows RFC 8439
 and XChaCha20-Poly1305 draft-irtf-cfrg-xchacha-03; both are written in turtl, without table
@@ -413,6 +415,12 @@ lookups or branches on secrets, and checked under Valgrind, against RFC 8439's a
 vectors, all of Wycheproof's cases for both, and RustCrypto's `chacha20poly1305`. A 256-bit key
 keeps 128 bits of strength against a quantum computer. Never reuse a nonce under one key; use
 XChaCha20-Poly1305 with random nonces unless a protocol names the other.
+
+AES-256-GCM (`Aes256Gcm`) follows NIST SP 800-38D, for the protocols and file formats that call
+for it. It is in turtl too: AES is bitsliced (its S-box is a Boolean circuit, not a table) and
+GHASH multiplies without tables, so it is constant time without AES instructions, at the cost of
+speed. It takes 12-byte nonces and full 16-byte tags only, and is checked under Valgrind, against
+FIPS 197, NIST's CAVP GCM vectors, Wycheproof and RustCrypto's `aes-gcm`.
 
 ### Classical ECDH (`ecdh` feature)
 
@@ -585,7 +593,8 @@ src/
 ├── composite_kem.rs composite ML-KEM with ECDH P-384 (`composite-kem` feature)
 ├── pkcs8.rs        PKCS #8 and SubjectPublicKeyInfo, DER and PEM (`pkcs8` feature)
 ├── ssh.rs          OpenSSH ssh-mldsa87-p384 keys and signatures (`ssh` feature)
-├── aead.rs         ChaCha20-Poly1305 and XChaCha20-Poly1305 (`aead` feature)
+├── aead.rs         ChaCha20-Poly1305, XChaCha20-Poly1305, AES-256-GCM (`aead` feature)
+├── aead/           bitsliced AES-256 and GHASH
 ├── kdf.rs          HMAC and HKDF with SHA-2 (`kdf` feature)
 ├── self_test.rs    known-answer self-tests
 ├── common/         NTT, polynomial arithmetic, constant-time reduction, SHA-2, SHA-3/SHAKE

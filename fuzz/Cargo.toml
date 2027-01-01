@@ -27,6 +27,8 @@ sha2 = "0.11.3"
 sha3 = "0.10.9"
 # The reference for the aead target.
 chacha20poly1305 = "0.10.1"
+# The reference for the aes_gcm target.
+aes-gcm = "0.10.3"
 # The references for the kdf target.
 hmac = "0.13.0"
 hkdf = "0.13.0"
@@ -160,6 +162,13 @@ bench = false
 [[bin]]
 name = "aead"
 path = "fuzz_targets/aead.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "aes_gcm"
+path = "fuzz_targets/aes_gcm.rs"
 test = false
 doc = false
 bench = false

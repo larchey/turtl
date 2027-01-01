@@ -79,6 +79,11 @@ turtl is checked against the `fips203`, `fips204` and `fips205` reference implem
   Poly1305 with its edge cases, key generation, AEAD) and the XChaCha draft's; Wycheproof's 622
   cases with 12- and 24-byte nonces, among them changed tags and edge-case Poly1305 keys and sums;
   and RustCrypto's `chacha20poly1305` on lengths around every block boundary.
+- **AES-256-GCM** (`src/aead/`, `tests/aes_gcm.rs`, `tests/wycheproof.rs`): FIPS 197's AES-256
+  vector and key expansion; the S-box circuit against the S-box's definition for all 256 bytes;
+  GHASH against SP 800-38D's bit-by-bit multiplication; NIST's 750 CAVP GCM cases for AES-256 with
+  a 96-bit IV and a 128-bit tag, 191 of which must be refused; Wycheproof's 66 such cases; and
+  RustCrypto's `aes-gcm` on lengths around every block boundary.
 - **HMAC and HKDF** (`tests/kdf.rs`, `tests/wycheproof.rs`): RFC 4231's seven cases and RFC
   5869's three SHA-256 cases (the SHA-1 ones are left out: turtl has no SHA-1); all 774 of
   Wycheproof's HMAC and HKDF cases for SHA-256, SHA-384 and SHA-512, changed and truncated tags and
@@ -185,7 +190,11 @@ has been signed with it yet.
 - Branch-free on secret data: the NTT, polynomial arithmetic, ML-KEM Compress and message
   encoding, implicit-rejection selection, ML-DSA `Decompose`, `Power2Round`, `MakeHint` and
   infinity norms, and ChaCha20 and Poly1305 (additions, rotations, XORs and 32x32-bit
-  multiplications; Poly1305's final reduction selects with a mask).
+  multiplications; Poly1305's final reduction selects with a mask), and AES-256-GCM: AES is
+  bitsliced (BearSSL's `aes_ct64` layout, the Boyar–Peralta S-box circuit, no tables), and GHASH
+  multiplies with 64-bit integer products on operands with every fourth bit kept, masking the
+  carries away. This relies on 64-bit multiplication taking constant time, as it does on the
+  x86-64 and 64-bit ARM cores CI runs on.
 - P-256, P-384 and X25519 share one field implementation (`src/ecc/`), generic over the field
   size. X25519 is the RFC 7748 Montgomery ladder, with masked swaps. Field arithmetic is branch-free Montgomery arithmetic on 64-bit limbs; carries and
   borrows become masks. Scalar multiplication is a fixed 4-bit window with the complete
@@ -200,7 +209,7 @@ has been signed with it yet.
 - `tests/ctgrind.rs` runs key generation, key loading, encapsulation and decapsulation under Valgrind with the secrets
   marked as undefined, and the same for ML-DSA (signing a message and signing external mu) and SLH-DSA, X-Wing, the three RFC 10024 hybrids (with every secret drawn from a generator whose output is
   marked), P-256, P-384 and X25519 public keys and ECDH, PKCS #8 key
-  import, ChaCha20-Poly1305 and XChaCha20-Poly1305 with the key and the plaintext marked
+  import, ChaCha20-Poly1305, XChaCha20-Poly1305 and AES-256-GCM with the key and the plaintext marked
   (encrypting, decrypting, and refusing a changed message), and HMAC and HKDF with the keys
   and the input keying material marked (short and long keys, `verify_hmac`, and outputs of several
   blocks). CI fails if the compiled code has a branch or a

@@ -27,8 +27,8 @@
 //!   `composite_kem`, behind the `composite-kem` feature
 //! * PKCS #8 and SubjectPublicKeyInfo key encodings, DER and PEM (RFC 9935, 9881, 9909),
 //!   behind the `pkcs8` feature
-//! * ChaCha20-Poly1305 (RFC 8439) and XChaCha20-Poly1305 authenticated encryption, to
-//!   encrypt under a KEM's shared secret, behind the `aead` feature
+//! * ChaCha20-Poly1305 (RFC 8439), XChaCha20-Poly1305 and AES-256-GCM (SP 800-38D)
+//!   authenticated encryption, to encrypt under a KEM's shared secret, behind the `aead` feature
 //! * HMAC and HKDF (RFC 5869) with SHA-256, SHA-384 and SHA-512, to derive keys from a KEM's
 //!   shared secret, behind the `kdf` feature
 //! * FIPS 203/204/205 conformance is cross-checked against reference implementations:

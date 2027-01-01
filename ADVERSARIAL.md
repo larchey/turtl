@@ -48,6 +48,7 @@ all-zero results.
 agree on whether the message read as a sealed ciphertext opens and to what, and refuse the sealed
 message with one bit flipped.
 
+`fuzz/fuzz_targets/aes_gcm.rs` checks AES-256-GCM against RustCrypto's `aes-gcm` in the same way.
 `fuzz/fuzz_targets/kdf.rs` checks HMAC and HKDF against RustCrypto's `hmac` and `hkdf` on an
 arbitrary hash, key or salt, message or input keying material, label and output length, up to past
 the 255-block limit: the tags and outputs must match, and both must refuse the same lengths.
