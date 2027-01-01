@@ -26,6 +26,8 @@ A pure-Rust implementation of NIST's post-quantum standards: **ML-KEM** (FIPS 20
   `xwing` feature
 - Optional classical ECDSA on P-384 with SHA-384, behind the `ecdsa` feature, for signing beside
   ML-DSA-87. **Not post-quantum safe on its own**
+- Optional OpenSSH composite `ssh-mldsa87-p384` keys and signatures (ML-DSA-87 with ECDSA P-384,
+  OpenSSH 10.7) behind the `ssh` feature, checked against stock OpenSSH
 - Optional classical ECDH on P-256, P-384 and X25519, constant-time and written in turtl, behind the
   `ecdh` feature. **Not post-quantum safe on its own**: it is for hybrids with ML-KEM and for peers
   that offer nothing else
@@ -68,7 +70,8 @@ turtl = { git = "https://github.com/larchey/turtl", tag = "v3.0.0" }
 ```
 
 Optional features: `xwing` (the X-Wing hybrid KEM), `ecdh` (classical P-256, P-384 and X25519
-ECDH), `ecdsa` (classical ECDSA on P-384) and `pkcs8` (PKCS #8 and SPKI key encodings).
+ECDH), `ecdsa` (classical ECDSA on P-384), `ssh` (OpenSSH's `ssh-mldsa87-p384`) and `pkcs8`
+(PKCS #8 and SPKI key encodings).
 
 ### Without the standard library
 
@@ -352,6 +355,45 @@ let signature = key.sign(b"message").to_der();
 let ok = VerifyingKey::from_sec1_bytes(&public)?.verify(b"message", &Signature::from_der(&signature)?);
 ```
 
+### SSH signatures (`ssh` feature)
+
+`turtl::ssh::mldsa87_p384` is OpenSSH's composite `ssh-mldsa87-p384` (OpenSSH 10.7,
+draft-ietf-sshm-composite-sigs-01): an ML-DSA-87 and an ECDSA P-384 signature over the same
+message, valid only if both are. It stays secure while either algorithm does. turtl reads and
+writes the SSH public key blob and the `authorized_keys` line, signs and verifies SSH signature
+blobs, and reads unencrypted OpenSSH private key files (`ssh-keygen -t mldsa87-p384 -N ''`).
+Use it to sign SSH certificates or `ssh-keygen -Y` signatures, and to check them.
+
+```rust,ignore
+use turtl::ssh::mldsa87_p384::{PublicKey, SigningKey};
+
+let ca = SigningKey::from_openssh(&std::fs::read_to_string("ca")?)?;
+let line = ca.public_key().to_openssh("ca@example"); // for TrustedUserCAKeys
+let signature = ca.sign(&certificate_body)?;         // the SSH signature blob
+assert!(PublicKey::from_openssh(&line)?.verify(&certificate_body, &signature));
+```
+
+`turtl::ssh::certificate` signs OpenSSH user and host certificates with such a CA key, for a key
+of any type (`ssh-ed25519`, ECDSA, RSA or `ssh-mldsa87-p384`), with principals, validity, critical
+options and extensions, and `turtl::ssh::sshsig` makes and checks `ssh-keygen -Y` signatures.
+
+```rust,ignore
+use turtl::ssh::certificate::{Builder, CertificateType};
+
+let certificate = Builder::new(&user_public_key_line, CertificateType::User)?
+    .key_id("alice@example")
+    .principal("alice")
+    .valid(now, now + 8 * 3600)
+    .extension("permit-pty", "")
+    .sign(&ca)?;
+std::fs::write("id_ed25519-cert.pub", certificate.to_openssh("alice"))?;
+```
+
+Stock OpenSSH 10.7p2 accepts turtl's signatures (`ssh-keygen -Y verify`) and a user certificate
+turtl signed as a CA (an `sshd` login with `TrustedUserCAKeys`, one that forces a command, and a
+client that knows the server only by its turtl host certificate), and refuses them damaged; turtl
+verifies OpenSSH's. `tests/data/ssh/make.sh` repeats the check.
+
 ## Key encodings (`pkcs8` feature)
 
 With the `pkcs8` feature, ML-KEM, ML-DSA and SLH-DSA keys read and write PKCS #8 and
@@ -394,6 +436,7 @@ src/
 ├── xwing.rs        X-Wing hybrid KEM (`xwing` feature)
 ├── ecc/            P-256, P-384 and X25519
 ├── pkcs8.rs        PKCS #8 and SubjectPublicKeyInfo, DER and PEM (`pkcs8` feature)
+├── ssh.rs          OpenSSH ssh-mldsa87-p384 keys and signatures (`ssh` feature)
 ├── self_test.rs    known-answer self-tests
 ├── common/         NTT, polynomial arithmetic, constant-time reduction, SHA-2, SHA-3/SHAKE
 └── security/       constant-time helpers
