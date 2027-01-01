@@ -283,6 +283,21 @@ fn key_and_context_rules() {
         SigningKey::from_bytes(a, &with_point).unwrap_err(),
         Error::InvalidPrivateKey
     );
+    // An ECPrivateKey that leaves out the curve, which RFC 10073 requires.
+    let unnamed = {
+        let ec = &case.sk[32..];
+        assert_eq!(ec[7 + 48..7 + 48 + 2], [0xa0, 7]);
+        let mut body = ec[2..7 + 48].to_vec();
+        body.extend_from_slice(&ec[7 + 48 + 9..]);
+        let mut out = case.sk[..32].to_vec();
+        out.extend_from_slice(&[0x30, body.len() as u8]);
+        out.extend_from_slice(&body);
+        out
+    };
+    assert_eq!(
+        SigningKey::from_bytes(a, &unnamed).unwrap_err(),
+        Error::InvalidPrivateKey
+    );
     // Trailing data.
     let longer = [&case.sk[..], &[0]].concat();
     assert!(SigningKey::from_bytes(a, &longer).is_err());

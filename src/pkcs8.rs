@@ -521,18 +521,18 @@ pub(crate) mod ec {
         pub fn decode_pkcs8<'a>(&self, der: &'a [u8]) -> Result<(&'a [u8], [Option<&'a [u8]>; 2])> {
             let (identifier, private_key, outer_point) = split_pkcs8(der)?;
             self.check(identifier)?;
-            let (scalar, point) = self.decode_private_key(private_key)?;
+            let (scalar, _, point) = self.decode_private_key(private_key)?;
             Ok((scalar, [point, outer_point]))
         }
 
-        /// The scalar and the SEC 1 point, if given, of an RFC 5915
-        /// ECPrivateKey for this curve, with the checks of
-        /// [`decode_pkcs8`](Self::decode_pkcs8).
+        /// The scalar, whether the curve is named, and the SEC 1 point, if
+        /// given, of an RFC 5915 ECPrivateKey for this curve, with the checks
+        /// of [`decode_pkcs8`](Self::decode_pkcs8).
         #[allow(clippy::type_complexity)]
         pub fn decode_private_key<'a>(
             &self,
             der: &'a [u8],
-        ) -> Result<(&'a [u8], Option<&'a [u8]>)> {
+        ) -> Result<(&'a [u8], bool, Option<&'a [u8]>)> {
             let mut outer = Reader::new(der);
             let mut key = Reader::new(outer.expect(SEQUENCE)?);
             outer.finish()?;
@@ -543,10 +543,9 @@ pub(crate) mod ec {
             if scalar.len() != self.scalar_size {
                 return Err(Error::InvalidPrivateKey);
             }
-            if let Some(parameters) = key.optional(PARAMETERS)? {
-                if parameters != self.oid {
-                    return Err(Error::InvalidParameterSet);
-                }
+            let parameters = key.optional(PARAMETERS)?;
+            if parameters.is_some_and(|p| p != self.oid) {
+                return Err(Error::InvalidParameterSet);
             }
             let point = match key.optional(PUBLIC)? {
                 Some(public) => {
@@ -558,7 +557,7 @@ pub(crate) mod ec {
                 None => None,
             };
             key.finish()?;
-            Ok((scalar, point))
+            Ok((scalar, parameters.is_some(), point))
         }
     }
 }

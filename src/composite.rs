@@ -349,13 +349,14 @@ impl SigningKey {
     }
 
     /// Parse the raw form: the 32-byte ML-DSA seed, then an RFC 5915
-    /// ECPrivateKey for P-384 that may name the curve and, as RFC 10073
-    /// requires, has no public point.
+    /// ECPrivateKey for P-384 that, as RFC 10073 requires, names the curve
+    /// and has no public point.
     ///
     /// # Errors
     ///
     /// `Error::InvalidPrivateKey` for a short key, a scalar that is not 48
-    /// bytes or not in [1, n − 1], or an ECPrivateKey with a public point;
+    /// bytes or not in [1, n − 1], or an ECPrivateKey without the curve or
+    /// with a public point;
     /// `Error::InvalidEncoding` for malformed DER; `Error::InvalidParameterSet`
     /// if the ECPrivateKey names another curve.
     pub fn from_bytes(algorithm: Algorithm, bytes: &[u8]) -> Result<Self> {
@@ -363,8 +364,8 @@ impl SigningKey {
             return Err(Error::InvalidPrivateKey);
         }
         let (seed, ec) = bytes.split_at(SEED_SIZE);
-        let (scalar, point) = P384.decode_private_key(ec)?;
-        if point.is_some() {
+        let (scalar, named, point) = P384.decode_private_key(ec)?;
+        if !named || point.is_some() {
             return Err(Error::InvalidPrivateKey);
         }
         let mut owned = Zeroizing::new([0u8; SEED_SIZE]);
