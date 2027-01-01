@@ -23,6 +23,8 @@
 //!   `ssh-keygen -Y` signatures, behind the `ssh` feature
 //! * Composite ML-DSA with ECDSA P-384 (RFC 10073) in `composite`, behind the
 //!   `composite` feature
+//! * Composite ML-KEM with ECDH P-384 (draft-ietf-lamps-pq-composite-kem-24) in
+//!   `composite_kem`, behind the `composite-kem` feature
 //! * PKCS #8 and SubjectPublicKeyInfo key encodings, DER and PEM (RFC 9935, 9881, 9909),
 //!   behind the `pkcs8` feature
 //! * FIPS 203/204/205 conformance is cross-checked against reference implementations:
@@ -118,6 +120,9 @@ pub mod ecdsa {
 #[cfg(feature = "composite")]
 #[cfg_attr(docsrs, doc(cfg(feature = "composite")))]
 pub mod composite;
+#[cfg(feature = "composite-kem")]
+#[cfg_attr(docsrs, doc(cfg(feature = "composite-kem")))]
+pub mod composite_kem;
 #[cfg(feature = "ssh")]
 #[cfg_attr(docsrs, doc(cfg(feature = "ssh")))]
 pub mod ssh;

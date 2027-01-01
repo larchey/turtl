@@ -9,7 +9,7 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
-turtl = { path = "..", features = ["pkcs8", "ecdh", "ecdsa", "ssh", "xwing", "composite"] }
+turtl = { path = "..", features = ["pkcs8", "ecdh", "ecdsa", "ssh", "xwing", "composite", "composite-kem"] }
 # The reference for the pkcs8 target.
 pkcs8 = { version = "0.11.0", features = ["alloc", "pem"] }
 fips203 = "0.4"
@@ -141,6 +141,13 @@ bench = false
 [[bin]]
 name = "composite"
 path = "fuzz_targets/composite.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "composite_kem"
+path = "fuzz_targets/composite_kem.rs"
 test = false
 doc = false
 bench = false

@@ -403,8 +403,10 @@ pub(crate) fn split_pkcs8(der: &[u8]) -> Result<(&[u8], &[u8], Option<&[u8]>)> {
 
 /// Elliptic-curve keys: SubjectPublicKeyInfo as RFC 5480 gives it, and PKCS #8
 /// around the ECPrivateKey of RFC 5915, as OpenSSL writes them.
-#[cfg(feature = "ecdsa")]
+#[cfg(any(feature = "ecdsa", feature = "composite-kem"))]
 pub(crate) mod ec {
+    // composite-kem alone uses only the ECPrivateKey part.
+    #![cfg_attr(not(feature = "ecdsa"), allow(dead_code))]
     use super::{
         bit_string, encode_pkcs8_with, encode_spki_with, push_header, secret_buffer, split_pkcs8,
         split_spki, tlv_size, Reader, BIT_STRING, INTEGER, OCTET_STRING, OID, SEQUENCE,
