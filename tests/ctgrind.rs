@@ -493,6 +493,36 @@ fn ecdsa_p384_has_no_secret_dependent_branch_or_index() {
     }
 }
 
+#[cfg(feature = "composite")]
+#[test]
+#[ignore = "run under valgrind"]
+fn composite_has_no_secret_dependent_branch_or_index() {
+    use turtl::composite::{Algorithm, SigningKey};
+    use turtl::pkcs8::EncodePrivateKey;
+    for a in [Algorithm::MlDsa65EcdsaP384, Algorithm::MlDsa87EcdsaP384] {
+        let ecdsa = turtl::ecdsa::p384::SigningKey::from_bytes(&[0x3c; 48]).unwrap();
+        let raw = SigningKey::from_parts(a, &[0x5a; 32], ecdsa)
+            .unwrap()
+            .to_bytes();
+        // The ML-DSA seed and the P-384 scalar are secret; the DER around the
+        // scalar is structure, as public as the key's length.
+        let mark = |secret_or_public: fn(&[u8])| {
+            secret_or_public(&raw[..32]);
+            secret_or_public(&raw[32 + 7..32 + 7 + 48]);
+        };
+        let read_and_sign = errors(|| {
+            mark(secret);
+            let key = SigningKey::from_bytes(a, &raw).unwrap();
+            black_box(key.sign_deterministic(b"message", b"context").unwrap());
+            let mut rng = <rand::rngs::ChaCha20Rng as rand::SeedableRng>::seed_from_u64(1);
+            black_box(key.sign_with_rng(b"message", b"", &mut rng).unwrap());
+            black_box(key.to_pkcs8_der());
+            mark(public);
+        });
+        assert_eq!(read_and_sign, 0, "{a:?} reading the key and signing");
+    }
+}
+
 #[cfg(feature = "ecdh")]
 #[test]
 #[ignore = "run under valgrind"]
