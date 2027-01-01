@@ -11,6 +11,11 @@
 //! - turtl's deterministic signatures equal OpenSSL's byte for byte, so
 //!   OpenSSL accepts them as well.
 //! - turtl decapsulates OpenSSL's ML-KEM ciphertexts to the same secret.
+//! - ECDSA P-384 (`ecdsa` feature): turtl verifies OpenSSL's signatures, and
+//!   OpenSSL verified turtl's, which the test checks byte for byte.
+//! - P-384 keys (`ecdsa` feature): turtl reads OpenSSL's PKCS #8 and public
+//!   keys and writes the same bytes back, and refuses a P-256 key, explicit
+//!   curve parameters and keys whose parts do not agree.
 #![cfg(feature = "pkcs8")]
 
 use turtl::pkcs8::{DecodePrivateKey, DecodePublicKey, EncodePrivateKey};
@@ -171,5 +176,172 @@ fn ml_kem() {
         let secret: [u8; 32] = bytes(&format!("{name}.ss")).try_into().unwrap();
         let ours = kem::decapsulate(&pair.private_key(), &ct).unwrap();
         assert!(ours == kem::SharedSecret::new(secret), "{name}");
+    }
+}
+
+/// ECDSA P-384 with SHA-384: OpenSSL's key is turtl's key, OpenSSL's
+/// signatures (DER, random nonces) verify in turtl, and turtl's deterministic
+/// signatures are the ones OpenSSL verified when the data was made.
+#[cfg(feature = "ecdsa")]
+#[test]
+fn ecdsa_p384() {
+    use turtl::ecdsa::p384::{Signature, SigningKey, VerifyingKey};
+    let unhex = |name: &str| hex::decode(text(name).trim()).unwrap();
+    let d = unhex("ecdsa-p384.d.hex");
+    // OpenSSL prints a leading zero byte when the top bit is set.
+    let key = SigningKey::from_bytes(&d[d.len() - 48..]).unwrap();
+    let public = VerifyingKey::from_sec1_bytes(&unhex("ecdsa-p384.q.hex")).unwrap();
+    assert_eq!(key.verifying_key(), public);
+    for i in 1..=3 {
+        let message = format!("turtl and OpenSSL, ECDSA message {i}");
+        let theirs = Signature::from_der(&bytes(&format!("ecdsa-p384-openssl{i}.sig"))).unwrap();
+        assert!(public.verify(message.as_bytes(), &theirs), "{i}");
+        assert!(!public.verify(b"another message", &theirs));
+        let ours = key.sign(message.as_bytes());
+        assert_eq!(
+            ours.to_der(),
+            bytes(&format!("ecdsa-p384-turtl{i}.sig")),
+            "{i}"
+        );
+    }
+}
+
+/// A DER TLV, for hand-made keys.
+#[cfg(feature = "ecdsa")]
+fn tlv(tag: u8, contents: &[u8]) -> Vec<u8> {
+    let mut out = vec![tag];
+    match contents.len() {
+        n @ 0..=0x7f => out.push(n as u8),
+        n @ 0x80..=0xff => out.extend_from_slice(&[0x81, n as u8]),
+        n => out.extend_from_slice(&[0x82, (n >> 8) as u8, n as u8]),
+    }
+    out.extend_from_slice(contents);
+    out
+}
+
+/// A PKCS #8 P-384 key around the ECPrivateKey `{ version, d, [0] params, [1] point }`.
+#[cfg(feature = "ecdsa")]
+fn ec_pkcs8(version: u8, d: &[u8], params: Option<&[u8]>, point: Option<&[u8]>) -> Vec<u8> {
+    const ID_EC_PUBLIC_KEY: &[u8] = &[0x06, 7, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01];
+    const SECP384R1: &[u8] = &[0x06, 5, 0x2b, 0x81, 0x04, 0x00, 0x22];
+    let mut key = tlv(0x02, &[version]);
+    key.extend(tlv(0x04, d));
+    if let Some(params) = params {
+        key.extend(tlv(0xa0, params));
+    }
+    if let Some(point) = point {
+        key.extend(tlv(0xa1, &tlv(0x03, &[&[0u8][..], point].concat())));
+    }
+    let mut info = tlv(0x02, &[0]);
+    info.extend(tlv(0x30, &[ID_EC_PUBLIC_KEY, SECP384R1].concat()));
+    info.extend(tlv(0x04, &tlv(0x30, &key)));
+    tlv(0x30, &info)
+}
+
+/// P-384 keys in PKCS #8 and SubjectPublicKeyInfo, against OpenSSL's files.
+#[cfg(feature = "ecdsa")]
+#[test]
+fn ecdsa_p384_keys() {
+    use turtl::ecdsa::p384::{SigningKey, VerifyingKey};
+    use turtl::pkcs8::EncodePublicKey;
+    use turtl::Error;
+    let unhex = |name: &str| hex::decode(text(name).trim()).unwrap();
+    let d = unhex("ecdsa-p384.d.hex");
+    let d = &d[d.len() - 48..];
+    let q = unhex("ecdsa-p384.q.hex");
+
+    // OpenSSL's key, with and without the public point, reads back the same,
+    // and turtl writes OpenSSL's bytes.
+    let key = SigningKey::from_pkcs8_pem(&text("ecdsa-p384.key")).unwrap();
+    assert_eq!(key.as_bytes().as_slice(), d);
+    assert_eq!(*key.to_pkcs8_pem(), text("ecdsa-p384.key"));
+    let bare = SigningKey::from_pkcs8_pem(&text("ecdsa-p384-no-public.key")).unwrap();
+    assert_eq!(bare.as_bytes(), key.as_bytes());
+    let public = VerifyingKey::from_public_key_pem(&text("ecdsa-p384.pub")).unwrap();
+    assert_eq!(public.to_uncompressed().as_slice(), q);
+    assert_eq!(public, key.verifying_key());
+    assert_eq!(public.to_public_key_pem(), text("ecdsa-p384.pub"));
+    let round = VerifyingKey::from_public_key_der(&public.to_public_key_der()).unwrap();
+    assert_eq!(round, public);
+
+    // Not this algorithm: another curve, or the curve spelled out.
+    assert_eq!(
+        SigningKey::from_pkcs8_pem(&text("ecdsa-p256.key")).unwrap_err(),
+        Error::InvalidParameterSet
+    );
+    assert_eq!(
+        SigningKey::from_pkcs8_pem(&text("ecdsa-p384-explicit.key")).unwrap_err(),
+        Error::InvalidParameterSet
+    );
+    assert_eq!(
+        VerifyingKey::from_public_key_pem(&text("ecdsa-p384-explicit.pub")).unwrap_err(),
+        Error::InvalidParameterSet
+    );
+
+    // The hand-made encoder agrees with OpenSSL, so the cases below differ
+    // from a good key only where they say.
+    assert_eq!(
+        ec_pkcs8(1, d, None, Some(&q)),
+        *key.to_pkcs8_der(),
+        "hand-made key"
+    );
+    let secp384r1 = [0x06, 5, 0x2b, 0x81, 0x04, 0x00, 0x22];
+    let prime256v1 = [0x06, 8, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07];
+    let other = SigningKey::from_bytes(&[7; 48]).unwrap();
+    let other_q = other.verifying_key().to_uncompressed();
+    let compressed = key.verifying_key().to_compressed();
+    let read = |der: Vec<u8>| SigningKey::from_pkcs8_der(&der).map(|k| *k.as_bytes());
+    // Accepted: the curve named again inside, and a compressed point.
+    assert_eq!(read(ec_pkcs8(1, d, Some(&secp384r1), Some(&q))).unwrap(), d);
+    assert_eq!(read(ec_pkcs8(1, d, None, Some(&compressed))).unwrap(), d);
+    // Refused.
+    for (what, der, error) in [
+        (
+            "another key's point",
+            ec_pkcs8(1, d, None, Some(&other_q)),
+            Error::InvalidPrivateKey,
+        ),
+        (
+            "a point not on the curve",
+            ec_pkcs8(1, d, None, Some(&[4; 97])),
+            Error::InvalidPrivateKey,
+        ),
+        (
+            "another curve inside",
+            ec_pkcs8(1, d, Some(&prime256v1), None),
+            Error::InvalidParameterSet,
+        ),
+        (
+            "version 2",
+            ec_pkcs8(2, d, None, None),
+            Error::InvalidEncoding,
+        ),
+        (
+            "a zero scalar",
+            ec_pkcs8(1, &[0; 48], None, None),
+            Error::InvalidPrivateKey,
+        ),
+        (
+            "a scalar above n",
+            ec_pkcs8(1, &[0xff; 48], None, None),
+            Error::InvalidPrivateKey,
+        ),
+        (
+            "a short scalar",
+            ec_pkcs8(1, &d[1..], None, None),
+            Error::InvalidPrivateKey,
+        ),
+        (
+            "a long scalar",
+            ec_pkcs8(1, &[&[0u8][..], d].concat(), None, None),
+            Error::InvalidPrivateKey,
+        ),
+        (
+            "trailing data",
+            [ec_pkcs8(1, d, None, None), vec![0]].concat(),
+            Error::InvalidEncoding,
+        ),
+    ] {
+        assert_eq!(read(der).unwrap_err(), error, "{what}");
     }
 }

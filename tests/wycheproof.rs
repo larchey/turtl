@@ -329,6 +329,38 @@ fn x25519_ecdh() {
     assert_eq!(ran, file["numberOfTests"].as_u64().unwrap());
 }
 
+/// HMAC and HKDF with SHA-256, SHA-384 and SHA-512. A MAC group with a shorter
+/// tag size checks the leading bytes of the tag; changed tags must not match.
+/// HKDF must give the listed output and refuse the sizes past 255 blocks.
+#[cfg(feature = "kdf")]
+#[test]
+#[ignore = "needs the Wycheproof vectors"]
+fn hmac_and_hkdf() {
+    use turtl::kdf::{hkdf, hmac, Sha2};
+    for (name, hash) in [
+        ("sha256", Sha2::Sha256),
+        ("sha384", Sha2::Sha384),
+        ("sha512", Sha2::Sha512),
+    ] {
+        run(&format!("hmac_{name}_test.json"), |g, t| {
+            let size = g["tagSize"].as_u64().unwrap() as usize / 8;
+            let tag = hmac(hash, &bytes(t, "key"), &bytes(t, "msg"));
+            Some(tag[..size] == bytes(t, "tag")[..])
+        });
+        run(&format!("hkdf_{name}_test.json"), |_, t| {
+            let size = t["size"].as_u64().unwrap() as usize;
+            let okm = hkdf(
+                hash,
+                &bytes(t, "salt"),
+                &bytes(t, "ikm"),
+                &bytes(t, "info"),
+                size,
+            );
+            Some(okm.is_ok_and(|okm| okm[..] == bytes(t, "okm")[..]))
+        });
+    }
+}
+
 /// ChaCha20-Poly1305, XChaCha20-Poly1305 and AES-256-GCM: every valid case must encrypt
 /// to the listed ciphertext and tag and decrypt back, and every invalid one
 /// (changed tags, edge-case Poly1305 keys and ciphertexts) must be refused.
@@ -400,36 +432,31 @@ fn chacha20_poly1305() {
     });
 }
 
-/// HMAC and HKDF with SHA-256, SHA-384 and SHA-512. A MAC group with a shorter
-/// tag size checks the leading bytes of the tag; changed tags must not match.
-/// HKDF must give the listed output and refuse the sizes past 255 blocks.
-#[cfg(feature = "kdf")]
+/// Wycheproof's ECDSA P-384 SHA-384 cases, with DER signatures (BER and other
+/// malleable encodings must be refused) and with r || s (IEEE P1363): edge
+/// cases of r and s, of the arithmetic and of the public key.
+#[cfg(feature = "ecdsa")]
 #[test]
 #[ignore = "needs the Wycheproof vectors"]
-fn hmac_and_hkdf() {
-    use turtl::kdf::{hkdf, hmac, Sha2};
-    for (name, hash) in [
-        ("sha256", Sha2::Sha256),
-        ("sha384", Sha2::Sha384),
-        ("sha512", Sha2::Sha512),
-    ] {
-        run(&format!("hmac_{name}_test.json"), |g, t| {
-            let size = g["tagSize"].as_u64().unwrap() as usize / 8;
-            let tag = hmac(hash, &bytes(t, "key"), &bytes(t, "msg"));
-            Some(tag[..size] == bytes(t, "tag")[..])
-        });
-        run(&format!("hkdf_{name}_test.json"), |_, t| {
-            let size = t["size"].as_u64().unwrap() as usize;
-            let okm = hkdf(
-                hash,
-                &bytes(t, "salt"),
-                &bytes(t, "ikm"),
-                &bytes(t, "info"),
-                size,
-            );
-            Some(okm.is_ok_and(|okm| okm[..] == bytes(t, "okm")[..]))
-        });
-    }
+fn ecdsa_p384() {
+    use turtl::ecdsa::p384::{Signature, VerifyingKey};
+    let check = |g: &Value, t: &Value, p1363: bool| {
+        let key = VerifyingKey::from_sec1_bytes(&bytes(&g["publicKey"], "uncompressed"))
+            .expect("Wycheproof's keys are valid");
+        let sig = bytes(t, "sig");
+        let sig = if p1363 {
+            Signature::from_bytes(&sig)
+        } else {
+            Signature::from_der(&sig)
+        };
+        Some(sig.is_ok_and(|sig| key.verify(&bytes(t, "msg"), &sig)))
+    };
+    run("ecdsa_secp384r1_sha384_test.json", |g, t| {
+        check(g, t, false)
+    });
+    run("ecdsa_secp384r1_sha384_p1363_test.json", |g, t| {
+        check(g, t, true)
+    });
 }
 
 /// PBKDF2 with HMAC-SHA256, -SHA384 and -SHA512: each case must derive the

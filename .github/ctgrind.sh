@@ -14,8 +14,10 @@ for opt in "$@"; do
   for t in xwing_has_no_secret_dependent_branch_or_index p256_has_no_secret_dependent_branch_or_index \
       p384_has_no_secret_dependent_branch_or_index x25519_has_no_secret_dependent_branch_or_index \
       hybrid_has_no_secret_dependent_branch_or_index pkcs8_import_has_no_secret_dependent_branch_or_index \
-      pkcs8_pem_has_no_secret_dependent_branch_or_index aead_has_no_secret_dependent_branch_or_index \
-      aes_gcm_has_no_secret_dependent_branch_or_index kdf_has_no_secret_dependent_branch_or_index \
+      pkcs8_pem_has_no_secret_dependent_branch_or_index ecdsa_p384_has_no_secret_dependent_branch_or_index \
+      composite_has_no_secret_dependent_branch_or_index composite_kem_has_no_secret_dependent_branch_or_index \
+      aead_has_no_secret_dependent_branch_or_index kdf_has_no_secret_dependent_branch_or_index \
+      aes_gcm_has_no_secret_dependent_branch_or_index \
       encrypted_pkcs8_has_no_secret_dependent_branch_or_index; do
     grep -q "$t" <<<"$list" || { echo "missing test $t"; exit 1; }
   done

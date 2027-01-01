@@ -62,7 +62,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [kem_decaps, kem_encaps, kem_dk, dsa_verify, dsa_pk, dsa_sk, slh_verify, pkcs8, ecdh, hybrid, hash, xwing, lms, aead, aes_gcm, kdf, encrypted_pkcs8]
+        target: [kem_decaps, kem_encaps, kem_dk, dsa_verify, dsa_pk, dsa_sk, slh_verify, pkcs8, ecdh, ecdsa, ssh, composite, composite_kem, hybrid, hash, xwing, lms, aead, aes_gcm, kdf, encrypted_pkcs8]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
@@ -86,6 +86,14 @@ jobs:
             { echo "-----BEGIN $label-----"; openssl base64 -in "$f"; echo "-----END $label-----"; } \
               > "fuzz/corpus/pkcs8/$(basename "$f" .der).pem"
           done
+      - name: Seed the composite corpus with the RFC 10073 keys and signatures
+        if: matrix.target == 'composite'
+        run: python3 fuzz/seed_composite.py tests/data/composite/rfc10073.json fuzz/corpus/composite
+      - name: Seed the composite ML-KEM corpus with the draft's keys and ciphertext
+        if: matrix.target == 'composite_kem'
+        run: |
+          python3 fuzz/seed_composite.py tests/data/composite/rfc10073.json /tmp/unused \
+            tests/data/composite/composite-kem-24.json fuzz/corpus/composite_kem
       - name: Fuzz ${{ matrix.target }}
         working-directory: fuzz
         env:
