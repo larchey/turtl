@@ -8,11 +8,51 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Added
 
+- `composite_kem`: composite ML-KEM with ECDH P-384 (draft-ietf-lamps-pq-composite-kem-24),
+  `id-MLKEM768-ECDH-P384-SHA3-256` and `id-MLKEM1024-ECDH-P384-SHA3-256`, behind the new
+  off-by-default `composite-kem` feature (which turns on `ecdh` and `pkcs8`), off by default until
+  the draft is published. Keys and ciphertexts in the draft's raw forms, and keys in PKCS #8 and
+  SubjectPublicKeyInfo. Checked against the draft's test vectors and its worked combiner example,
+  against `fips203`, RustCrypto's `p384` and `sha3` part by part, and by a new fuzz target,
+  `composite_kem`, and under Valgrind (reading the key and decapsulating good and tampered
+  ciphertexts, with the seed and scalar secret).
+- `composite`: composite ML-DSA with ECDSA P-384 (RFC 10073), `id-MLDSA65-ECDSA-P384-SHA512` and
+  `id-MLDSA87-ECDSA-P384-SHA512`, behind the new off-by-default `composite` feature (which turns
+  on `ecdsa` and `pkcs8`). Keys and signatures in the RFC's raw forms, and keys in PKCS #8 and
+  SubjectPublicKeyInfo. Checked against the RFC's test vectors (keys, signatures with and without
+  a context, and the self-signed certificates), against `fips204` and RustCrypto's `p384` part by
+  part, by a new fuzz target, `composite`, and under Valgrind (reading the key, signing and
+  writing PKCS #8, with the seed and scalar secret).
+- `ecdsa::p384`: ECDSA on P-384 with SHA-384 (FIPS 186-5), behind the new off-by-default `ecdsa`
+  feature, for signing beside ML-DSA-87. Written in turtl on its own P-384 and SHA-384, with no new
+  dependency. Deterministic signing (RFC 6979) or signing with extra randomness, constant-time in
+  the key and the nonce (checked under Valgrind), DER and r ‖ s encodings, and signing or
+  verifying a precomputed digest. Checked against RFC 6979's vectors, NIST's CAVP vectors,
+  Wycheproof's 784 cases, RustCrypto's `p384` and OpenSSL 3.5. Not post-quantum safe on its own.
+- With `pkcs8` and `ecdsa`, `ecdsa::p384::SigningKey` and `VerifyingKey` read and write PKCS #8
+  and SubjectPublicKeyInfo (RFC 5480 and RFC 5915, named curve secp384r1), DER and PEM. turtl
+  writes the same bytes as OpenSSL 3.5 for the same key and reads OpenSSL's keys with and without
+  the public point. A public point given with a private key must match it; another curve or
+  explicit curve parameters give `Error::InvalidParameterSet`.
+- `ssh::mldsa87_p384`: OpenSSH's composite ML-DSA-87 and ECDSA P-384 signature
+  (`ssh-mldsa87-p384`, OpenSSH 10.7), behind the new off-by-default `ssh` feature: public key
+  blobs and `authorized_keys` lines, signing and verifying SSH signature blobs, and reading
+  unencrypted OpenSSH private key files. Stock OpenSSH 10.7p2 accepts turtl's signatures and a user
+  certificate turtl signed, and turtl verifies OpenSSH's.
+- `ssh::certificate`: OpenSSH user and host certificates signed by an `ssh-mldsa87-p384` CA, for a
+  key of any type OpenSSH certifies, with principals, validity, critical options and extensions;
+  and reading certificates to check their signature. `ssh::sshsig`: `ssh-keygen -Y` signatures,
+  signed and verified. Stock OpenSSH 10.7p2 accepts a login with turtl's user certificate, runs
+  the command one forces, and trusts a server by turtl's host certificate.
+- A signed release process ([RELEASING.md](RELEASING.md)): `release/pack.sh` makes a folder with
+  the crate, the source, a CycloneDX 1.6 SBOM, the test log and an ML-DSA-87 signature over their
+  SHA-256 sums, made with turtl itself (`release/tool`, outside the published crate); and
+  `release/verify.sh` checks one offline, with OpenSSL 3.5 or turtl. `release/selftest.sh` tests it
+  on every change with a throwaway key. No release has been signed and no real key exists yet.
 - `tests/acvp_server.rs`: every case of NIST's ACVP server files for ML-KEM, ML-DSA and SLH-DSA
   that turtl's API can express, 3,357 of 4,926, now runs in CI on every change (3,042 give NIST's
   output or verdict; 315 are weak pre-hashes that turtl must refuse). The rest are named and
   counted: SLH-DSA's internal interface, 224-bit pre-hashes, and the SP 800-230 sets.
-
 - `lms`: LMS and HSS signature verification (RFC 8554, NIST SP 800-208), for every parameter set:
   SHA-256, SHA-256/192, SHAKE256/256 and SHAKE256/192, tree heights 5 to 25 and one-time widths
   1 to 8, in the HSS format and as single LMS keys. Verify only. Written in turtl on its own

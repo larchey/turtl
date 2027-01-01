@@ -24,11 +24,20 @@ A pure-Rust implementation of NIST's post-quantum standards: **ML-KEM** (FIPS 20
   handshakes against Go's `crypto/tls`
 - Optional X-Wing hybrid KEM (ML-KEM-768 + X25519, draft-connolly-cfrg-xwing-kem-11) behind the
   `xwing` feature
+- Optional classical ECDSA on P-384 with SHA-384, behind the `ecdsa` feature, for signing beside
+  ML-DSA-87. **Not post-quantum safe on its own**
+- Optional OpenSSH composite `ssh-mldsa87-p384` keys and signatures (ML-DSA-87 with ECDSA P-384,
+  OpenSSH 10.7) behind the `ssh` feature, checked against stock OpenSSH
+- Optional composite ML-DSA with ECDSA P-384 (RFC 10073), ML-DSA-65 or ML-DSA-87 and ECDSA over
+  the same message, with its X.509 key encodings, behind the `composite` feature
+- Optional composite ML-KEM with ECDH P-384 (draft-ietf-lamps-pq-composite-kem-24, in the RFC
+  Editor's queue), ML-KEM-768 or ML-KEM-1024 and ECDH combined into one secret, with its X.509 key
+  encodings, behind the `composite-kem` feature
 - Optional classical ECDH on P-256, P-384 and X25519, constant-time and written in turtl, behind the
   `ecdh` feature. **Not post-quantum safe on its own**: it is for hybrids with ML-KEM and for peers
   that offer nothing else
-- Optional PKCS #8 and SubjectPublicKeyInfo key encodings (RFC 9935, 9881, 9909), DER and PEM,
-  behind the `pkcs8` feature
+- Optional PKCS #8 and SubjectPublicKeyInfo key encodings (RFC 9935, 9881, 9909, and RFC 5480 and
+  5915 for P-384), DER and PEM, behind the `pkcs8` feature
 - Passes every NIST ACVP case its API can express (3,357 of the ACVP server's 4,926 for ML-KEM,
   ML-DSA and SLH-DSA, on every change); byte-for-byte agreement with the `fips203`/`fips204`/`fips205`
   reference crates (keygen, deterministic encapsulation and signing), plus two-way interoperability
@@ -52,12 +61,45 @@ A pure-Rust implementation of NIST's post-quantum standards: **ML-KEM** (FIPS 20
   against every NIST CAVP vector for them
 - `#![forbid(unsafe_code)]`
 
+## Quick start
+
+Add turtl (see [Installation](#installation)), then agree a key, sign and verify:
+
+```rust
+use turtl::{dsa, kem};
+
+fn main() -> turtl::Result<()> {
+    // Encrypt: ML-KEM agrees a secret with the holder of `receiver`; both sides derive the same
+    // 32-byte key for an AEAD such as AES-256-GCM (turtl has no cipher of its own).
+    let receiver = kem::KeyPair::generate(kem::ParameterSet::MlKem768)?;
+    let (ciphertext, secret) = kem::encapsulate(&receiver.public_key())?; // send `ciphertext`
+    let key = secret.derive_key::<32>(b"MyApp v1 file key", b"");
+
+    let received = kem::decapsulate(&receiver.private_key(), &ciphertext)?;
+    assert_eq!(received.derive_key::<32>(b"MyApp v1 file key", b""), key);
+
+    // Sign and verify: ML-DSA-65 with an empty context.
+    let signer = dsa::KeyPair::generate(dsa::ParameterSet::MlDsa65)?;
+    let signature = dsa::sign(&signer.private_key(), b"hello", b"", dsa::SigningMode::Hedged)?;
+    assert!(dsa::verify(&signer.public_key(), b"hello", &signature, b"")?);
+    Ok(())
+}
+```
+
+Keys and signatures are bytes (`as_bytes()`, and `PublicKey::new` to read one back), so store
+and send them however you like. More below: [Quick Examples](#quick-examples), and the
+[parameter sets](#parameter-sets) to choose from.
+
 ## Security
 
 See [SECURITY.md](SECURITY.md) for the assurance evidence, the limitations (turtl has not yet had
 an independent audit, and it has no power/EM countermeasures), and how to report a vulnerability.
 
 ## Installation
+
+Each release is meant to come as a folder signed with ML-DSA-87 by turtl itself, with a CycloneDX
+SBOM and the log of the checks; [RELEASING.md](RELEASING.md) says how it is made and how to check
+one offline.
 
 turtl is not on crates.io. Depend on a release tag from GitHub:
 
@@ -67,7 +109,10 @@ turtl = { git = "https://github.com/larchey/turtl", tag = "v3.0.0" }
 ```
 
 Optional features: `xwing` (the X-Wing hybrid KEM), `ecdh` (classical P-256, P-384 and X25519
-ECDH) and `pkcs8` (PKCS #8 and SPKI key encodings).
+ECDH), `ecdsa` (classical ECDSA on P-384), `ssh` (OpenSSH's `ssh-mldsa87-p384`), `pkcs8`
+(PKCS #8 and SPKI key encodings), `composite` (composite ML-DSA with ECDSA P-384; it turns on
+`ecdsa` and `pkcs8`) and `composite-kem` (composite ML-KEM with ECDH P-384; it turns on `ecdh`
+and `pkcs8`).
 
 ### Without the standard library
 
@@ -319,8 +364,7 @@ turtl = { git = "https://github.com/larchey/turtl", tag = "v3.0.0", features = [
 X25519 (RFC 7748), all written in turtl with no outside dependency, for the classical half of a
 hybrid with ML-KEM (X-Wing, and TLS 1.3's `X25519MLKEM768`, `SecP256r1MLKEM768` and
 `SecP384r1MLKEM1024`) and for peers that offer nothing else. P-256 and P-384 public keys are fully
-validated when parsed; X25519 refuses the all-zero result that a small-order peer key gives. There
-is no ECDSA or EdDSA.
+validated when parsed; X25519 refuses the all-zero result that a small-order peer key gives.
 
 ```rust,ignore
 use turtl::ecdh::p384::{PublicKey, SecretKey};
@@ -331,12 +375,119 @@ let to_send = ours.public_key().to_uncompressed(); // 97 bytes, 0x04 || x || y
 let shared = ours.diffie_hellman(&PublicKey::from_sec1_bytes(&received)?)?;
 ```
 
+### Classical ECDSA (`ecdsa` feature)
+
+| Curve and hash   | Security       | Public Key           | Secret Key | Signature                 |
+|------------------|----------------|----------------------|------------|---------------------------|
+| P-384, SHA-384   | classical only | 97 B (49 compressed) | 48 B       | 96 B r ‖ s, up to 104 B DER |
+
+**Not post-quantum safe.** `turtl::ecdsa::p384` is ECDSA on P-384 with SHA-384 (FIPS 186-5), the
+classical signature CNSA 2.0 allows beside ML-DSA-87 while systems move to post-quantum signatures,
+for example in a composite signature or an SSH certificate signed with both. Signing is
+deterministic (RFC 6979) unless you pass a random number generator, and constant-time in the key
+and the nonce. Signatures read and write DER (X.509, CMS, OpenSSL) and r ‖ s (IEEE P1363, JOSE).
+
+```rust,ignore
+use turtl::ecdsa::p384::{Signature, SigningKey, VerifyingKey};
+
+let key = SigningKey::generate()?;
+let signature = key.sign(b"message").to_der();
+// ... send the public key (key.verifying_key().to_uncompressed()) and the signature ...
+let ok = VerifyingKey::from_sec1_bytes(&public)?.verify(b"message", &Signature::from_der(&signature)?);
+```
+
+### SSH signatures (`ssh` feature)
+
+`turtl::ssh::mldsa87_p384` is OpenSSH's composite `ssh-mldsa87-p384` (OpenSSH 10.7,
+draft-ietf-sshm-composite-sigs-01): an ML-DSA-87 and an ECDSA P-384 signature over the same
+message, valid only if both are. It stays secure while either algorithm does. turtl reads and
+writes the SSH public key blob and the `authorized_keys` line, signs and verifies SSH signature
+blobs, and reads unencrypted OpenSSH private key files (`ssh-keygen -t mldsa87-p384 -N ''`).
+Use it to sign SSH certificates or `ssh-keygen -Y` signatures, and to check them.
+
+```rust,ignore
+use turtl::ssh::mldsa87_p384::{PublicKey, SigningKey};
+
+let ca = SigningKey::from_openssh(&std::fs::read_to_string("ca")?)?;
+let line = ca.public_key().to_openssh("ca@example"); // for TrustedUserCAKeys
+let signature = ca.sign(&certificate_body)?;         // the SSH signature blob
+assert!(PublicKey::from_openssh(&line)?.verify(&certificate_body, &signature));
+```
+
+`turtl::ssh::certificate` signs OpenSSH user and host certificates with such a CA key, for a key
+of any type (`ssh-ed25519`, ECDSA, RSA or `ssh-mldsa87-p384`), with principals, validity, critical
+options and extensions, and `turtl::ssh::sshsig` makes and checks `ssh-keygen -Y` signatures.
+
+```rust,ignore
+use turtl::ssh::certificate::{Builder, CertificateType};
+
+let certificate = Builder::new(&user_public_key_line, CertificateType::User)?
+    .key_id("alice@example")
+    .principal("alice")
+    .valid(now, now + 8 * 3600)
+    .extension("permit-pty", "")
+    .sign(&ca)?;
+std::fs::write("id_ed25519-cert.pub", certificate.to_openssh("alice"))?;
+```
+
+Stock OpenSSH 10.7p2 accepts turtl's signatures (`ssh-keygen -Y verify`) and a user certificate
+turtl signed as a CA (an `sshd` login with `TrustedUserCAKeys`, one that forces a command, and a
+client that knows the server only by its turtl host certificate), and refuses them damaged; turtl
+verifies OpenSSH's. `tests/data/ssh/make.sh` repeats the check.
+
+### Composite ML-DSA (`composite` feature)
+
+| Algorithm (RFC 10073)          | OID                  | Public Key | Secret Key | Signature    |
+|--------------------------------|----------------------|------------|------------|--------------|
+| `id-MLDSA65-ECDSA-P384-SHA512` | 1.3.6.1.5.5.7.6.46   | 2049 B     | 96 B       | up to 3413 B |
+| `id-MLDSA87-ECDSA-P384-SHA512` | 1.3.6.1.5.5.7.6.49   | 2689 B     | 96 B       | up to 4731 B |
+
+`turtl::composite` signs with ML-DSA and ECDSA P-384 over the same message representative, as RFC
+10073 defines for X.509: the signature holds only if both parts do, so a forger must break both.
+Keys and signatures use the RFC's raw forms, and the `pkcs8` traits put keys in PKCS #8 and
+SubjectPublicKeyInfo. turtl passes the RFC's test vectors, certificates included, and the RFC
+authors' own code accepts turtl's keys and signatures.
+
+```rust,ignore
+use turtl::composite::{Algorithm, SigningKey};
+
+let key = SigningKey::generate(Algorithm::MlDsa87EcdsaP384)?;
+let signature = key.sign(b"message", b"")?;
+assert!(key.public_key().verify(b"message", b"", &signature)?);
+```
+
+### Composite ML-KEM (`composite-kem` feature)
+
+| Algorithm (draft-24)              | OID                | Public Key | Secret Key | Ciphertext | Secret |
+|-----------------------------------|--------------------|------------|------------|------------|--------|
+| `id-MLKEM768-ECDH-P384-SHA3-256`  | 1.3.6.1.5.5.7.6.60 | 1281 B     | 128 B      | 1185 B     | 32 B   |
+| `id-MLKEM1024-ECDH-P384-SHA3-256` | 1.3.6.1.5.5.7.6.63 | 1665 B     | 128 B      | 1665 B     | 32 B   |
+
+`turtl::composite_kem` runs ML-KEM and an ephemeral-static ECDH on P-384 and combines them with
+SHA3-256, as draft-ietf-lamps-pq-composite-kem-24 defines for X.509: the secret stays secret while
+either part holds. The draft is in the RFC Editor's queue, so the feature is off by default until
+it is published, as X-Wing's is. turtl passes the draft's test vectors, and the draft authors' own
+code and turtl each decapsulate the other's ciphertexts to the same secret.
+
+```rust,ignore
+use turtl::composite_kem::{Algorithm, PrivateKey};
+
+let private = PrivateKey::generate(Algorithm::MlKem1024EcdhP384)?;
+let (ciphertext, sender) = private.public_key().encapsulate()?;
+assert_eq!(private.decapsulate(&ciphertext)?.as_bytes(), sender.as_bytes());
+```
+
 ## Key encodings (`pkcs8` feature)
 
 With the `pkcs8` feature, ML-KEM, ML-DSA and SLH-DSA keys read and write PKCS #8 and
 SubjectPublicKeyInfo, in DER or PEM, with the traits of `turtl::pkcs8`. The DER and PEM code is
 turtl's own and adds no dependency. The formats are those of RFC 9935 (ML-KEM), RFC 9881 (ML-DSA) and RFC 9909
 (SLH-DSA), so the keys work with other tools that follow those RFCs.
+
+With the `ecdsa` feature as well, ECDSA P-384 keys do the same, in the form OpenSSL reads and
+writes: `id-ecPublicKey` with the named curve secp384r1 (RFC 5480), and the RFC 5915 ECPrivateKey
+inside PKCS #8. turtl writes OpenSSL's bytes for the same key, and refuses other curves and
+explicit curve parameters.
 
 ```rust,ignore
 use turtl::dsa;
@@ -367,7 +518,10 @@ src/
 ├── hybrid.rs       TLS 1.3 hybrid key exchange (RFC 10024)
 ├── xwing.rs        X-Wing hybrid KEM (`xwing` feature)
 ├── ecc/            P-256, P-384 and X25519
+├── composite.rs    composite ML-DSA with ECDSA P-384, RFC 10073 (`composite` feature)
+├── composite_kem.rs composite ML-KEM with ECDH P-384 (`composite-kem` feature)
 ├── pkcs8.rs        PKCS #8 and SubjectPublicKeyInfo, DER and PEM (`pkcs8` feature)
+├── ssh.rs          OpenSSH ssh-mldsa87-p384 keys and signatures (`ssh` feature)
 ├── self_test.rs    known-answer self-tests
 ├── common/         NTT, polynomial arithmetic, constant-time reduction, SHA-2, SHA-3/SHAKE
 └── security/       constant-time helpers
