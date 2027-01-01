@@ -38,6 +38,31 @@ turtl is checked against the `fips203`, `fips204` and `fips205` reference implem
   shared secrets and which encodings are accepted, for random keys and some 800 edge-case scalars.
   The field arithmetic is checked against arbitrary-precision arithmetic on values at carry
   boundaries.
+- **ECDSA P-384** (`tests/ecdsa.rs`, `src/ecc/ecdsa.rs`, `tests/wycheproof.rs`, `tests/openssl.rs`):
+  RFC 6979's P-384 SHA-384 vectors, nonce included; NIST's CAVP FIPS 186-4 vectors for P-384 with
+  SHA-384 (key pairs, public key validation, signing with the given nonce, and verification); all
+  784 of Wycheproof's ECDSA P-384 SHA-384 cases, DER and r ‖ s; byte-for-byte agreement with
+  RustCrypto's `p384` on deterministic signatures, and each accepting the other's hedged ones; and
+  OpenSSL 3.5, which verifies turtl's signatures and whose signatures turtl verifies.
+- **SSH `ssh-mldsa87-p384`** (`tests/ssh.rs`, `tests/data/ssh/`): stock OpenSSH 10.7p2 wrote the
+  key and a signature and certificate that turtl verifies; it verified turtl's signatures and
+  accepted an `sshd` login with a certificate turtl signed, and refused each of them damaged in
+  either half. It also accepted a login with a certificate that forces a command, and trusted a
+  server by its turtl host certificate. The tests check that turtl still makes those files byte for
+  byte, and that they equal what the tests build by hand from PROTOCOL.certkeys and
+  PROTOCOL.sshsig.
+- **Composite ML-DSA** (`tests/composite.rs`, `composite` feature): the RFC 10073 test vectors
+  for both P-384 algorithms (raw and PKCS #8 keys written back byte for byte, signatures with and
+  without a context, and each self-signed certificate verified over its TBSCertificate), refused
+  when changed; turtl's own signatures verify part by part in `fips204` and RustCrypto's `p384`,
+  over an M' built from the RFC's text. The RFC authors' Python code also accepted turtl's keys
+  and signatures when the feature was added.
+- **Composite ML-KEM** (`tests/composite_kem.rs`, `composite-kem` feature): the
+  draft-ietf-lamps-pq-composite-kem-24 test vectors for both P-384 algorithms (decapsulation to
+  the draft's secret; raw and PKCS #8 keys written back byte for byte; the certificate's SPKI) and
+  the authors' worked combiner example; turtl's ciphertexts decapsulate part by part in `fips203`
+  and RustCrypto's `p384`, combined with the `sha3` crate, to turtl's secret. The draft authors'
+  Python code and turtl also each decapsulated the other's ciphertexts when the feature was added.
 - **X25519** (`tests/ecdh.rs`, `tests/wycheproof.rs`): RFC 7748's vectors, the iterated one to a
   million steps included; all 518 of Wycheproof's X25519 cases, checked exactly (the "acceptable"
   twist, low-order and non-canonical cases too); and agreement with `x25519-dalek` on random inputs
@@ -63,7 +88,10 @@ turtl is checked against the `fips203`, `fips204` and `fips205` reference implem
   OpenSSL's PEM keys for ML-DSA-44/65/87, ML-KEM-512/768/1024 and three SLH-DSA sets, in the seed,
   expanded and combined forms, and writes the same PKCS #8 bytes; verifies OpenSSL's deterministic
   and hedged signatures, with and without a context; produces the same deterministic signatures
-  byte for byte; and decapsulates OpenSSL's ML-KEM ciphertexts to the same secret.
+  byte for byte; and decapsulates OpenSSL's ML-KEM ciphertexts to the same secret. It reads
+  OpenSSL's P-384 keys, with and without the public point, and writes the same bytes; refuses a
+  P-256 key, explicit curve parameters and keys whose parts disagree; and OpenSSL checked a key
+  turtl generated and derived the same public key.
 - **Hashes** (`tests/hash_vectors.rs`): turtl's own SHA-256, SHA-384, SHA-512, SHA-512/256,
   SHA3-256/384/512 and SHAKE128/256 pass every NIST CAVP short-message, long-message, Monte Carlo
   and variable-output vector for them, and match the RustCrypto `sha2` and `sha3` crates
@@ -72,7 +100,8 @@ turtl is checked against the `fips203`, `fips204` and `fips205` reference implem
 - **Key encodings** (`tests/pkcs8.rs`, `pkcs8` feature): the RFC 9935, 9881 and 9909 example
   keys are read in every form and written back byte for byte. The RustCrypto `pkcs8` crate
   (dev-dependency) reads every document turtl writes as the same structure, and writes the same
-  PEM byte for byte. The `pkcs8` fuzz target checks that it also reads whatever turtl accepts.
+  PEM byte for byte. The `pkcs8` fuzz target checks that it also reads whatever turtl accepts,
+  and that RustCrypto's `p384` reads the same scalar and point from any P-384 key turtl accepts.
 - **Adversarial differential testing** (`tests/adversarial.rs`, `fuzz/`): attacker-controlled
   ciphertexts, keys and signatures must get the same result from turtl as from the reference.
   See [ADVERSARIAL.md](ADVERSARIAL.md).
@@ -103,6 +132,14 @@ every change and daily, and checks packaging with `--locked`.
   identity. With cofactor 1 this also rules out small-subgroup points.
 - `ecdh::p256::SecretKey::from_bytes` and the same for P-384: exactly 32 or 48 bytes, with
   1 ≤ d < n.
+- `ecdsa::p384::VerifyingKey::from_sec1_bytes`: the same validation as ECDH's.
+  `VerifyingKey::verify` returns `false` for r or s outside [1, n − 1], and
+  `Signature::from_der` accepts only strict DER (minimal lengths and integers, no trailing data).
+- `ssh::mldsa87_p384`: public key blobs and lines must hold exactly a 2592-byte ML-DSA-87 key
+  and a valid uncompressed P-384 point, with no trailing data; signature blobs exactly a 4627-byte
+  ML-DSA-87 signature and r and s as minimal positive `mpint`s. Private key files must be
+  unencrypted `openssh-key-v1` with one key, correct padding and matching check words, and their
+  public key must match the private key.
 - `hybrid::PublicKey::new` (a client's key share): exact length, the ML-KEM check of FIPS 203
   §7.2, and full validation of a P-256 or P-384 point, which must be uncompressed.
   `hybrid::decapsulate` validates the server's point the same way (`Error::InvalidCiphertext`),

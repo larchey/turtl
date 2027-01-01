@@ -460,6 +460,110 @@ ecdh_ctgrind!(
     "P-384"
 );
 
+/// ECDSA P-384 signing: the key, and the nonce derived from it, must not
+/// steer a branch or an index, deterministic or hedged.
+#[cfg(feature = "ecdsa")]
+#[test]
+#[ignore = "run under valgrind"]
+fn ecdsa_p384_has_no_secret_dependent_branch_or_index() {
+    use turtl::ecdsa::p384::SigningKey;
+    let mut scalars = [[0u8; 48]; 3];
+    for (i, b) in scalars[0].iter_mut().enumerate() {
+        *b = (i * 0x11) as u8 & 0x7f;
+    }
+    scalars[1] = [0x3c; 48];
+    scalars[2][47] = 1;
+    for scalar in &scalars {
+        let sign = errors(|| {
+            secret(scalar);
+            let key = SigningKey::from_bytes(scalar).unwrap();
+            black_box(key.sign(b"message"));
+            black_box(key.verifying_key());
+            public(scalar);
+        });
+        assert_eq!(sign, 0, "ECDSA P-384 signing");
+        let hedged = errors(|| {
+            secret(scalar);
+            let key = SigningKey::from_bytes(scalar).unwrap();
+            let mut rng = <rand::rngs::ChaCha20Rng as rand::SeedableRng>::seed_from_u64(1);
+            black_box(key.sign_with_rng(b"message", &mut rng).unwrap());
+            public(scalar);
+        });
+        assert_eq!(hedged, 0, "ECDSA P-384 hedged signing");
+    }
+}
+
+#[cfg(feature = "composite")]
+#[test]
+#[ignore = "run under valgrind"]
+fn composite_has_no_secret_dependent_branch_or_index() {
+    use turtl::composite::{Algorithm, SigningKey};
+    use turtl::pkcs8::EncodePrivateKey;
+    for a in [Algorithm::MlDsa65EcdsaP384, Algorithm::MlDsa87EcdsaP384] {
+        let ecdsa = turtl::ecdsa::p384::SigningKey::from_bytes(&[0x3c; 48]).unwrap();
+        let raw = SigningKey::from_parts(a, &[0x5a; 32], ecdsa)
+            .unwrap()
+            .to_bytes();
+        // The ML-DSA seed and the P-384 scalar are secret; the DER around the
+        // scalar is structure, as public as the key's length.
+        let mark = |secret_or_public: fn(&[u8])| {
+            secret_or_public(&raw[..32]);
+            secret_or_public(&raw[32 + 7..32 + 7 + 48]);
+        };
+        let read_and_sign = errors(|| {
+            mark(secret);
+            let key = SigningKey::from_bytes(a, &raw).unwrap();
+            black_box(key.sign_deterministic(b"message", b"context").unwrap());
+            let mut rng = <rand::rngs::ChaCha20Rng as rand::SeedableRng>::seed_from_u64(1);
+            black_box(key.sign_with_rng(b"message", b"", &mut rng).unwrap());
+            black_box(key.to_pkcs8_der());
+            mark(public);
+        });
+        assert_eq!(read_and_sign, 0, "{a:?} reading the key and signing");
+    }
+}
+
+#[cfg(feature = "composite-kem")]
+#[test]
+#[ignore = "run under valgrind"]
+fn composite_kem_has_no_secret_dependent_branch_or_index() {
+    use turtl::composite_kem::{Algorithm, PrivateKey};
+    use turtl::pkcs8::EncodePrivateKey;
+    for a in [Algorithm::MlKem768EcdhP384, Algorithm::MlKem1024EcdhP384] {
+        let ecdh = turtl::ecdh::p384::SecretKey::from_bytes(&[0x3c; 48]).unwrap();
+        let raw = PrivateKey::from_parts(a, &[0x5a; 64], ecdh)
+            .unwrap()
+            .to_bytes();
+        // ECPrivateKey: SEQUENCE, version, then the 48-byte OCTET STRING.
+        assert_eq!(raw[64 + 5..64 + 7], [0x04, 48]);
+        let (ciphertext, _) = PrivateKey::from_bytes(a, &raw)
+            .unwrap()
+            .public_key()
+            .encapsulate()
+            .unwrap();
+        let mut tampered = ciphertext.clone();
+        tampered[0] ^= 1;
+        // The ML-KEM seed and the P-384 scalar are secret.
+        let mark = |secret_or_public: fn(&[u8])| {
+            secret_or_public(&raw[..64]);
+            secret_or_public(&raw[64 + 7..64 + 7 + 48]);
+        };
+        let decapsulate = errors(|| {
+            mark(secret);
+            let key = PrivateKey::from_bytes(a, &raw).unwrap();
+            // A tampered ciphertext takes the same path as a good one.
+            for c in [&ciphertext, &tampered] {
+                let ss = key.decapsulate(c).unwrap();
+                public(ss.as_bytes());
+                black_box(ss);
+            }
+            black_box(key.to_pkcs8_der());
+            mark(public);
+        });
+        assert_eq!(decapsulate, 0, "{a:?} reading the key and decapsulating");
+    }
+}
+
 #[cfg(feature = "ecdh")]
 #[test]
 #[ignore = "run under valgrind"]
