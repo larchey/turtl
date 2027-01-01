@@ -39,7 +39,8 @@ ecdh = []
 xwing = []
 # PKCS #8 and SubjectPublicKeyInfo key encodings (RFC 9881, 9909 and 9935).
 pkcs8 = []
-# ChaCha20-Poly1305 (RFC 8439) and XChaCha20-Poly1305 authenticated encryption, written in turtl.
+# ChaCha20-Poly1305 (RFC 8439), XChaCha20-Poly1305 and AES-256-GCM (SP 800-38D) authenticated
+# encryption, written in turtl.
 aead = []
 # HMAC and HKDF (RFC 5869) with SHA-256, SHA-384 and SHA-512, on turtl's own SHA-2.
 kdf = []
