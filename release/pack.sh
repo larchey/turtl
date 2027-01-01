@@ -56,6 +56,9 @@ cargo package --locked --quiet
 target=$(cargo metadata --format-version 1 --no-deps | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')
 cp "$target/package/$name.crate" "$out/"
 git archive --format=tar --prefix="$name/" "$commit" | gzip -n -9 > "$out/$name-src.tar.gz"
+# The SBOM reads every locked package, test-only ones included, with no
+# network; fetch them first, as a fresh machine or CI cache may lack some.
+cargo fetch --locked --quiet
 python3 release/sbom.py "$out/$name.crate" "$time" > "$out/$name.cdx.json"
 
 cd "$out"
