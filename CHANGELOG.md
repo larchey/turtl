@@ -14,7 +14,8 @@ All notable changes to this project are documented in this file. The format foll
   the draft is published. Keys and ciphertexts in the draft's raw forms, and keys in PKCS #8 and
   SubjectPublicKeyInfo. Checked against the draft's test vectors and its worked combiner example,
   against `fips203`, RustCrypto's `p384` and `sha3` part by part, and by a new fuzz target,
-  `composite_kem`.
+  `composite_kem`, and under Valgrind (reading the key and decapsulating good and tampered
+  ciphertexts, with the seed and scalar secret).
 - `composite`: composite ML-DSA with ECDSA P-384 (RFC 10073), `id-MLDSA65-ECDSA-P384-SHA512` and
   `id-MLDSA87-ECDSA-P384-SHA512`, behind the new off-by-default `composite` feature (which turns
   on `ecdsa` and `pkcs8`). Keys and signatures in the RFC's raw forms, and keys in PKCS #8 and

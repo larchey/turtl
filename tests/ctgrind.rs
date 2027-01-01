@@ -523,6 +523,47 @@ fn composite_has_no_secret_dependent_branch_or_index() {
     }
 }
 
+#[cfg(feature = "composite-kem")]
+#[test]
+#[ignore = "run under valgrind"]
+fn composite_kem_has_no_secret_dependent_branch_or_index() {
+    use turtl::composite_kem::{Algorithm, PrivateKey};
+    use turtl::pkcs8::EncodePrivateKey;
+    for a in [Algorithm::MlKem768EcdhP384, Algorithm::MlKem1024EcdhP384] {
+        let ecdh = turtl::ecdh::p384::SecretKey::from_bytes(&[0x3c; 48]).unwrap();
+        let raw = PrivateKey::from_parts(a, &[0x5a; 64], ecdh)
+            .unwrap()
+            .to_bytes();
+        // ECPrivateKey: SEQUENCE, version, then the 48-byte OCTET STRING.
+        assert_eq!(raw[64 + 5..64 + 7], [0x04, 48]);
+        let (ciphertext, _) = PrivateKey::from_bytes(a, &raw)
+            .unwrap()
+            .public_key()
+            .encapsulate()
+            .unwrap();
+        let mut tampered = ciphertext.clone();
+        tampered[0] ^= 1;
+        // The ML-KEM seed and the P-384 scalar are secret.
+        let mark = |secret_or_public: fn(&[u8])| {
+            secret_or_public(&raw[..64]);
+            secret_or_public(&raw[64 + 7..64 + 7 + 48]);
+        };
+        let decapsulate = errors(|| {
+            mark(secret);
+            let key = PrivateKey::from_bytes(a, &raw).unwrap();
+            // A tampered ciphertext takes the same path as a good one.
+            for c in [&ciphertext, &tampered] {
+                let ss = key.decapsulate(c).unwrap();
+                public(ss.as_bytes());
+                black_box(ss);
+            }
+            black_box(key.to_pkcs8_der());
+            mark(public);
+        });
+        assert_eq!(decapsulate, 0, "{a:?} reading the key and decapsulating");
+    }
+}
+
 #[cfg(feature = "ecdh")]
 #[test]
 #[ignore = "run under valgrind"]
