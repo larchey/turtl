@@ -24,6 +24,8 @@ A pure-Rust implementation of NIST's post-quantum standards: **ML-KEM** (FIPS 20
   handshakes against Go's `crypto/tls`
 - Optional X-Wing hybrid KEM (ML-KEM-768 + X25519, draft-connolly-cfrg-xwing-kem-11) behind the
   `xwing` feature
+- Optional classical ECDSA on P-384 with SHA-384, behind the `ecdsa` feature, for signing beside
+  ML-DSA-87. **Not post-quantum safe on its own**
 - Optional classical ECDH on P-256, P-384 and X25519, constant-time and written in turtl, behind the
   `ecdh` feature. **Not post-quantum safe on its own**: it is for hybrids with ML-KEM and for peers
   that offer nothing else
@@ -66,7 +68,7 @@ turtl = { git = "https://github.com/larchey/turtl", tag = "v3.0.0" }
 ```
 
 Optional features: `xwing` (the X-Wing hybrid KEM), `ecdh` (classical P-256, P-384 and X25519
-ECDH) and `pkcs8` (PKCS #8 and SPKI key encodings).
+ECDH), `ecdsa` (classical ECDSA on P-384) and `pkcs8` (PKCS #8 and SPKI key encodings).
 
 ### Without the standard library
 
@@ -318,8 +320,7 @@ turtl = { git = "https://github.com/larchey/turtl", tag = "v3.0.0", features = [
 X25519 (RFC 7748), all written in turtl with no outside dependency, for the classical half of a
 hybrid with ML-KEM (X-Wing, and TLS 1.3's `X25519MLKEM768`, `SecP256r1MLKEM768` and
 `SecP384r1MLKEM1024`) and for peers that offer nothing else. P-256 and P-384 public keys are fully
-validated when parsed; X25519 refuses the all-zero result that a small-order peer key gives. There
-is no ECDSA or EdDSA.
+validated when parsed; X25519 refuses the all-zero result that a small-order peer key gives.
 
 ```rust,ignore
 use turtl::ecdh::p384::{PublicKey, SecretKey};
@@ -328,6 +329,27 @@ let ours = SecretKey::generate()?;
 let to_send = ours.public_key().to_uncompressed(); // 97 bytes, 0x04 || x || y
 // ... send it, and receive the peer's key ...
 let shared = ours.diffie_hellman(&PublicKey::from_sec1_bytes(&received)?)?;
+```
+
+### Classical ECDSA (`ecdsa` feature)
+
+| Curve and hash   | Security       | Public Key           | Secret Key | Signature                 |
+|------------------|----------------|----------------------|------------|---------------------------|
+| P-384, SHA-384   | classical only | 97 B (49 compressed) | 48 B       | 96 B r ‖ s, up to 104 B DER |
+
+**Not post-quantum safe.** `turtl::ecdsa::p384` is ECDSA on P-384 with SHA-384 (FIPS 186-5), the
+classical signature CNSA 2.0 allows beside ML-DSA-87 while systems move to post-quantum signatures,
+for example in a composite signature or an SSH certificate signed with both. Signing is
+deterministic (RFC 6979) unless you pass a random number generator, and constant-time in the key
+and the nonce. Signatures read and write DER (X.509, CMS, OpenSSL) and r ‖ s (IEEE P1363, JOSE).
+
+```rust,ignore
+use turtl::ecdsa::p384::{Signature, SigningKey, VerifyingKey};
+
+let key = SigningKey::generate()?;
+let signature = key.sign(b"message").to_der();
+// ... send the public key (key.verifying_key().to_uncompressed()) and the signature ...
+let ok = VerifyingKey::from_sec1_bytes(&public)?.verify(b"message", &Signature::from_der(&signature)?);
 ```
 
 ## Key encodings (`pkcs8` feature)

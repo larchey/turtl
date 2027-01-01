@@ -328,3 +328,30 @@ fn x25519_ecdh() {
     println!("x25519_test.json: {ran} run");
     assert_eq!(ran, file["numberOfTests"].as_u64().unwrap());
 }
+
+/// Wycheproof's ECDSA P-384 SHA-384 cases, with DER signatures (BER and other
+/// malleable encodings must be refused) and with r || s (IEEE P1363): edge
+/// cases of r and s, of the arithmetic and of the public key.
+#[cfg(feature = "ecdsa")]
+#[test]
+#[ignore = "needs the Wycheproof vectors"]
+fn ecdsa_p384() {
+    use turtl::ecdsa::p384::{Signature, VerifyingKey};
+    let check = |g: &Value, t: &Value, p1363: bool| {
+        let key = VerifyingKey::from_sec1_bytes(&bytes(&g["publicKey"], "uncompressed"))
+            .expect("Wycheproof's keys are valid");
+        let sig = bytes(t, "sig");
+        let sig = if p1363 {
+            Signature::from_bytes(&sig)
+        } else {
+            Signature::from_der(&sig)
+        };
+        Some(sig.is_ok_and(|sig| key.verify(&bytes(t, "msg"), &sig)))
+    };
+    run("ecdsa_secp384r1_sha384_test.json", |g, t| {
+        check(g, t, false)
+    });
+    run("ecdsa_secp384r1_sha384_p1363_test.json", |g, t| {
+        check(g, t, true)
+    });
+}

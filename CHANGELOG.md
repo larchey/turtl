@@ -8,6 +8,15 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Added
 
+- `ecdsa::p384`: ECDSA on P-384 with SHA-384 (FIPS 186-5), behind the new off-by-default `ecdsa`
+  feature, for signing beside ML-DSA-87. Written in turtl on its own P-384 and SHA-384, with no new
+  dependency. Deterministic signing (RFC 6979) or signing with extra randomness, constant-time in
+  the key and the nonce (checked under Valgrind), DER and r ‖ s encodings, and signing or
+  verifying a precomputed digest. Checked against RFC 6979's vectors, NIST's CAVP vectors,
+  Wycheproof's 784 cases, RustCrypto's `p384` and OpenSSL 3.5. Not post-quantum safe on its own.
+
+### Added
+
 - `lms`: LMS and HSS signature verification (RFC 8554, NIST SP 800-208), for every parameter set:
   SHA-256, SHA-256/192, SHAKE256/256 and SHAKE256/192, tree heights 5 to 25 and one-time widths
   1 to 8, in the HSS format and as single LMS keys. Verify only. Written in turtl on its own
