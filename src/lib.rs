@@ -17,6 +17,14 @@
 //!   behind the `xwing` feature
 //! * P-256, P-384 and X25519 ECDH, constant-time and in turtl itself, behind the `ecdh`
 //!   feature. They are not post-quantum safe on their own
+//! * ECDSA on P-384 with SHA-384, behind the `ecdsa` feature, for signing beside ML-DSA-87. Not
+//!   post-quantum safe on its own
+//! * OpenSSH's composite `ssh-mldsa87-p384` keys and signatures, with certificates and
+//!   `ssh-keygen -Y` signatures, behind the `ssh` feature
+//! * Composite ML-DSA with ECDSA P-384 (RFC 10073) in `composite`, behind the
+//!   `composite` feature
+//! * Composite ML-KEM with ECDH P-384 (draft-ietf-lamps-pq-composite-kem-24) in
+//!   `composite_kem`, behind the `composite-kem` feature
 //! * PKCS #8 and SubjectPublicKeyInfo key encodings, DER and PEM (RFC 9935, 9881, 9909),
 //!   behind the `pkcs8` feature
 //! * ChaCha20-Poly1305 (RFC 8439), XChaCha20-Poly1305 and AES-256-GCM (SP 800-38D)
@@ -114,6 +122,25 @@ pub mod lms;
 pub mod ecdh {
     pub use crate::ecc::{p256, p384, x25519};
 }
+/// Classical ECDSA signatures: P-384 with SHA-384.
+///
+/// **Not post-quantum safe.** For use beside ML-DSA-87, for example in a
+/// composite or hybrid signature, and for verifiers that accept nothing else,
+/// behind the off-by-default `ecdsa` feature.
+#[cfg(feature = "ecdsa")]
+#[cfg_attr(docsrs, doc(cfg(feature = "ecdsa")))]
+pub mod ecdsa {
+    pub use crate::ecc::ecdsa::p384;
+}
+#[cfg(feature = "composite")]
+#[cfg_attr(docsrs, doc(cfg(feature = "composite")))]
+pub mod composite;
+#[cfg(feature = "composite-kem")]
+#[cfg_attr(docsrs, doc(cfg(feature = "composite-kem")))]
+pub mod composite_kem;
+#[cfg(feature = "ssh")]
+#[cfg_attr(docsrs, doc(cfg(feature = "ssh")))]
+pub mod ssh;
 // Constant-time helpers. The Valgrind check builds with `--cfg turtl_ctgrind`,
 // which makes the declassification hook reachable from `tests/ctgrind.rs`.
 #[cfg(not(turtl_ctgrind))]

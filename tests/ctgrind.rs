@@ -460,6 +460,36 @@ ecdh_ctgrind!(
     "P-384"
 );
 
+#[cfg(feature = "kdf")]
+#[test]
+#[ignore = "run under valgrind"]
+fn kdf_has_no_secret_dependent_branch_or_index() {
+    use turtl::kdf::{hkdf, hkdf_expand, hmac, verify_hmac, Sha2};
+    // Keys on both sides of the block, where HMAC hashes the key first.
+    let short = [0x42u8; 32];
+    let long = [0x43u8; 200];
+    let message = [0x17u8; 150];
+    for hash in [Sha2::Sha256, Sha2::Sha384, Sha2::Sha512] {
+        let tag = hmac(hash, &short, &message);
+        let kdf = errors(|| {
+            secret(&short);
+            secret(&long);
+            secret(&message);
+            for key in [&short[..], &long[..]] {
+                black_box(hmac(hash, key, &message));
+                black_box(verify_hmac(hash, key, &message, &tag));
+                let okm = hkdf(hash, b"salt", key, b"info", 3 * hash.output_size() + 1).unwrap();
+                black_box(hkdf_expand(hash, &okm, b"more", 40).unwrap());
+                black_box(okm);
+            }
+            public(&short);
+            public(&long);
+            public(&message);
+        });
+        assert_eq!(kdf, 0, "HMAC and HKDF with {hash:?}");
+    }
+}
+
 #[cfg(feature = "aead")]
 #[test]
 #[ignore = "run under valgrind"]
@@ -533,86 +563,107 @@ fn aes_gcm_has_no_secret_dependent_branch_or_index() {
     assert_eq!(gcm, 0, "AES-256-GCM");
 }
 
-#[cfg(feature = "kdf")]
+/// ECDSA P-384 signing: the key, and the nonce derived from it, must not
+/// steer a branch or an index, deterministic or hedged.
+#[cfg(feature = "ecdsa")]
 #[test]
 #[ignore = "run under valgrind"]
-fn kdf_has_no_secret_dependent_branch_or_index() {
-    use turtl::kdf::{hkdf, hkdf_expand, hmac, verify_hmac, Sha2};
-    // Keys on both sides of the block, where HMAC hashes the key first.
-    let short = [0x42u8; 32];
-    let long = [0x43u8; 200];
-    let message = [0x17u8; 150];
-    for hash in [Sha2::Sha256, Sha2::Sha384, Sha2::Sha512] {
-        let tag = hmac(hash, &short, &message);
-        let kdf = errors(|| {
-            secret(&short);
-            secret(&long);
-            secret(&message);
-            for key in [&short[..], &long[..]] {
-                black_box(hmac(hash, key, &message));
-                black_box(verify_hmac(hash, key, &message, &tag));
-                let okm = hkdf(hash, b"salt", key, b"info", 3 * hash.output_size() + 1).unwrap();
-                black_box(hkdf_expand(hash, &okm, b"more", 40).unwrap());
-                black_box(okm);
-            }
-            public(&short);
-            public(&long);
-            public(&message);
+fn ecdsa_p384_has_no_secret_dependent_branch_or_index() {
+    use turtl::ecdsa::p384::SigningKey;
+    let mut scalars = [[0u8; 48]; 3];
+    for (i, b) in scalars[0].iter_mut().enumerate() {
+        *b = (i * 0x11) as u8 & 0x7f;
+    }
+    scalars[1] = [0x3c; 48];
+    scalars[2][47] = 1;
+    for scalar in &scalars {
+        let sign = errors(|| {
+            secret(scalar);
+            let key = SigningKey::from_bytes(scalar).unwrap();
+            black_box(key.sign(b"message"));
+            black_box(key.verifying_key());
+            public(scalar);
         });
-        assert_eq!(kdf, 0, "HMAC and HKDF with {hash:?}");
+        assert_eq!(sign, 0, "ECDSA P-384 signing");
+        let hedged = errors(|| {
+            secret(scalar);
+            let key = SigningKey::from_bytes(scalar).unwrap();
+            let mut rng = <rand::rngs::ChaCha20Rng as rand::SeedableRng>::seed_from_u64(1);
+            black_box(key.sign_with_rng(b"message", &mut rng).unwrap());
+            public(scalar);
+        });
+        assert_eq!(hedged, 0, "ECDSA P-384 hedged signing");
     }
 }
 
-/// HPKE: a whole exchange with the recipient's key material, the sender's
-/// encapsulation randomness and the plaintexts secret, for each KEM, through
-/// key derivation, encapsulation, decapsulation, the key schedule, sealing,
-/// opening (and refusing) and exporting.
-#[cfg(feature = "hpke")]
+#[cfg(feature = "composite")]
 #[test]
 #[ignore = "run under valgrind"]
-fn hpke_has_no_secret_dependent_branch_or_index() {
-    use turtl::hpke::{Aead, Kdf, Kem, PrivateKey, Suite};
-    let mut kems = vec![(Kem::MlKem768, 32), (Kem::MlKem1024, 32)];
-    #[cfg(feature = "xwing")]
-    kems.push((Kem::MlKem768X25519, 64));
-    for (kem, randomness_size) in kems {
-        for (kdf, aead) in [
-            (Kdf::HkdfSha256, Aead::ChaCha20Poly1305),
-            (Kdf::HkdfSha512, Aead::Aes256Gcm),
-        ] {
-            let suite = Suite::new(kem, kdf, aead);
-            let ikm = [0x42u8; 48];
-            let randomness = vec![0x17u8; randomness_size];
-            let message = [0x33u8; 70];
-            let hpke = errors(|| {
-                secret(&ikm);
-                secret(&randomness);
-                secret(&message);
-                let (private_key, public_key) = suite.derive_key_pair(&ikm);
-                // The public key is published.
-                public(&public_key);
-                let (enc, mut sender) = suite
-                    .setup_sender_deterministic(&public_key, b"info", &randomness)
-                    .unwrap();
-                public(&enc);
-                let sealed = sender.seal(b"aad", &message).unwrap();
-                public(&sealed);
-                let mut tampered = sealed.clone();
-                tampered[0] ^= 1;
-                // A receiver from the serialized key, as one loaded from storage.
-                let key = PrivateKey::new(kem, private_key.as_bytes()).unwrap();
-                let mut receiver = suite.setup_receiver(&enc, &key, b"info").unwrap();
-                // Whether a message is refused is public; nothing else about it is.
-                assert!(receiver.open(b"aad", &tampered).is_err());
-                black_box(receiver.open(b"aad", &sealed).unwrap());
-                black_box(receiver.export(b"context", 100).unwrap());
-                black_box(sender.export(b"context", 100).unwrap());
-                public(&ikm);
-                public(&randomness);
-                public(&message);
-            });
-            assert_eq!(hpke, 0, "HPKE {kem:?} {kdf:?} {aead:?}");
-        }
+fn composite_has_no_secret_dependent_branch_or_index() {
+    use turtl::composite::{Algorithm, SigningKey};
+    use turtl::pkcs8::EncodePrivateKey;
+    for a in [Algorithm::MlDsa65EcdsaP384, Algorithm::MlDsa87EcdsaP384] {
+        let ecdsa = turtl::ecdsa::p384::SigningKey::from_bytes(&[0x3c; 48]).unwrap();
+        let raw = SigningKey::from_parts(a, &[0x5a; 32], ecdsa)
+            .unwrap()
+            .to_bytes();
+        // The ML-DSA seed and the P-384 scalar are secret; the DER around the
+        // scalar is structure, as public as the key's length.
+        let mark = |secret_or_public: fn(&[u8])| {
+            secret_or_public(&raw[..32]);
+            secret_or_public(&raw[32 + 7..32 + 7 + 48]);
+        };
+        let read_and_sign = errors(|| {
+            mark(secret);
+            let key = SigningKey::from_bytes(a, &raw).unwrap();
+            black_box(key.sign_deterministic(b"message", b"context").unwrap());
+            let mut rng = <rand::rngs::ChaCha20Rng as rand::SeedableRng>::seed_from_u64(1);
+            black_box(key.sign_with_rng(b"message", b"", &mut rng).unwrap());
+            black_box(key.to_pkcs8_der());
+            mark(public);
+        });
+        assert_eq!(read_and_sign, 0, "{a:?} reading the key and signing");
+    }
+}
+
+#[cfg(feature = "composite-kem")]
+#[test]
+#[ignore = "run under valgrind"]
+fn composite_kem_has_no_secret_dependent_branch_or_index() {
+    use turtl::composite_kem::{Algorithm, PrivateKey};
+    use turtl::pkcs8::EncodePrivateKey;
+    for a in [Algorithm::MlKem768EcdhP384, Algorithm::MlKem1024EcdhP384] {
+        let ecdh = turtl::ecdh::p384::SecretKey::from_bytes(&[0x3c; 48]).unwrap();
+        let raw = PrivateKey::from_parts(a, &[0x5a; 64], ecdh)
+            .unwrap()
+            .to_bytes();
+        // ECPrivateKey: SEQUENCE, version, then the 48-byte OCTET STRING.
+        assert_eq!(raw[64 + 5..64 + 7], [0x04, 48]);
+        let (ciphertext, _) = PrivateKey::from_bytes(a, &raw)
+            .unwrap()
+            .public_key()
+            .encapsulate()
+            .unwrap();
+        let mut tampered = ciphertext.clone();
+        tampered[0] ^= 1;
+        // The ML-KEM seed and the P-384 scalar are secret.
+        let mark = |secret_or_public: fn(&[u8])| {
+            secret_or_public(&raw[..64]);
+            secret_or_public(&raw[64 + 7..64 + 7 + 48]);
+        };
+        let decapsulate = errors(|| {
+            mark(secret);
+            let key = PrivateKey::from_bytes(a, &raw).unwrap();
+            // A tampered ciphertext takes the same path as a good one.
+            for c in [&ciphertext, &tampered] {
+                let ss = key.decapsulate(c).unwrap();
+                public(ss.as_bytes());
+                black_box(ss);
+            }
+            black_box(key.to_pkcs8_der());
+            mark(public);
+        });
+        assert_eq!(decapsulate, 0, "{a:?} reading the key and decapsulating");
     }
 }
 
@@ -814,4 +865,57 @@ fn pkcs8_pem_has_no_secret_dependent_branch_or_index() {
         public(pem.as_bytes());
     });
     assert_eq!(n, 0, "reading PEM");
+}
+
+/// HPKE: a whole exchange with the recipient's key material, the sender's
+/// encapsulation randomness and the plaintexts secret, for each KEM, through
+/// key derivation, encapsulation, decapsulation, the key schedule, sealing,
+/// opening (and refusing) and exporting.
+#[cfg(feature = "hpke")]
+#[test]
+#[ignore = "run under valgrind"]
+fn hpke_has_no_secret_dependent_branch_or_index() {
+    use turtl::hpke::{Aead, Kdf, Kem, PrivateKey, Suite};
+    let mut kems = vec![(Kem::MlKem768, 32), (Kem::MlKem1024, 32)];
+    #[cfg(feature = "xwing")]
+    kems.push((Kem::MlKem768X25519, 64));
+    for (kem, randomness_size) in kems {
+        for (kdf, aead) in [
+            (Kdf::HkdfSha256, Aead::ChaCha20Poly1305),
+            (Kdf::HkdfSha512, Aead::Aes256Gcm),
+        ] {
+            let suite = Suite::new(kem, kdf, aead);
+            let ikm = [0x42u8; 48];
+            let randomness = vec![0x17u8; randomness_size];
+            let message = [0x33u8; 70];
+            let hpke = errors(|| {
+                secret(&ikm);
+                secret(&randomness);
+                secret(&message);
+                let (private_key, public_key) = suite.derive_key_pair(&ikm);
+                // The public key is published.
+                public(&public_key);
+                let (enc, mut sender) = suite
+                    .setup_sender_deterministic(&public_key, b"info", &randomness)
+                    .unwrap();
+                public(&enc);
+                let sealed = sender.seal(b"aad", &message).unwrap();
+                public(&sealed);
+                let mut tampered = sealed.clone();
+                tampered[0] ^= 1;
+                // A receiver from the serialized key, as one loaded from storage.
+                let key = PrivateKey::new(kem, private_key.as_bytes()).unwrap();
+                let mut receiver = suite.setup_receiver(&enc, &key, b"info").unwrap();
+                // Whether a message is refused is public; nothing else about it is.
+                assert!(receiver.open(b"aad", &tampered).is_err());
+                black_box(receiver.open(b"aad", &sealed).unwrap());
+                black_box(receiver.export(b"context", 100).unwrap());
+                black_box(sender.export(b"context", 100).unwrap());
+                public(&ikm);
+                public(&randomness);
+                public(&message);
+            });
+            assert_eq!(hpke, 0, "HPKE {kem:?} {kdf:?} {aead:?}");
+        }
+    }
 }

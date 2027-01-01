@@ -9,7 +9,7 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
-turtl = { path = "..", features = ["pkcs8", "ecdh", "xwing", "aead", "kdf", "hpke"] }
+turtl = { path = "..", features = ["pkcs8", "ecdh", "ecdsa", "ssh", "xwing", "composite", "composite-kem", "aead", "kdf", "hpke"] }
 # The reference for the pkcs8 target.
 pkcs8 = { version = "0.11.0", features = ["alloc", "pem"] }
 fips203 = "0.4"
@@ -19,7 +19,7 @@ fips205 = "0.5.0"
 rand_chacha_06 = { package = "rand_chacha", version = "0.3" }
 # RustCrypto's P-256 and P-384, the references for fuzz_targets/ecdh.rs.
 rustcrypto_p256 = { package = "p256", version = "0.14", default-features = false, features = ["arithmetic", "ecdh"] }
-rustcrypto_p384 = { package = "p384", version = "0.14", default-features = false, features = ["arithmetic", "ecdh"] }
+rustcrypto_p384 = { package = "p384", version = "0.14", default-features = false, features = ["arithmetic", "ecdh", "ecdsa", "pkcs8"] }
 x25519-dalek = { version = "3.0.0", default-features = false }
 # References for the hash target; sha3 and x25519-dalek also make up the xwing
 # target's reference (tests/support/xwing_oracle.rs).
@@ -127,6 +127,34 @@ bench = false
 [[bin]]
 name = "lms"
 path = "fuzz_targets/lms.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ecdsa"
+path = "fuzz_targets/ecdsa.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ssh"
+path = "fuzz_targets/ssh.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "composite"
+path = "fuzz_targets/composite.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "composite_kem"
+path = "fuzz_targets/composite_kem.rs"
 test = false
 doc = false
 bench = false
