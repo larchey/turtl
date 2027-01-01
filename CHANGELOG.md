@@ -8,6 +8,14 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Added
 
+- `aead`: ChaCha20-Poly1305 (RFC 8439) and XChaCha20-Poly1305 (draft-irtf-cfrg-xchacha-03)
+  authenticated encryption, behind the new off-by-default `aead` feature, for the data a KEM's
+  shared secret protects. Written in turtl with no new dependency: no table lookups and no
+  branches on the key, the plaintext or the Poly1305 key, the tag compared in constant time, and
+  nothing decrypted unless the tag matches. Checked against RFC 8439's and the draft's vectors,
+  Wycheproof's 622 cases for the two (the 18 with other nonce sizes cannot be expressed), and
+  RustCrypto's `chacha20poly1305`; under Valgrind; and by a new fuzz target, `aead`. A new error,
+  `Error::MessageTooLong`, is returned for a plaintext longer than 2^38 - 64 bytes.
 - `lms`: LMS and HSS signature verification (RFC 8554, NIST SP 800-208), for every parameter set:
   SHA-256, SHA-256/192, SHAKE256/256 and SHAKE256/192, tree heights 5 to 25 and one-time widths
   1 to 8, in the HSS format and as single LMS keys. Verify only. Written in turtl on its own

@@ -56,6 +56,7 @@ pub enum Error {
     /// # When This Occurs
     /// - When deserializing a ciphertext with incorrect byte length
     /// - When validating a ciphertext that fails structural checks
+    /// - When an authenticated-encryption tag does not match (`aead`)
     InvalidCiphertext,
 
     /// Invalid signature provided.
@@ -111,6 +112,14 @@ pub enum Error {
     ///   length and range checks made when keys, ciphertexts and signatures
     ///   are constructed make this unreachable in practice.
     InvalidEncoding,
+
+    /// A message is too long for the cipher.
+    ///
+    /// # When This Occurs
+    /// - When encrypting more than `aead::MAX_PLAINTEXT_SIZE` bytes (2^38 - 64)
+    ///   with ChaCha20-Poly1305 or XChaCha20-Poly1305, which is as far as their
+    ///   32-bit block counter goes
+    MessageTooLong,
 }
 
 impl fmt::Display for Error {
@@ -125,6 +134,7 @@ impl fmt::Display for Error {
             Self::InvalidParameterSet => write!(f, "invalid parameter set"),
             Self::HashTooWeak => write!(f, "pre-hash function too weak for the parameter set"),
             Self::InvalidEncoding => write!(f, "malformed encoding"),
+            Self::MessageTooLong => write!(f, "message too long for the cipher"),
         }
     }
 }

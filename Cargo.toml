@@ -39,6 +39,8 @@ ecdh = []
 xwing = []
 # PKCS #8 and SubjectPublicKeyInfo key encodings (RFC 9881, 9909 and 9935).
 pkcs8 = []
+# ChaCha20-Poly1305 (RFC 8439) and XChaCha20-Poly1305 authenticated encryption, written in turtl.
+aead = []
 
 [dev-dependencies]
 criterion = "0.5"
@@ -63,6 +65,8 @@ sha2 = "0.11.3"
 sha3 = "0.10.9"
 # An independent PKCS #8 implementation, to check turtl's encodings against.
 pkcs8 = { version = "0.11.0", features = ["alloc", "pem"] }
+# RustCrypto's ChaCha20-Poly1305 and XChaCha20-Poly1305, to check turtl's against.
+chacha20poly1305 = "0.10.1"
 
 # SLH-DSA makes millions of hash calls, so its tests take a very long time
 # unoptimized. Optimize the dependencies fully and turtl lightly: debug

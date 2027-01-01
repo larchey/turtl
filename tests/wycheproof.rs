@@ -328,3 +328,57 @@ fn x25519_ecdh() {
     println!("x25519_test.json: {ran} run");
     assert_eq!(ran, file["numberOfTests"].as_u64().unwrap());
 }
+
+/// ChaCha20-Poly1305 and XChaCha20-Poly1305: every valid case must encrypt
+/// to the listed ciphertext and tag and decrypt back, and every invalid one
+/// (changed tags, edge-case Poly1305 keys and ciphertexts) must be refused.
+/// Nonces of other sizes are not expressible: the API takes fixed-size arrays.
+#[cfg(feature = "aead")]
+fn aead_case<const N: usize>(
+    t: &Value,
+    encrypt: impl Fn(&[u8; 32], &[u8; N], &[u8], &[u8]) -> Result<Vec<u8>>,
+    decrypt: impl Fn(&[u8; 32], &[u8; N], &[u8], &[u8]) -> Result<Vec<u8>>,
+) -> Option<bool> {
+    let key: [u8; 32] = bytes(t, "key").try_into().unwrap();
+    let nonce: [u8; N] = bytes(t, "iv").try_into().ok()?;
+    let (aad, msg) = (bytes(t, "aad"), bytes(t, "msg"));
+    let mut sealed = bytes(t, "ct");
+    sealed.extend(bytes(t, "tag"));
+    let opened = decrypt(&key, &nonce, &aad, &sealed);
+    Some(match t["result"].as_str().unwrap() {
+        "valid" => {
+            opened.as_deref() == Ok(&msg[..])
+                && encrypt(&key, &nonce, &aad, &msg).as_deref() == Ok(&sealed[..])
+        }
+        _ => opened.is_ok(),
+    })
+}
+
+#[cfg(feature = "aead")]
+#[test]
+#[ignore = "needs the Wycheproof vectors"]
+fn chacha20_poly1305() {
+    use turtl::aead::{ChaCha20Poly1305, XChaCha20Poly1305};
+    run("chacha20_poly1305_test.json", |_, t| {
+        aead_case::<12>(
+            t,
+            |k, n, a, m| ChaCha20Poly1305::new(k).encrypt(n, a, m),
+            |k, n, a, c| {
+                ChaCha20Poly1305::new(k)
+                    .decrypt(n, a, c)
+                    .map(|p| p.to_vec())
+            },
+        )
+    });
+    run("xchacha20_poly1305_test.json", |_, t| {
+        aead_case::<24>(
+            t,
+            |k, n, a, m| XChaCha20Poly1305::new(k).encrypt(n, a, m),
+            |k, n, a, c| {
+                XChaCha20Poly1305::new(k)
+                    .decrypt(n, a, c)
+                    .map(|p| p.to_vec())
+            },
+        )
+    });
+}

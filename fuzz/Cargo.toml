@@ -9,7 +9,7 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
-turtl = { path = "..", features = ["pkcs8", "ecdh", "xwing"] }
+turtl = { path = "..", features = ["pkcs8", "ecdh", "xwing", "aead"] }
 # The reference for the pkcs8 target.
 pkcs8 = { version = "0.11.0", features = ["alloc", "pem"] }
 fips203 = "0.4"
@@ -25,6 +25,8 @@ x25519-dalek = { version = "3.0.0", default-features = false }
 # target's reference (tests/support/xwing_oracle.rs).
 sha2 = "0.11.3"
 sha3 = "0.10.9"
+# The reference for the aead target.
+chacha20poly1305 = "0.10.1"
 
 # Not part of the parent workspace.
 [workspace]
@@ -120,6 +122,13 @@ bench = false
 [[bin]]
 name = "lms"
 path = "fuzz_targets/lms.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "aead"
+path = "fuzz_targets/aead.rs"
 test = false
 doc = false
 bench = false

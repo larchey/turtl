@@ -19,6 +19,8 @@
 //!   feature. They are not post-quantum safe on their own
 //! * PKCS #8 and SubjectPublicKeyInfo key encodings, DER and PEM (RFC 9935, 9881, 9909),
 //!   behind the `pkcs8` feature
+//! * ChaCha20-Poly1305 (RFC 8439) and XChaCha20-Poly1305 authenticated encryption, to
+//!   encrypt under a KEM's shared secret, behind the `aead` feature
 //! * FIPS 203/204/205 conformance is cross-checked against reference implementations:
 //!   interoperability and byte-for-byte keygen KATs pass for every parameter set
 //! * ML-DSA with external mu (FIPS 204 Section 6.2): hash a large message as a stream with
@@ -83,6 +85,9 @@ extern crate alloc;
 extern crate std;
 
 // Public modules
+#[cfg(feature = "aead")]
+#[cfg_attr(docsrs, doc(cfg(feature = "aead")))]
+pub mod aead;
 pub mod dsa;
 mod ecc;
 pub mod error;

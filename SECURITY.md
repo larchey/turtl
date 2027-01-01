@@ -43,6 +43,11 @@ turtl is checked against the `fips203`, `fips204` and `fips205` reference implem
   twist, low-order and non-canonical cases too); and agreement with `x25519-dalek` on random inputs
   and on edge-case scalars and u-coordinates (around p and 2^255, the points of small order). X-Wing
   also passes its draft's vectors on top of it.
+- **ChaCha20-Poly1305 and XChaCha20-Poly1305** (`src/aead.rs`, `tests/aead.rs`,
+  `tests/wycheproof.rs`): every vector of RFC 8439's Appendix A (block function, encryption,
+  Poly1305 with its edge cases, key generation, AEAD) and the XChaCha draft's; Wycheproof's 622
+  cases with 12- and 24-byte nonces, among them changed tags and edge-case Poly1305 keys and sums;
+  and RustCrypto's `chacha20poly1305` on lengths around every block boundary.
 - **RFC 10024 hybrids** (`tests/hybrid.rs`, `interop/`): in both roles against independent
   implementations (`fips203`, `x25519-dalek`, RustCrypto's `p256` and `p384`), with the wire layout
   written out from the RFC; every required check (ML-KEM key check, point validation, all-zero
@@ -123,7 +128,8 @@ every change and daily, and checks packaging with `--locked`.
   (`common/reduce.rs`). There is no hardware divide on secrets.
 - Branch-free on secret data: the NTT, polynomial arithmetic, ML-KEM Compress and message
   encoding, implicit-rejection selection, ML-DSA `Decompose`, `Power2Round`, `MakeHint` and
-  infinity norms.
+  infinity norms, and ChaCha20 and Poly1305 (additions, rotations, XORs and 32x32-bit
+  multiplications; Poly1305's final reduction selects with a mask).
 - P-256, P-384 and X25519 share one field implementation (`src/ecc/`), generic over the field
   size. X25519 is the RFC 7748 Montgomery ladder, with masked swaps. Field arithmetic is branch-free Montgomery arithmetic on 64-bit limbs; carries and
   borrows become masks. Scalar multiplication is a fixed 4-bit window with the complete
@@ -137,8 +143,9 @@ every change and daily, and checks packaging with `--locked`.
   different secrets.
 - `tests/ctgrind.rs` runs key generation, key loading, encapsulation and decapsulation under Valgrind with the secrets
   marked as undefined, and the same for ML-DSA (signing a message and signing external mu) and SLH-DSA, X-Wing, the three RFC 10024 hybrids (with every secret drawn from a generator whose output is
-  marked), P-256, P-384 and X25519 public keys and ECDH, and PKCS #8 key
-  import. CI fails if the compiled code has a branch or a
+  marked), P-256, P-384 and X25519 public keys and ECDH, PKCS #8 key
+  import, and ChaCha20-Poly1305 and XChaCha20-Poly1305 with the key and the plaintext marked
+  (encrypting, decrypting, and refusing a changed message). CI fails if the compiled code has a branch or a
   memory index that depends on them, on x86-64 at four optimization levels and on 64-bit ARM at two.
   Values that the algorithms reveal are marked in the source with `declassify`.
 

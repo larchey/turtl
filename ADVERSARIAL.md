@@ -43,6 +43,11 @@ point and compute the same shared secret. It also checks X25519 against `x25519-
 public key and shared secret for any scalar and u-coordinate, with turtl refusing exactly the
 all-zero results.
 
+`fuzz/fuzz_targets/aead.rs` checks ChaCha20-Poly1305 and XChaCha20-Poly1305 against RustCrypto's
+`chacha20poly1305` on an arbitrary key, nonce, additional data and message: both must encrypt alike,
+agree on whether the message read as a sealed ciphertext opens and to what, and refuse the sealed
+message with one bit flipped.
+
 `fuzz/fuzz_targets/lms.rs` feeds LMS and HSS verification raw signatures, and sparse edits of the
 genuine signatures, keys and messages in `tests/data/lms.txt`. There is no Rust reference to
 compare with, so the oracle is that nothing panics and only the genuine input verifies.
