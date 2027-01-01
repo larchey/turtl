@@ -244,6 +244,21 @@ fn key_rules() {
         Error::InvalidPrivateKey
     );
     assert!(PrivateKey::from_bytes(a, &[&case.dk[..], &[0]].concat()).is_err());
+    // An ECPrivateKey that leaves out the curve, which the draft requires.
+    let unnamed = {
+        let ec = &case.dk[64..];
+        assert_eq!(ec[7 + 48..7 + 48 + 2], [0xa0, 7]);
+        let mut body = ec[2..7 + 48].to_vec();
+        body.extend_from_slice(&ec[7 + 48 + 9..]);
+        let mut out = case.dk[..64].to_vec();
+        out.extend_from_slice(&[0x30, body.len() as u8]);
+        out.extend_from_slice(&body);
+        out
+    };
+    assert_eq!(
+        PrivateKey::from_bytes(a, &unnamed).unwrap_err(),
+        Error::InvalidPrivateKey
+    );
 
     // Another OID.
     let mut der = case.dk_pkcs8.clone();
