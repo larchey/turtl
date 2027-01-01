@@ -1,4 +1,5 @@
-//! Authenticated encryption: ChaCha20-Poly1305 and XChaCha20-Poly1305.
+//! Authenticated encryption: ChaCha20-Poly1305, XChaCha20-Poly1305 and
+//! AES-256-GCM.
 //!
 //! [`ChaCha20Poly1305`] is the AEAD of [RFC 8439], with a 12-byte nonce.
 //! [`XChaCha20Poly1305`] is the same cipher with a 24-byte nonce, from
@@ -10,8 +11,14 @@
 //! what the post-quantum KEMs in turtl are for, encrypting under the shared
 //! secret they agree on. They sit behind the off-by-default `aead` feature.
 //!
+//! [`Aes256Gcm`] is AES-256 in Galois/Counter Mode ([NIST SP 800-38D]), with a
+//! 12-byte nonce, for protocols and formats that call for it (TLS, SSH, CMS,
+//! encrypted PKCS#8 files). Where there is a choice, prefer
+//! [`XChaCha20Poly1305`]: its nonce can be random.
+//!
 //! [RFC 8439]: https://www.rfc-editor.org/rfc/rfc8439
 //! [draft-irtf-cfrg-xchacha-03]: https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-xchacha-03
+//! [NIST SP 800-38D]: https://csrc.nist.gov/pubs/sp/800/38/d/final
 //!
 //! ```
 //! use turtl::aead::XChaCha20Poly1305;
@@ -43,17 +50,27 @@
 //!   reveals the XOR of the plaintexts and lets an attacker forge messages.
 //!   With [`ChaCha20Poly1305`] use a counter, or random nonces for no more
 //!   than about 2^32 messages per key; with [`XChaCha20Poly1305`] random nonces
-//!   are safe for any practical number of messages.
+//!   are safe for any practical number of messages. [`Aes256Gcm`] is like
+//!   [`ChaCha20Poly1305`] here (SP 800-38D Section 8.3).
 //! - ChaCha20 and Poly1305 here use only additions, rotations, XORs and
 //!   multiplications, with no table lookups and no branches on the key, the
-//!   plaintext or the one-time Poly1305 key; `tests/ctgrind.rs` checks this
-//!   under Valgrind. The tag is compared in constant time.
+//!   plaintext or the one-time Poly1305 key. AES is bitsliced (its S-box is a
+//!   Boolean circuit, not a table) and GHASH multiplies without tables or
+//!   branches; `tests/ctgrind.rs` checks all three ciphers under Valgrind. The
+//!   tag is compared in constant time.
 //! - Decryption checks the tag before it decrypts anything, and on failure
 //!   returns `Error::InvalidCiphertext` and leaves the buffer unchanged.
-//! - A plaintext may be at most [`MAX_PLAINTEXT_SIZE`] bytes, the 2^32 - 1
-//!   blocks the 32-bit block counter allows.
-//! - The key, the subkey, the one-time Poly1305 key and the keystream are
-//!   zeroized when dropped.
+//! - Each cipher's `MAX_PLAINTEXT_SIZE` is as far as its 32-bit block
+//!   counter goes: 2^32 - 1 blocks of 64 bytes for ChaCha20, 2^32 - 2 blocks
+//!   of 16 for GCM.
+//! - Only full 16-byte tags are made or accepted, and [`Aes256Gcm`] only
+//!   12-byte nonces: SP 800-38D allows shorter tags and other nonce lengths,
+//!   but both weaken it.
+//! - The keys, the subkey, the one-time Poly1305 key, the expanded AES key,
+//!   the GHASH key and the keystream are zeroized when dropped.
+
+mod aes;
+mod ghash;
 
 use crate::security::constant_time::ct_eq;
 use crate::security::declassify::declassify;
@@ -70,8 +87,9 @@ pub const KEY_SIZE: usize = 32;
 /// The size of the authentication tag, in bytes.
 pub const TAG_SIZE: usize = 16;
 
-/// The longest plaintext, in bytes: 2^32 - 1 blocks of 64 (RFC 8439 Section 2.8).
-pub const MAX_PLAINTEXT_SIZE: u64 = ((1 << 32) - 1) * 64;
+/// The longest ChaCha20 plaintext, in bytes: 2^32 - 1 blocks of 64 (RFC 8439
+/// Section 2.8).
+const CHACHA_MAX_PLAINTEXT_SIZE: u64 = ((1 << 32) - 1) * 64;
 
 /// ChaCha20-Poly1305 (RFC 8439), with a 12-byte nonce.
 ///
@@ -118,6 +136,10 @@ impl ChaCha20Poly1305 {
     /// The size of a nonce, in bytes.
     pub const NONCE_SIZE: usize = 12;
 
+    /// The longest plaintext, in bytes: 2^32 - 1 blocks of 64 (RFC 8439
+    /// Section 2.8).
+    pub const MAX_PLAINTEXT_SIZE: u64 = CHACHA_MAX_PLAINTEXT_SIZE;
+
     /// A cipher with the 32-byte `key`.
     pub fn new(key: &[u8; KEY_SIZE]) -> Self {
         Self {
@@ -131,7 +153,7 @@ impl ChaCha20Poly1305 {
     /// # Errors
     ///
     /// `Error::MessageTooLong` if `plaintext` is longer than
-    /// [`MAX_PLAINTEXT_SIZE`].
+    /// [`MAX_PLAINTEXT_SIZE`](Self::MAX_PLAINTEXT_SIZE).
     pub fn encrypt(&self, nonce: &[u8; 12], aad: &[u8], plaintext: &[u8]) -> Result<Vec<u8>> {
         encrypt(&self.key, nonce, aad, plaintext)
     }
@@ -186,6 +208,10 @@ impl XChaCha20Poly1305 {
     /// The size of a nonce, in bytes.
     pub const NONCE_SIZE: usize = 24;
 
+    /// The longest plaintext, in bytes: 2^32 - 1 blocks of 64 (RFC 8439
+    /// Section 2.8).
+    pub const MAX_PLAINTEXT_SIZE: u64 = CHACHA_MAX_PLAINTEXT_SIZE;
+
     /// A cipher with the 32-byte `key`.
     pub fn new(key: &[u8; KEY_SIZE]) -> Self {
         Self {
@@ -222,7 +248,7 @@ impl XChaCha20Poly1305 {
     /// # Errors
     ///
     /// `Error::MessageTooLong` if `plaintext` is longer than
-    /// [`MAX_PLAINTEXT_SIZE`].
+    /// [`MAX_PLAINTEXT_SIZE`](Self::MAX_PLAINTEXT_SIZE).
     pub fn encrypt(&self, nonce: &[u8; 24], aad: &[u8], plaintext: &[u8]) -> Result<Vec<u8>> {
         let (key, nonce) = xchacha_subkey(&self.key, nonce);
         encrypt(&key, &nonce, aad, plaintext)
@@ -277,6 +303,183 @@ impl XChaCha20Poly1305 {
     }
 }
 
+/// AES-256-GCM (NIST SP 800-38D), with a 12-byte nonce and a 16-byte tag.
+///
+/// ```
+/// use turtl::aead::Aes256Gcm;
+///
+/// # fn main() -> turtl::Result<()> {
+/// let cipher = Aes256Gcm::new(&[0x42; 32]);
+/// // A nonce must never repeat under one key: here, a message counter.
+/// let mut nonce = [0u8; 12];
+/// nonce[4..].copy_from_slice(&7u64.to_be_bytes());
+/// let sealed = cipher.encrypt(&nonce, b"header", b"hello")?;
+/// assert_eq!(&cipher.decrypt(&nonce, b"header", &sealed)?[..], b"hello");
+/// # Ok(())
+/// # }
+/// ```
+#[derive(Clone)]
+pub struct Aes256Gcm {
+    aes: aes::Aes256,
+    /// GHASH with the hash key `H = AES(0^128)`, nothing yet fed.
+    ghash: ghash::Ghash,
+}
+
+impl fmt::Debug for Aes256Gcm {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Aes256Gcm { .. }")
+    }
+}
+
+impl Aes256Gcm {
+    /// The size of a nonce, in bytes.
+    pub const NONCE_SIZE: usize = 12;
+
+    /// The longest plaintext, in bytes: 2^32 - 2 blocks of 16 (SP 800-38D
+    /// Section 5.2.1.1, 2^39 - 256 bits).
+    pub const MAX_PLAINTEXT_SIZE: u64 = ((1 << 32) - 2) * 16;
+
+    /// A cipher with the 32-byte `key`.
+    pub fn new(key: &[u8; KEY_SIZE]) -> Self {
+        let aes = aes::Aes256::new(key);
+        let mut h = Zeroizing::new([0u8; 16]);
+        aes.encrypt(&mut h);
+        Self {
+            ghash: ghash::Ghash::new(&h),
+            aes,
+        }
+    }
+
+    /// `plaintext` encrypted, followed by the 16-byte tag that authenticates it
+    /// and `aad`, additional data that is authenticated but not encrypted.
+    ///
+    /// # Errors
+    ///
+    /// `Error::MessageTooLong` if `plaintext` is longer than
+    /// [`MAX_PLAINTEXT_SIZE`](Self::MAX_PLAINTEXT_SIZE).
+    pub fn encrypt(&self, nonce: &[u8; 12], aad: &[u8], plaintext: &[u8]) -> Result<Vec<u8>> {
+        gcm_check_length(plaintext.len(), Error::MessageTooLong)?;
+        let mut out = Vec::with_capacity(plaintext.len() + TAG_SIZE);
+        out.extend_from_slice(plaintext);
+        let tag = self.encrypt_in_place(nonce, aad, &mut out)?;
+        out.extend_from_slice(&tag);
+        Ok(out)
+    }
+
+    /// The plaintext of `ciphertext`, the output of [`encrypt`](Self::encrypt)
+    /// with the same nonce and `aad`.
+    ///
+    /// # Errors
+    ///
+    /// `Error::InvalidCiphertext` if the tag does not match: the ciphertext,
+    /// the nonce, `aad` or the key differs from those it was made with.
+    pub fn decrypt(
+        &self,
+        nonce: &[u8; 12],
+        aad: &[u8],
+        ciphertext: &[u8],
+    ) -> Result<Zeroizing<Vec<u8>>> {
+        let Some(split) = ciphertext.len().checked_sub(TAG_SIZE) else {
+            return Err(Error::InvalidCiphertext);
+        };
+        let (ciphertext, tag) = ciphertext.split_at(split);
+        let mut out = Zeroizing::new(ciphertext.to_vec());
+        self.decrypt_in_place(nonce, aad, &mut out, tag.try_into().unwrap())?;
+        Ok(out)
+    }
+
+    /// Encrypts `buffer` in place and returns the tag.
+    ///
+    /// # Errors
+    ///
+    /// As [`encrypt`](Self::encrypt); on error `buffer` is unchanged.
+    pub fn encrypt_in_place(
+        &self,
+        nonce: &[u8; 12],
+        aad: &[u8],
+        buffer: &mut [u8],
+    ) -> Result<[u8; TAG_SIZE]> {
+        gcm_check_length(buffer.len(), Error::MessageTooLong)?;
+        self.ctr(nonce, buffer);
+        Ok(self.tag(nonce, aad, buffer))
+    }
+
+    /// Decrypts `buffer` in place if `tag` authenticates it.
+    ///
+    /// # Errors
+    ///
+    /// As [`decrypt`](Self::decrypt); on error `buffer` is unchanged.
+    pub fn decrypt_in_place(
+        &self,
+        nonce: &[u8; 12],
+        aad: &[u8],
+        buffer: &mut [u8],
+        tag: &[u8; TAG_SIZE],
+    ) -> Result<()> {
+        gcm_check_length(buffer.len(), Error::InvalidCiphertext)?;
+        let expected = self.tag(nonce, aad, buffer);
+        // Whether the tag matches is public: it decides whether the message is
+        // accepted. Nothing about the expected tag is revealed beyond that.
+        if !declassify(ct_eq(&expected, tag)) {
+            return Err(Error::InvalidCiphertext);
+        }
+        self.ctr(nonce, buffer);
+        Ok(())
+    }
+
+    /// The counter block `nonce || counter` (SP 800-38D Section 7.1: `J0` is
+    /// counter 1, and the plaintext starts at counter 2).
+    fn counter_block(nonce: &[u8; 12], counter: u32) -> [u8; 16] {
+        let mut block = [0u8; 16];
+        block[..12].copy_from_slice(nonce);
+        block[12..].copy_from_slice(&counter.to_be_bytes());
+        block
+    }
+
+    /// GCTR from counter 2: XORs the keystream into `buffer`, four blocks of
+    /// keystream at a time.
+    fn ctr(&self, nonce: &[u8; 12], buffer: &mut [u8]) {
+        let mut keystream = Zeroizing::new([[0u8; 16]; 4]);
+        let mut counter = 2u32;
+        for chunk in buffer.chunks_mut(64) {
+            for block in keystream.iter_mut() {
+                *block = Self::counter_block(nonce, counter);
+                counter = counter.wrapping_add(1);
+            }
+            self.aes.encrypt4(&mut keystream);
+            for (b, k) in chunk.iter_mut().zip(keystream.as_flattened()) {
+                *b ^= k;
+            }
+        }
+    }
+
+    /// The tag: `GHASH(A || C || lengths) xor AES(J0)` (Section 7.1 steps 5-6).
+    fn tag(&self, nonce: &[u8; 12], aad: &[u8], ciphertext: &[u8]) -> [u8; 16] {
+        let mut ghash = self.ghash.clone();
+        ghash.update_padded(aad);
+        ghash.update_padded(ciphertext);
+        let mut lengths = [0u8; 16];
+        lengths[..8].copy_from_slice(&(aad.len() as u64 * 8).to_be_bytes());
+        lengths[8..].copy_from_slice(&(ciphertext.len() as u64 * 8).to_be_bytes());
+        ghash.block(&lengths);
+        let mut tag = ghash.finish();
+        let mut j0 = Self::counter_block(nonce, 1);
+        self.aes.encrypt(&mut j0);
+        for (t, k) in tag.iter_mut().zip(&j0) {
+            *t ^= k;
+        }
+        j0.zeroize();
+        tag
+    }
+}
+
+fn gcm_check_length(len: usize, error: Error) -> Result<()> {
+    if len as u64 > Aes256Gcm::MAX_PLAINTEXT_SIZE {
+        return Err(error);
+    }
+    Ok(())
+}
+
 // The AEAD construction of RFC 8439 Section 2.8.
 
 fn encrypt(key: &[u8; 32], nonce: &[u8; 12], aad: &[u8], plaintext: &[u8]) -> Result<Vec<u8>> {
@@ -304,7 +507,7 @@ fn decrypt(
 }
 
 fn check_length(len: usize, error: Error) -> Result<()> {
-    if len as u64 > MAX_PLAINTEXT_SIZE {
+    if len as u64 > CHACHA_MAX_PLAINTEXT_SIZE {
         return Err(error);
     }
     Ok(())
@@ -750,6 +953,7 @@ mod tests {
     #[test]
     #[cfg(target_pointer_width = "64")]
     fn length_limit() {
+        const MAX_PLAINTEXT_SIZE: u64 = ChaCha20Poly1305::MAX_PLAINTEXT_SIZE;
         assert_eq!(MAX_PLAINTEXT_SIZE, (1 << 38) - 64);
         assert!(check_length(MAX_PLAINTEXT_SIZE as usize, Error::MessageTooLong).is_ok());
         assert_eq!(

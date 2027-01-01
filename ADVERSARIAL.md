@@ -48,6 +48,8 @@ all-zero results.
 agree on whether the message read as a sealed ciphertext opens and to what, and refuse the sealed
 message with one bit flipped.
 
+`fuzz/fuzz_targets/aes_gcm.rs` checks AES-256-GCM against RustCrypto's `aes-gcm` in the same way.
+
 `fuzz/fuzz_targets/lms.rs` feeds LMS and HSS verification raw signatures, and sparse edits of the
 genuine signatures, keys and messages in `tests/data/lms.txt`. There is no Rust reference to
 compare with, so the oracle is that nothing panics and only the genuine input verifies.

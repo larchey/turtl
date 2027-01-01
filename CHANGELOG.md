@@ -15,7 +15,16 @@ All notable changes to this project are documented in this file. The format foll
   nothing decrypted unless the tag matches. Checked against RFC 8439's and the draft's vectors,
   Wycheproof's 622 cases for the two (the 18 with other nonce sizes cannot be expressed), and
   RustCrypto's `chacha20poly1305`; under Valgrind; and by a new fuzz target, `aead`. A new error,
-  `Error::MessageTooLong`, is returned for a plaintext longer than 2^38 - 64 bytes.
+  `Error::MessageTooLong`, is returned for a plaintext longer than the cipher's
+  `MAX_PLAINTEXT_SIZE`.
+- `aead`: AES-256-GCM (NIST SP 800-38D), `aead::Aes256Gcm`, with 12-byte nonces and 16-byte tags,
+  for protocols and file formats that call for it. Written in turtl with no new dependency: AES is
+  bitsliced, its S-box the Boyar–Peralta circuit rather than a table, and GHASH multiplies with
+  masked integer products rather than tables, so neither branches nor indexes memory on the key or
+  the data. Only AES-256: a 128-bit key keeps 64 bits against Grover's algorithm. Checked against
+  FIPS 197's AES-256 vector, every S-box value, a bit-by-bit GHASH, NIST's 750 CAVP cases for
+  AES-256 with a 96-bit IV and a 128-bit tag (191 of which must be refused), Wycheproof's 66 such
+  cases and RustCrypto's `aes-gcm`; under Valgrind; and by a new fuzz target, `aes_gcm`.
 - `lms`: LMS and HSS signature verification (RFC 8554, NIST SP 800-208), for every parameter set:
   SHA-256, SHA-256/192, SHAKE256/256 and SHAKE256/192, tree heights 5 to 25 and one-time widths
   1 to 8, in the HSS format and as single LMS keys. Verify only. Written in turtl on its own

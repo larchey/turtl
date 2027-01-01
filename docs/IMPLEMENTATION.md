@@ -167,6 +167,26 @@ time; it fails rather than panics on any malformed input.
 matches, so a refused buffer is left unchanged. The length check keeps the 32-bit block counter
 from wrapping: 2^32 - 1 blocks of 64 bytes at most.
 
+## AES-256-GCM (FIPS 197, NIST SP 800-38D)
+
+| Specification                          | Code                                                   |
+|----------------------------------------|--------------------------------------------------------|
+| FIPS 197 §5.1 Cipher                   | `aead/aes.rs::Aes256::encrypt4`                        |
+| §5.1.1 SubBytes                        | `sbox` (Boyar–Peralta circuit, 64 bytes at once)       |
+| §5.1.2 ShiftRows, §5.1.3 MixColumns    | `shift_rows`, `mix_columns` (bitsliced)                |
+| §5.2 KeyExpansion                      | `Aes256::new`, `sub_word`                              |
+| SP 800-38D §6.3 multiplication, §6.4   | `aead/ghash.rs::Ghash::block`, `bmul64`                |
+| §6.5 GCTR                              | `aead.rs::Aes256Gcm::ctr` (counter from 2)             |
+| §7.1 GCM-AE, §7.2 GCM-AD               | `Aes256Gcm::encrypt_in_place`, `decrypt_in_place`, `tag` |
+
+The layout is BearSSL's `aes_ct64`: four blocks are spread over eight 64-bit words by `ortho`,
+one bit of every byte per word, so the S-box is a fixed sequence of 32 ANDs and 83 XORs and the
+round functions are shifts and rotations. The round keys are kept expanded in that layout. Only
+96-bit nonces are taken, so `J0` is the nonce followed by the counter 1 and the plaintext starts
+at counter 2; the length check keeps that 32-bit counter from wrapping (2^32 - 2 blocks).
+`decrypt_in_place` computes the tag over the ciphertext, compares it with `ct_eq` and decrypts
+only if it matches.
+
 ## Self-tests
 
 `self_test.rs` runs known-answer tests of SHA-256, SHA-512, SHA3-256, SHAKE256, ML-KEM-1024,

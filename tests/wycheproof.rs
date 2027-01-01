@@ -329,17 +329,18 @@ fn x25519_ecdh() {
     assert_eq!(ran, file["numberOfTests"].as_u64().unwrap());
 }
 
-/// ChaCha20-Poly1305 and XChaCha20-Poly1305: every valid case must encrypt
+/// ChaCha20-Poly1305, XChaCha20-Poly1305 and AES-256-GCM: every valid case must encrypt
 /// to the listed ciphertext and tag and decrypt back, and every invalid one
 /// (changed tags, edge-case Poly1305 keys and ciphertexts) must be refused.
-/// Nonces of other sizes are not expressible: the API takes fixed-size arrays.
+/// Keys and nonces of other sizes are not expressible: the API takes
+/// fixed-size arrays.
 #[cfg(feature = "aead")]
 fn aead_case<const N: usize>(
     t: &Value,
     encrypt: impl Fn(&[u8; 32], &[u8; N], &[u8], &[u8]) -> Result<Vec<u8>>,
     decrypt: impl Fn(&[u8; 32], &[u8; N], &[u8], &[u8]) -> Result<Vec<u8>>,
 ) -> Option<bool> {
-    let key: [u8; 32] = bytes(t, "key").try_into().unwrap();
+    let key: [u8; 32] = bytes(t, "key").try_into().ok()?;
     let nonce: [u8; N] = bytes(t, "iv").try_into().ok()?;
     let (aad, msg) = (bytes(t, "aad"), bytes(t, "msg"));
     let mut sealed = bytes(t, "ct");
@@ -352,6 +353,22 @@ fn aead_case<const N: usize>(
         }
         _ => opened.is_ok(),
     })
+}
+
+#[cfg(feature = "aead")]
+#[test]
+#[ignore = "needs the Wycheproof vectors"]
+fn aes_256_gcm() {
+    use turtl::aead::Aes256Gcm;
+    // Only AES-256 with a 12-byte nonce: 128- and 192-bit keys and other
+    // nonce lengths are skipped.
+    run("aes_gcm_test.json", |_, t| {
+        aead_case::<12>(
+            t,
+            |k, n, a, m| Aes256Gcm::new(k).encrypt(n, a, m),
+            |k, n, a, c| Aes256Gcm::new(k).decrypt(n, a, c).map(|p| p.to_vec()),
+        )
+    });
 }
 
 #[cfg(feature = "aead")]

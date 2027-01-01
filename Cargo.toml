@@ -67,6 +67,8 @@ sha3 = "0.10.9"
 pkcs8 = { version = "0.11.0", features = ["alloc", "pem"] }
 # RustCrypto's ChaCha20-Poly1305 and XChaCha20-Poly1305, to check turtl's against.
 chacha20poly1305 = "0.10.1"
+# RustCrypto's AES-256-GCM, to check turtl's against.
+aes-gcm = "0.10.3"
 
 # SLH-DSA makes millions of hash calls, so its tests take a very long time
 # unoptimized. Optimize the dependencies fully and turtl lightly: debug
