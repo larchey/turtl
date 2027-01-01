@@ -27,7 +27,13 @@ TURTL_RELEASE_SKIP_TESTS=1 "$repo/release/pack.sh" "$work/good" "$keys/key.pem"
 ls "$work/good" "$work/good/evidence"
 
 # Offline: no network at all when the kernel lets us make a namespace.
-offline() { if unshare -rn true 2>/dev/null; then unshare -rn "$@"; else "$@"; fi; }
+if unshare -rn true 2>/dev/null; then
+  offline() { unshare -rn "$@"; }
+  echo "verify.sh runs with no network (unshare -rn)"
+else
+  offline() { "$@"; }
+  echo "note: unshare is refused here, so verify.sh runs with the network up (it uses none)"
+fi
 echo "== the release as packed"
 offline "$repo/release/verify.sh" "$work/good" "$fp"
 
