@@ -551,3 +551,63 @@ fn key_files_are_checked() {
     assert!(PublicKey::from_openssh(&line.replacen("AAAA", "AAA!", 1)).is_err());
     assert!(PublicKey::from_openssh(&text("user.pub")).is_err());
 }
+
+/// Each field of an SSHSIG blob must agree with what was signed, as
+/// `ssh-keygen -Y verify` checks: a signature made for one namespace is
+/// refused when the blob is rewritten to name another, and so on.
+#[test]
+fn sshsig_blob_fields_are_checked() {
+    let key = ca();
+    let public = key.public_key();
+    let message = b"release.tar.gz contents";
+    let signature = key
+        .sign_deterministic(&sshsig_signed_data("file", message))
+        .unwrap();
+    let genuine = sshsig_armor(&key, "file", &signature);
+    assert!(sshsig::verify(&public, "file", message, &genuine));
+
+    // A blob built from fields, so that one can be changed at a time.
+    let armor = |fields: [&[u8]; 5], trailing: &[u8]| {
+        let mut blob = b"SSHSIG".to_vec();
+        blob.extend_from_slice(&1u32.to_be_bytes());
+        for field in fields {
+            put(&mut blob, field);
+        }
+        blob.extend_from_slice(trailing);
+        let text = base64::encode(&blob);
+        format!("-----BEGIN SSH SIGNATURE-----\n{text}\n-----END SSH SIGNATURE-----\n")
+    };
+    let blob = public.to_blob();
+    let same = armor([&blob, b"file", b"", b"sha512", &signature], b"");
+    assert!(sshsig::verify(&public, "file", message, &same));
+
+    // The namespace in the blob must be the one asked for, even though the
+    // signature itself is over "file".
+    let renamed = armor([&blob, b"git", b"", b"sha512", &signature], b"");
+    assert!(!sshsig::verify(&public, "file", message, &renamed));
+    assert!(!sshsig::verify(&public, "git", message, &renamed));
+    // Only sha256 and sha512, and the one that was signed.
+    for hash in [&b"sha256"[..], b"sha1", b"SHA512", b""] {
+        let other = armor([&blob, b"file", b"", hash, &signature], b"");
+        assert!(
+            !sshsig::verify(&public, "file", message, &other),
+            "{hash:?}"
+        );
+    }
+    // The signer must be the key asked about.
+    let stranger = SigningKey::generate_with_rng(&mut rand::rngs::ChaCha20Rng::seed_from_u64(9))
+        .unwrap()
+        .public_key();
+    let claimed = armor(
+        [&stranger.to_blob(), b"file", b"", b"sha512", &signature],
+        b"",
+    );
+    assert!(!sshsig::verify(&public, "file", message, &claimed));
+    assert!(!sshsig::verify(&stranger, "file", message, &claimed));
+    // The reserved field is not signed (OpenSSH ignores it too), but nothing
+    // may follow the signature.
+    let reserved = armor([&blob, b"file", b"x", b"sha512", &signature], b"");
+    assert!(sshsig::verify(&public, "file", message, &reserved));
+    let trailing = armor([&blob, b"file", b"", b"sha512", &signature], b"\0");
+    assert!(!sshsig::verify(&public, "file", message, &trailing));
+}
