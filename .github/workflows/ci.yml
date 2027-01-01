@@ -52,7 +52,9 @@ jobs:
       - name: Wycheproof
         env:
           TURTL_WYCHEPROOF_DIR: ${{ github.workspace }}/wycheproof/testvectors_v1
-        run: cargo test --release --all-features --test wycheproof -- --ignored --nocapture
+        run: |
+          cargo test --release --all-features --test wycheproof -- --ignored --nocapture
+          cargo test --release --all-features --lib -- --ignored --nocapture wycheproof
       - name: Fetch the NIST CAVP long-message hash vectors
         run: |
           set -euo pipefail
@@ -121,13 +123,13 @@ jobs:
       - name: Build for thumbv7em-none-eabihf
         run: |
           cargo build --release --no-default-features --target thumbv7em-none-eabihf
-          cargo build --release --no-default-features --features xwing,pkcs8,ecdh,aead,kdf --target thumbv7em-none-eabihf
+          cargo build --release --no-default-features --features xwing,pkcs8,ecdh,aead,kdf,pkcs8-encryption --target thumbv7em-none-eabihf
       - name: Clippy without default features
-        run: cargo clippy --lib --test rng --no-default-features --features xwing,pkcs8,ecdh,aead,kdf -- -D warnings
+        run: cargo clippy --lib --test rng --no-default-features --features xwing,pkcs8,ecdh,aead,kdf,pkcs8-encryption -- -D warnings
       - name: Tests without default features
-        run: cargo test --release --no-default-features --features xwing,pkcs8,ecdh,aead,kdf --lib --test rng
+        run: cargo test --release --no-default-features --features xwing,pkcs8,ecdh,aead,kdf,pkcs8-encryption --lib --test rng
       - name: Docs without default features
-        run: cargo doc --no-deps --no-default-features --features xwing,pkcs8,ecdh,aead,kdf
+        run: cargo doc --no-deps --no-default-features --features xwing,pkcs8,ecdh,aead,kdf,pkcs8-encryption
         env:
           RUSTDOCFLAGS: -D warnings
 
@@ -141,7 +143,7 @@ jobs:
       - name: Build and test on the minimum supported Rust version
         run: |
           cargo +1.88 test --release --all-features
-          cargo +1.88 build --lib --no-default-features --features xwing,pkcs8,ecdh,aead,kdf
+          cargo +1.88 build --lib --no-default-features --features xwing,pkcs8,ecdh,aead,kdf,pkcs8-encryption
 
   minimal-versions:
     runs-on: ubuntu-latest
@@ -156,7 +158,7 @@ jobs:
           # must really work: pin each direct dependency to its floor.
           cargo +nightly update -Z direct-minimal-versions
           cargo +1.88 test --release --all-features
-          cargo +1.88 build --lib --no-default-features --features xwing,pkcs8,ecdh,aead,kdf
+          cargo +1.88 build --lib --no-default-features --features xwing,pkcs8,ecdh,aead,kdf,pkcs8-encryption
 
   tls-interop:
     runs-on: ubuntu-latest

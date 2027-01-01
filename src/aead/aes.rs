@@ -8,7 +8,11 @@
 //! per word, and each round is a fixed sequence of AND, XOR, shift and
 //! rotation on those words, whatever the key and data are.
 //!
-//! Only encryption is needed: GCM runs AES in counter mode.
+//! GCM runs AES in counter mode, so it only encrypts. Decryption is for CBC
+//! (encrypted PKCS #8 files), where speed matters little: its inverse S-box is
+//! the forward circuit between two inverse affine maps, and InvShiftRows and
+//! InvMixColumns are ShiftRows and MixColumns three times (both have order
+//! four).
 
 use zeroize::Zeroize;
 
@@ -16,7 +20,7 @@ const ROUNDS: usize = 14;
 
 /// An expanded AES-256 key, in the bitsliced form: 15 round keys of 8 words.
 #[derive(Clone)]
-pub(super) struct Aes256 {
+pub(crate) struct Aes256 {
     round_keys: [[u64; 8]; ROUNDS + 1],
 }
 
@@ -27,7 +31,7 @@ impl Drop for Aes256 {
 }
 
 impl Aes256 {
-    pub(super) fn new(key: &[u8; 32]) -> Self {
+    pub(crate) fn new(key: &[u8; 32]) -> Self {
         // FIPS 197 Section 5.2: the key schedule, on 32-bit words that hold
         // the key bytes in little-endian order (so a byte rotation of the
         // standard's big-endian word is a rotation right by 8 here).
@@ -58,16 +62,8 @@ impl Aes256 {
     }
 
     /// Encrypts four blocks at once.
-    pub(super) fn encrypt4(&self, blocks: &mut [[u8; 16]; 4]) {
-        let mut q = [0u64; 8];
-        for (i, block) in blocks.iter().enumerate() {
-            let mut w = [0u32; 4];
-            for (word, bytes) in w.iter_mut().zip(block.as_chunks::<4>().0) {
-                *word = u32::from_le_bytes(*bytes);
-            }
-            (q[i], q[i + 4]) = interleave_in(&w);
-        }
-        ortho(&mut q);
+    pub(crate) fn encrypt4(&self, blocks: &mut [[u8; 16]; 4]) {
+        let mut q = load(blocks);
         add_round_key(&mut q, &self.round_keys[0]);
         for rk in &self.round_keys[1..ROUNDS] {
             sbox(&mut q);
@@ -78,23 +74,60 @@ impl Aes256 {
         sbox(&mut q);
         shift_rows(&mut q);
         add_round_key(&mut q, &self.round_keys[ROUNDS]);
-        ortho(&mut q);
-        for (i, block) in blocks.iter_mut().enumerate() {
-            let w = interleave_out(q[i], q[i + 4]);
-            for (bytes, word) in block.as_chunks_mut::<4>().0.iter_mut().zip(w) {
-                *bytes = word.to_le_bytes();
-            }
+        store(&mut q, blocks);
+    }
+
+    /// Decrypts four blocks at once (FIPS 197 Section 5.3, the inverse
+    /// cipher).
+    pub(crate) fn decrypt4(&self, blocks: &mut [[u8; 16]; 4]) {
+        let mut q = load(blocks);
+        add_round_key(&mut q, &self.round_keys[ROUNDS]);
+        for rk in self.round_keys[1..ROUNDS].iter().rev() {
+            inv_shift_rows(&mut q);
+            inv_sbox(&mut q);
+            add_round_key(&mut q, rk);
+            inv_mix_columns(&mut q);
         }
-        q.zeroize();
+        inv_shift_rows(&mut q);
+        inv_sbox(&mut q);
+        add_round_key(&mut q, &self.round_keys[0]);
+        store(&mut q, blocks);
     }
 
     /// Encrypts one block.
-    pub(super) fn encrypt(&self, block: &mut [u8; 16]) {
+    pub(crate) fn encrypt(&self, block: &mut [u8; 16]) {
         let mut blocks = [*block, [0; 16], [0; 16], [0; 16]];
         self.encrypt4(&mut blocks);
         *block = blocks[0];
         blocks.zeroize();
     }
+}
+
+/// Four blocks in the bitsliced layout.
+fn load(blocks: &[[u8; 16]; 4]) -> [u64; 8] {
+    let mut q = [0u64; 8];
+    for (i, block) in blocks.iter().enumerate() {
+        let mut w = [0u32; 4];
+        for (word, bytes) in w.iter_mut().zip(block.as_chunks::<4>().0) {
+            *word = u32::from_le_bytes(*bytes);
+        }
+        (q[i], q[i + 4]) = interleave_in(&w);
+        w.zeroize();
+    }
+    ortho(&mut q);
+    q
+}
+
+/// The inverse of [`load`]; wipes `q`.
+fn store(q: &mut [u64; 8], blocks: &mut [[u8; 16]; 4]) {
+    ortho(q);
+    for (i, block) in blocks.iter_mut().enumerate() {
+        let w = interleave_out(q[i], q[i + 4]);
+        for (bytes, word) in block.as_chunks_mut::<4>().0.iter_mut().zip(w) {
+            *bytes = word.to_le_bytes();
+        }
+    }
+    q.zeroize();
 }
 
 /// The S-box applied to each byte of a word.
@@ -243,6 +276,37 @@ fn sbox(q: &mut [u64; 8]) {
     *q = [s7, s6, s5, s4, s3, s2, s1, s0];
 }
 
+/// The inverse of the S-box's affine map (FIPS 197 Section 5.3.2):
+/// `b = (y <<< 1) ^ (y <<< 3) ^ (y <<< 6) ^ 0x05`, bit `i` of each byte in
+/// `q[i]`.
+fn inv_affine(q: &mut [u64; 8]) {
+    let y = *q;
+    for (i, q) in q.iter_mut().enumerate() {
+        *q = y[(i + 7) % 8] ^ y[(i + 5) % 8] ^ y[(i + 2) % 8];
+    }
+    q[0] = !q[0];
+    q[2] = !q[2];
+}
+
+/// The inverse S-box: `S^-1 = A^-1 . S . A^-1`, since `S = A . inv`.
+fn inv_sbox(q: &mut [u64; 8]) {
+    inv_affine(q);
+    sbox(q);
+    inv_affine(q);
+}
+
+fn inv_shift_rows(q: &mut [u64; 8]) {
+    for _ in 0..3 {
+        shift_rows(q);
+    }
+}
+
+fn inv_mix_columns(q: &mut [u64; 8]) {
+    for _ in 0..3 {
+        mix_columns(q);
+    }
+}
+
 /// Swaps the `s`-bit groups that `cl` and `ch` select between `x` and `y`.
 #[inline(always)]
 fn swap(x: &mut u64, y: &mut u64, cl: u64, ch: u64, s: u32) {
@@ -378,6 +442,22 @@ mod tests {
         }
     }
 
+    /// The inverse circuit undoes the S-box for every byte.
+    #[test]
+    fn inverse_sbox_circuit() {
+        for x in 0..=255u8 {
+            let mut q = [0u64; 8];
+            for (i, q) in q.iter_mut().enumerate() {
+                *q = 0u64.wrapping_sub(u64::from((reference_sbox(x) >> i) & 1));
+            }
+            inv_sbox(&mut q);
+            for lane in [0, 30, 63] {
+                let y = (0..8).fold(0u8, |y, i| y | ((((q[i] >> lane) & 1) as u8) << i));
+                assert_eq!(y, x, "S^-1(S({x:#04x}))");
+            }
+        }
+    }
+
     #[test]
     fn sub_word_applies_the_sbox_to_each_byte() {
         let x = u32::from_le_bytes([0x00, 0x53, 0x01, 0xff]);
@@ -398,8 +478,14 @@ mod tests {
     fn fips197_aes256() {
         let key = hex::<32>("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f");
         let mut block = hex::<16>("00112233445566778899aabbccddeeff");
-        Aes256::new(&key).encrypt(&mut block);
+        let aes = Aes256::new(&key);
+        aes.encrypt(&mut block);
         assert_eq!(block, hex::<16>("8ea2b7ca516745bfeafc49904b496089"));
+        // C.3's inverse cipher.
+        let mut blocks = [block, [0; 16], [0; 16], block];
+        aes.decrypt4(&mut blocks);
+        assert_eq!(blocks[0], hex::<16>("00112233445566778899aabbccddeeff"));
+        assert_eq!(blocks[3], blocks[0]);
 
         // A.3: the last round key (w[56..60]) for the key 603deb10...
         let key = hex::<32>("603deb1015ca71be2b73aef0857d77811f352c073b6108d72d9810a30914dff4");
@@ -427,5 +513,10 @@ mod tests {
         }
         assert_eq!(blocks, single);
         assert_ne!(blocks[0], blocks[1]);
+        aes.decrypt4(&mut blocks);
+        assert_eq!(
+            blocks,
+            [[1u8; 16], [2; 16], [0xff; 16], *b"0123456789abcdef"]
+        );
     }
 }

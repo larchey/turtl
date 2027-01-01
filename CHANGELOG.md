@@ -32,6 +32,23 @@ All notable changes to this project are documented in this file. The format foll
   all 774 of Wycheproof's HMAC and HKDF cases for the three hashes, and RustCrypto's `hmac` and
   `hkdf`; under Valgrind; and by a new fuzz target, `kdf`. The internal HMAC now hashes a key
   longer than the block, as RFC 2104 says, instead of refusing it.
+- `kdf`: PBKDF2 (RFC 8018, SP 800-132) with HMAC-SHA256, -SHA384 and -SHA512, `kdf::pbkdf2`, and
+  `kdf::PBKDF2_DEFAULT_ITERATIONS` (600,000, OWASP's figure for SHA-256). Checked against RFC 7914's
+  vectors, Wycheproof's 176 cases for the three hashes, and a direct reading of the definition.
+- `pkcs8-encryption`: password-encrypted private keys, behind the new off-by-default
+  `pkcs8-encryption` feature: `EncodePrivateKey::to_encrypted_pkcs8_der` and `_pem`,
+  `DecodePrivateKey::from_encrypted_pkcs8_der` and `_pem`, and `pkcs8::encrypt_private_key_der`,
+  `decrypt_private_key_der`, `encrypted_private_key_pem` and `encrypted_private_key_der`. The
+  format is RFC 5958's EncryptedPrivateKeyInfo under PBES2 (RFC 8018) with PBKDF2-HMAC-SHA-2 and
+  AES-256-CBC, as `openssl pkcs8 -topk8 -v2 aes-256-cbc` writes it. turtl writes PBKDF2-HMAC-SHA256
+  with a 16-byte random salt, and reads SHA-256, SHA-384 and SHA-512 with a salt of at least 8
+  bytes and at most `pkcs8::MAX_ITERATIONS` (10 million) iterations; HMAC-SHA1 is refused with
+  `Error::HashTooWeak`, and other ciphers, scrypt and PBES1 with `Error::InvalidParameterSet`.
+  AES decryption is added to the bitsliced AES for CBC, with the inverse S-box as a circuit, and
+  the padding is checked without branches. Checked against OpenSSL 3.5's files both ways
+  (`tests/data/openssl/encrypted/`), RustCrypto's `pkcs8` byte for byte, Wycheproof's 252 PBES2
+  cases for AES-256 and 72 AES-256-CBC cases; under Valgrind; and by a new fuzz target,
+  `encrypted_pkcs8`.
 - `lms`: LMS and HSS signature verification (RFC 8554, NIST SP 800-208), for every parameter set:
   SHA-256, SHA-256/192, SHAKE256/256 and SHAKE256/192, tree heights 5 to 25 and one-time widths
   1 to 8, in the HSS format and as single LMS keys. Verify only. Written in turtl on its own

@@ -533,6 +533,37 @@ fn aes_gcm_has_no_secret_dependent_branch_or_index() {
     assert_eq!(gcm, 0, "AES-256-GCM");
 }
 
+#[cfg(feature = "pkcs8-encryption")]
+#[test]
+#[ignore = "run under valgrind"]
+fn encrypted_pkcs8_has_no_secret_dependent_branch_or_index() {
+    use turtl::pkcs8::{decrypt_private_key_der, encrypt_private_key_der};
+    let password = *b"turtl-test-password";
+    // Four CBC blocks and a partial one, so both paths are taken, and the
+    // padding is not a whole block.
+    let key = [0x30u8; 75];
+    // A salt and IV marked secret too: nothing may branch on them either.
+    let sealed = encrypt_private_key_der(&key, &password, 3, &mut SecretRng(5)).unwrap();
+    public(&sealed);
+    let wrong = *b"turtl-test-passwore";
+    let pbes2 = errors(|| {
+        secret(&password);
+        secret(&key);
+        let out = encrypt_private_key_der(&key, &password, 3, &mut SecretRng(5)).unwrap();
+        public(&out);
+        black_box(out);
+        let opened = decrypt_private_key_der(&sealed, &password).unwrap();
+        black_box(opened);
+        // Whether the padding is good is public; nothing else about it is.
+        secret(&wrong);
+        assert!(decrypt_private_key_der(&sealed, &wrong).is_err());
+        public(&wrong);
+        public(&password);
+        public(&key);
+    });
+    assert_eq!(pbes2, 0, "PBES2 with AES-256-CBC");
+}
+
 #[cfg(feature = "kdf")]
 #[test]
 #[ignore = "run under valgrind"]

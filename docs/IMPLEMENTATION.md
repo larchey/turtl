@@ -186,12 +186,32 @@ round functions are shifts and rotations. The round keys are kept expanded in th
 at counter 2; the length check keeps that 32-bit counter from wrapping (2^32 - 2 blocks).
 `decrypt_in_place` computes the tag over the ciphertext, compares it with `ct_eq` and decrypts
 only if it matches.
+
 ## HMAC and HKDF (RFC 2104, RFC 5869)
 
 `kdf.rs` runs HMAC and HKDF over `common/sha2.rs`, the SHA-2 that ML-DSA's pre-hash and SLH-DSA's
 SHA-2 sets use. `sha2::hmac` hashes a key longer than the block (RFC 2104 Section 2); HKDF-Extract
 passes an empty salt as the HMAC key, which HMAC's zero padding makes the same as HashLen zeros,
 and HKDF-Expand builds T(1), T(2), ... up to 255 blocks. `verify_hmac` compares with `ct_eq`.
+
+## PBKDF2 and encrypted private keys (RFC 8018, RFC 5958)
+
+| Specification                          | Code                                                   |
+|----------------------------------------|--------------------------------------------------------|
+| RFC 8018 §5.2 PBKDF2                   | `kdf.rs::pbkdf2`, `pbkdf2_with`                        |
+| §6.2 PBES2, §A.4 PBES2-params          | `pkcs8/encrypted.rs::encrypt_with`, `Params::parse`    |
+| §A.2 PBKDF2-params                     | `Params::parse` (salt, count, keyLength 32, prf)       |
+| §B.2.5 AES-CBC-Pad, §6.1.1 padding     | `cbc_encrypt`, `cbc_decrypt`, `check_padding`          |
+| FIPS 197 §5.3 InvCipher                | `aead/aes.rs::Aes256::decrypt4`                        |
+| §5.3.2 InvSubBytes                     | `inv_sbox` (affine inverse around the S-box circuit)   |
+| §5.3.1 InvShiftRows, §5.3.3 InvMixColumns | `inv_shift_rows`, `inv_mix_columns`                 |
+| RFC 5958 §3 EncryptedPrivateKeyInfo    | `pkcs8.rs::encrypt_private_key_der`, `decrypt_private_key_der` |
+
+PBKDF2 keys HMAC once: the inner and outer states after the padded password are computed once and
+cloned for each of the count's iterations. The inverse S-box is the forward circuit between two
+inverse affine maps, so decryption has no tables either; InvShiftRows and InvMixColumns are the
+forward ones applied three times. `cbc_decrypt` decrypts four blocks at a time, then checks the
+PKCS #7 padding with masks and makes public only whether it is valid, and its length.
 
 ## Self-tests
 
