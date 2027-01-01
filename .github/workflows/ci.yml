@@ -53,6 +53,22 @@ jobs:
         env:
           TURTL_WYCHEPROOF_DIR: ${{ github.workspace }}/wycheproof/testvectors_v1
         run: cargo test --release --all-features --test wycheproof -- --ignored --nocapture
+      - name: Fetch NIST's ACVP vectors for ML-KEM, ML-DSA and SLH-DSA
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: usnistgov/ACVP-Server
+          ref: 3adf0837732eab0f801b387692b2db2166687208
+          path: acvp
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            gen-val/json-files/ML-KEM-*/internalProjection.json
+            gen-val/json-files/ML-DSA-*/internalProjection.json
+            gen-val/json-files/SLH-DSA-*/internalProjection.json
+            gen-val/json-files/SLH-DSA-*/InternalProjection.json
+      - name: Every NIST ACVP case turtl can express (3,357)
+        env:
+          TURTL_ACVP_DIR: ${{ github.workspace }}/acvp/gen-val/json-files
+        run: cargo test --release --test acvp_server -- --ignored --nocapture
       - name: Fetch the NIST CAVP long-message hash vectors
         run: |
           set -euo pipefail
