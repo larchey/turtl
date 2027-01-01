@@ -505,10 +505,8 @@ pub mod certificate {
         Host = 2,
     }
 
-    /// The certificate name for a key type, as PROTOCOL.certkeys and
-    /// OpenSSH 10.7 give them.
-    /// The key type a certificate name is for, and how many strings its
-    /// key fields take.
+    /// How many strings the key fields of a certificate with this name
+    /// take (PROTOCOL.certkeys): the public key blob without its type.
     fn certified_type(name: &[u8]) -> Option<usize> {
         Some(match name {
             b"ssh-ed25519-cert-v01@openssh.com" | b"ssh-mldsa87-p384-cert" => 1,
@@ -520,6 +518,8 @@ pub mod certificate {
         })
     }
 
+    /// The certificate name for a key type, as PROTOCOL.certkeys and
+    /// OpenSSH 10.7 give them.
     fn certificate_name(key_type: &str) -> Option<&'static str> {
         Some(match key_type {
             "ssh-ed25519" => "ssh-ed25519-cert-v01@openssh.com",
@@ -568,9 +568,17 @@ pub mod certificate {
             if r.string().ok_or_else(bad)? != key_type.as_bytes() {
                 return Err(bad());
             }
+            let name = certificate_name(key_type).ok_or_else(bad)?;
+            // The key fields must be the strings this key type has, and
+            // nothing more, or OpenSSH cannot read the certificate.
+            let key_fields = r.0;
+            for _ in 0..certified_type(name.as_bytes()).ok_or_else(bad)? {
+                r.string().ok_or_else(bad)?;
+            }
+            r.end().ok_or_else(bad)?;
             Ok(Self {
-                name: certificate_name(key_type).ok_or_else(bad)?,
-                key_fields: r.0.to_vec(),
+                name,
+                key_fields: key_fields.to_vec(),
                 certificate_type,
                 serial: 0,
                 key_id: String::new(),
@@ -799,15 +807,26 @@ pub mod certificate {
             line
         }
 
-        /// Whether `ca` signed this certificate. This checks the signature
-        /// only: a server also checks the type, principals, validity and
-        /// options.
+        /// Whether `ca` signed this certificate and is the CA key it names.
+        /// This checks the signature only: a server also checks the type,
+        /// principals, validity and options.
         pub fn verify(&self, ca: &PublicKey) -> bool {
             let mut r = Reader(&self.blob[self.signed..]);
             let Some(signature) = r.string() else {
                 return false;
             };
-            r.end().is_some() && ca.verify(&self.blob[..self.signed], signature)
+            // The CA key is the last string before the signature. OpenSSH
+            // verifies with the key the certificate names, so one signed by
+            // `ca` but naming another key is not valid.
+            let ca_blob = ca.to_blob();
+            let Some(named_at) = self.signed.checked_sub(4 + ca_blob.len()) else {
+                return false;
+            };
+            let named = &self.blob[named_at..self.signed];
+            named[..4] == (ca_blob.len() as u32).to_be_bytes()
+                && named[4..] == ca_blob[..]
+                && r.end().is_some()
+                && ca.verify(&self.blob[..self.signed], signature)
         }
     }
 }

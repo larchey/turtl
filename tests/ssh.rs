@@ -367,6 +367,42 @@ fn certificate_builder_rules() {
             "byte {i}"
         );
     }
+
+    // A certificate signed by the CA but naming another CA key, which
+    // OpenSSH would verify with, is refused.
+    let other = SigningKey::from_parts(&[3; 32], ca.ecdsa()).unwrap();
+    let (ours, theirs) = (ca.public_key().to_blob(), other.public_key().to_blob());
+    let at = blob.windows(ours.len()).position(|w| w == ours).unwrap();
+    let signed = at + ours.len();
+    let mut body = blob[..signed].to_vec();
+    body[at..].copy_from_slice(&theirs);
+    let signature = ca.sign_deterministic(&body).unwrap();
+    body.extend_from_slice(&(signature.len() as u32).to_be_bytes());
+    body.extend_from_slice(&signature);
+    let line = format!("ssh-ed25519-cert-v01@openssh.com {}", base64::encode(&body));
+    let renamed = Certificate::from_openssh(&line).unwrap();
+    assert!(!renamed.verify(&ca.public_key()));
+    assert!(!renamed.verify(&other.public_key()));
+    // The same body naming the right CA, re-signed, verifies: only the name changed.
+    body.truncate(signed);
+    body[at..].copy_from_slice(&ours);
+    let signature = ca.sign_deterministic(&body).unwrap();
+    body.extend_from_slice(&(signature.len() as u32).to_be_bytes());
+    body.extend_from_slice(&signature);
+    let line = format!("ssh-ed25519-cert-v01@openssh.com {}", base64::encode(&body));
+    assert!(Certificate::from_openssh(&line)
+        .unwrap()
+        .verify(&ca.public_key()));
+
+    // Key lines with missing or extra key fields are refused.
+    let user_line = text("user.pub");
+    let key = base64::decode(user_line.split_whitespace().nth(1).unwrap().as_bytes()).unwrap();
+    let extra = [&key[..], &[0, 0, 0, 0]].concat();
+    let short = &key[..key.len() - 36];
+    for bad in [&extra[..], short] {
+        let line = format!("ssh-ed25519 {}", base64::encode(bad));
+        assert!(Builder::new(&line, CertificateType::User).is_err());
+    }
 }
 
 #[test]
