@@ -43,6 +43,8 @@ pkcs8 = []
 aead = []
 # HMAC and HKDF (RFC 5869) with SHA-256, SHA-384 and SHA-512, on turtl's own SHA-2.
 kdf = []
+# HPKE (RFC 9180) base mode with ML-KEM and X-Wing (draft-ietf-hpke-pq).
+hpke = ["aead", "kdf"]
 
 [dev-dependencies]
 criterion = "0.5"

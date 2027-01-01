@@ -563,6 +563,59 @@ fn kdf_has_no_secret_dependent_branch_or_index() {
     }
 }
 
+/// HPKE: a whole exchange with the recipient's key material, the sender's
+/// encapsulation randomness and the plaintexts secret, for each KEM, through
+/// key derivation, encapsulation, decapsulation, the key schedule, sealing,
+/// opening (and refusing) and exporting.
+#[cfg(feature = "hpke")]
+#[test]
+#[ignore = "run under valgrind"]
+fn hpke_has_no_secret_dependent_branch_or_index() {
+    use turtl::hpke::{Aead, Kdf, Kem, PrivateKey, Suite};
+    let mut kems = vec![(Kem::MlKem768, 32), (Kem::MlKem1024, 32)];
+    #[cfg(feature = "xwing")]
+    kems.push((Kem::MlKem768X25519, 64));
+    for (kem, randomness_size) in kems {
+        for (kdf, aead) in [
+            (Kdf::HkdfSha256, Aead::ChaCha20Poly1305),
+            (Kdf::HkdfSha512, Aead::Aes256Gcm),
+        ] {
+            let suite = Suite::new(kem, kdf, aead);
+            let ikm = [0x42u8; 48];
+            let randomness = vec![0x17u8; randomness_size];
+            let message = [0x33u8; 70];
+            let hpke = errors(|| {
+                secret(&ikm);
+                secret(&randomness);
+                secret(&message);
+                let (private_key, public_key) = suite.derive_key_pair(&ikm);
+                // The public key is published.
+                public(&public_key);
+                let (enc, mut sender) = suite
+                    .setup_sender_deterministic(&public_key, b"info", &randomness)
+                    .unwrap();
+                public(&enc);
+                let sealed = sender.seal(b"aad", &message).unwrap();
+                public(&sealed);
+                let mut tampered = sealed.clone();
+                tampered[0] ^= 1;
+                // A receiver from the serialized key, as one loaded from storage.
+                let key = PrivateKey::new(kem, private_key.as_bytes()).unwrap();
+                let mut receiver = suite.setup_receiver(&enc, &key, b"info").unwrap();
+                // Whether a message is refused is public; nothing else about it is.
+                assert!(receiver.open(b"aad", &tampered).is_err());
+                black_box(receiver.open(b"aad", &sealed).unwrap());
+                black_box(receiver.export(b"context", 100).unwrap());
+                black_box(sender.export(b"context", 100).unwrap());
+                public(&ikm);
+                public(&randomness);
+                public(&message);
+            });
+            assert_eq!(hpke, 0, "HPKE {kem:?} {kdf:?} {aead:?}");
+        }
+    }
+}
+
 #[cfg(feature = "ecdh")]
 #[test]
 #[ignore = "run under valgrind"]

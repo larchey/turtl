@@ -54,6 +54,10 @@ arbitrary hash, key or salt, message or input keying material, label and output 
 the 255-block limit: the tags and outputs must match, and both must refuse the same lengths.
 `verify_hmac` must accept the tag and refuse it with one bit changed.
 
+`fuzz/fuzz_targets/hpke.rs` runs HPKE on an arbitrary suite, key material, encapsulation
+randomness, `info` and message: the sealed message must open, and with one bit flipped must not;
+the rest of the input, read as an `enc` and a ciphertext, must be refused without a panic.
+
 `fuzz/fuzz_targets/lms.rs` feeds LMS and HSS verification raw signatures, and sparse edits of the
 genuine signatures, keys and messages in `tests/data/lms.txt`. There is no Rust reference to
 compare with, so the oracle is that nothing panics and only the genuine input verifies.

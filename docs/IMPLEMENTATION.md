@@ -186,12 +186,31 @@ round functions are shifts and rotations. The round keys are kept expanded in th
 at counter 2; the length check keeps that 32-bit counter from wrapping (2^32 - 2 blocks).
 `decrypt_in_place` computes the tag over the ciphertext, compares it with `ct_eq` and decrypts
 only if it matches.
+
 ## HMAC and HKDF (RFC 2104, RFC 5869)
 
 `kdf.rs` runs HMAC and HKDF over `common/sha2.rs`, the SHA-2 that ML-DSA's pre-hash and SLH-DSA's
 SHA-2 sets use. `sha2::hmac` hashes a key longer than the block (RFC 2104 Section 2); HKDF-Extract
 passes an empty salt as the HMAC key, which HMAC's zero padding makes the same as HashLen zeros,
 and HKDF-Expand builds T(1), T(2), ... up to 255 blocks. `verify_hmac` compares with `ct_eq`.
+
+## HPKE (RFC 9180, draft-ietf-hpke-pq-05)
+
+| Specification                                  | Code                                          |
+|------------------------------------------------|-----------------------------------------------|
+| RFC 9180 §4 LabeledExtract, LabeledExpand       | `hpke.rs::Schedule::labeled_extract`, `labeled_expand` |
+| §5.1 KeySchedule (mode_base)                    | `Schedule::key_schedule`                      |
+| §5.1.1 SetupBaseS, SetupBaseR                   | `Suite::setup_sender_deterministic`, `setup_receiver` |
+| §5.2 ComputeNonce, Seal, Open                   | `Context::nonce`, `seal`, `open`              |
+| §5.3 Export                                     | `Context::export`                             |
+| hpke-pq §3 DeriveKeyPair, Encap, Decap (ML-KEM) | `Suite::derive_key_pair`, `PrivateKey::expand`; `kem` |
+| hpke-pq §4 MLKEM768-X25519                      | `xwing`                                       |
+| hpke-hpke §4.4 LabeledDerive with SHAKE256      | `Kem::labeled_derive`                         |
+
+The private key is stored as the seed (`d || z` for ML-KEM), and the key pair is expanded from it
+with `kem::KeyPair::from_seeds` when it is used. The sequence number is a `u64`, far below
+RFC 9180's limit of 2^96 - 1 for a 12-byte nonce, and the last one is refused rather than wrapped;
+a message that fails to open does not advance it.
 
 ## Self-tests
 
