@@ -99,6 +99,10 @@ fn published_constants() {
 fn errors_have_messages() {
     assert_eq!(Error::InvalidPublicKey.to_string(), "invalid public key");
     assert_eq!(Error::InvalidEncoding.to_string(), "malformed encoding");
+    assert_eq!(
+        Error::MessageTooLong.to_string(),
+        "message too long for the cipher"
+    );
 }
 
 /// Every pre-hash turtl offers, with its collision strength in bits.

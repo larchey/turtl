@@ -460,6 +460,46 @@ ecdh_ctgrind!(
     "P-384"
 );
 
+#[cfg(feature = "aead")]
+#[test]
+#[ignore = "run under valgrind"]
+fn aead_has_no_secret_dependent_branch_or_index() {
+    use turtl::aead::{ChaCha20Poly1305, XChaCha20Poly1305};
+    let key = [0x42u8; 32];
+    // Lengths that end mid-block, for both Poly1305 and ChaCha20.
+    let message = [0x17u8; 200];
+    let (nonce, xnonce) = ([1u8; 12], [2u8; 24]);
+    let sealed = ChaCha20Poly1305::new(&key)
+        .encrypt(&nonce, b"ad", &message)
+        .unwrap();
+    let xsealed = XChaCha20Poly1305::new(&key)
+        .encrypt(&xnonce, b"ad", &message)
+        .unwrap();
+    let mut tampered = xsealed.clone();
+    tampered[3] ^= 1;
+    let aead = errors(|| {
+        secret(&key);
+        secret(&message);
+        let cipher = ChaCha20Poly1305::new(&key);
+        let xcipher = XChaCha20Poly1305::new(&key);
+        // The ciphertext is public: it is what is sent.
+        for out in [
+            cipher.encrypt(&nonce, b"ad", &message).unwrap(),
+            xcipher.encrypt(&xnonce, b"ad", &message).unwrap(),
+        ] {
+            public(&out);
+            black_box(out);
+        }
+        black_box(cipher.decrypt(&nonce, b"ad", &sealed).unwrap());
+        black_box(xcipher.decrypt(&xnonce, b"ad", &xsealed).unwrap());
+        // Whether a message is refused is public; nothing else about it is.
+        assert!(xcipher.decrypt(&xnonce, b"ad", &tampered).is_err());
+        public(&key);
+        public(&message);
+    });
+    assert_eq!(aead, 0, "ChaCha20-Poly1305 and XChaCha20-Poly1305");
+}
+
 /// ECDSA P-384 signing: the key, and the nonce derived from it, must not
 /// steer a branch or an index, deterministic or hedged.
 #[cfg(feature = "ecdsa")]

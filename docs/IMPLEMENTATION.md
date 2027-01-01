@@ -171,6 +171,21 @@ SHAKE256/192, tree heights 5 to 25. An LMS key and its one-time keys must share 
 output length, as SP 800-208 requires. Every input is public, so the code need not be constant
 time; it fails rather than panics on any malformed input.
 
+## ChaCha20-Poly1305 and XChaCha20-Poly1305 (RFC 8439, draft-irtf-cfrg-xchacha-03)
+
+| Specification                          | Code                                                   |
+|----------------------------------------|--------------------------------------------------------|
+| RFC 8439 §2.3 block function           | `aead.rs::chacha20_block`, `rounds`                    |
+| §2.4 encryption                        | `chacha20_xor` (counter from 1 in the AEAD)            |
+| §2.5 Poly1305                          | `Poly1305` (five 26-bit limbs, as poly1305-donna)      |
+| §2.6 one-time key                      | `one_time_key` (block 0)                               |
+| §2.8 AEAD                              | `seal`, `open`, `aead_tag`                             |
+| xchacha-03 §2.2 HChaCha20, §2.3        | `hchacha20`, `xchacha_subkey`                          |
+
+`open` computes the tag over the ciphertext, compares it with `ct_eq` and decrypts only if it
+matches, so a refused buffer is left unchanged. The length check keeps the 32-bit block counter
+from wrapping: 2^32 - 1 blocks of 64 bytes at most.
+
 ## Self-tests
 
 `self_test.rs` runs known-answer tests of SHA-256, SHA-512, SHA3-256, SHAKE256, ML-KEM-1024,
