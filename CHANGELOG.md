@@ -34,6 +34,16 @@ All notable changes to this project are documented in this file. The format foll
   writes the same bytes as OpenSSL 3.5 for the same key and reads OpenSSL's keys with and without
   the public point. A public point given with a private key must match it; another curve or
   explicit curve parameters give `Error::InvalidParameterSet`.
+- `ssh::mldsa87_p384`: OpenSSH's composite ML-DSA-87 and ECDSA P-384 signature
+  (`ssh-mldsa87-p384`, OpenSSH 10.7), behind the new off-by-default `ssh` feature: public key
+  blobs and `authorized_keys` lines, signing and verifying SSH signature blobs, and reading
+  unencrypted OpenSSH private key files. Stock OpenSSH 10.7p2 accepts turtl's signatures and a user
+  certificate turtl signed, and turtl verifies OpenSSH's.
+- `ssh::certificate`: OpenSSH user and host certificates signed by an `ssh-mldsa87-p384` CA, for a
+  key of any type OpenSSH certifies, with principals, validity, critical options and extensions;
+  and reading certificates to check their signature. `ssh::sshsig`: `ssh-keygen -Y` signatures,
+  signed and verified. Stock OpenSSH 10.7p2 accepts a login with turtl's user certificate, runs
+  the command one forces, and trusts a server by turtl's host certificate.
 
 ### Added
 

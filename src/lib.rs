@@ -19,6 +19,8 @@
 //!   feature. They are not post-quantum safe on their own
 //! * ECDSA on P-384 with SHA-384, behind the `ecdsa` feature, for signing beside ML-DSA-87. Not
 //!   post-quantum safe on its own
+//! * OpenSSH's composite `ssh-mldsa87-p384` keys and signatures, with certificates and
+//!   `ssh-keygen -Y` signatures, behind the `ssh` feature
 //! * Composite ML-DSA with ECDSA P-384 (RFC 10073) in `composite`, behind the
 //!   `composite` feature
 //! * Composite ML-KEM with ECDH P-384 (draft-ietf-lamps-pq-composite-kem-24) in
@@ -121,6 +123,9 @@ pub mod composite;
 #[cfg(feature = "composite-kem")]
 #[cfg_attr(docsrs, doc(cfg(feature = "composite-kem")))]
 pub mod composite_kem;
+#[cfg(feature = "ssh")]
+#[cfg_attr(docsrs, doc(cfg(feature = "ssh")))]
+pub mod ssh;
 // Constant-time helpers. The Valgrind check builds with `--cfg turtl_ctgrind`,
 // which makes the declassification hook reachable from `tests/ctgrind.rs`.
 #[cfg(not(turtl_ctgrind))]

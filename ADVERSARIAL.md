@@ -51,6 +51,10 @@ compare with, so the oracle is that nothing panics and only the genuine input ve
 same signing keys and make the same RFC 6979 signature, reach the same verdict on raw, DER and
 bit-flipped signatures, and read any DER signature RustCrypto accepts to the same values.
 
+`fuzz/fuzz_targets/ssh.rs` feeds the `ssh-mldsa87-p384` parsers attacker bytes: key blobs (which
+must encode back to themselves), key lines, signature blobs, private key files, certificate lines
+and armored SSH signatures. None may panic,
+and a genuine signature with any one bit flipped must not verify.
 `fuzz/fuzz_targets/composite.rs` feeds composite ML-DSA-87 / ECDSA P-384 raw and encoded keys
 that must encode back to the same bytes, and signatures, hostile or the genuine one with a bit
 flipped, on which turtl must reach the verdict of `fips204` and RustCrypto's `p384` together. The
