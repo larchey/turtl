@@ -21,6 +21,8 @@
 //!   post-quantum safe on its own
 //! * OpenSSH's composite `ssh-mldsa87-p384` keys and signatures, with certificates and
 //!   `ssh-keygen -Y` signatures, behind the `ssh` feature
+//! * Composite ML-DSA with ECDSA P-384 (RFC 10073) in `composite`, behind the
+//!   `composite` feature
 //! * PKCS #8 and SubjectPublicKeyInfo key encodings, DER and PEM (RFC 9935, 9881, 9909),
 //!   behind the `pkcs8` feature
 //! * FIPS 203/204/205 conformance is cross-checked against reference implementations:
@@ -113,6 +115,9 @@ pub mod ecdh {
 pub mod ecdsa {
     pub use crate::ecc::ecdsa::p384;
 }
+#[cfg(feature = "composite")]
+#[cfg_attr(docsrs, doc(cfg(feature = "composite")))]
+pub mod composite;
 #[cfg(feature = "ssh")]
 #[cfg_attr(docsrs, doc(cfg(feature = "ssh")))]
 pub mod ssh;
