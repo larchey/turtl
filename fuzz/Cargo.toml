@@ -134,6 +134,7 @@ path = "fuzz_targets/aead.rs"
 test = false
 doc = false
 bench = false
+
 [[bin]]
 name = "aes_gcm"
 path = "fuzz_targets/aes_gcm.rs"
