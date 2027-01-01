@@ -79,6 +79,11 @@ turtl is checked against the `fips203`, `fips204` and `fips205` reference implem
   Poly1305 with its edge cases, key generation, AEAD) and the XChaCha draft's; Wycheproof's 622
   cases with 12- and 24-byte nonces, among them changed tags and edge-case Poly1305 keys and sums;
   and RustCrypto's `chacha20poly1305` on lengths around every block boundary.
+- **HMAC and HKDF** (`tests/kdf.rs`, `tests/wycheproof.rs`): RFC 4231's seven cases and RFC
+  5869's three SHA-256 cases (the SHA-1 ones are left out: turtl has no SHA-1); all 774 of
+  Wycheproof's HMAC and HKDF cases for SHA-256, SHA-384 and SHA-512, changed and truncated tags and
+  the largest outputs among them; and RustCrypto's `hmac` and `hkdf` on keys around both block
+  sizes.
 - **RFC 10024 hybrids** (`tests/hybrid.rs`, `interop/`): in both roles against independent
   implementations (`fips203`, `x25519-dalek`, RustCrypto's `p256` and `p384`), with the wire layout
   written out from the RFC; every required check (ML-KEM key check, point validation, all-zero
@@ -195,8 +200,10 @@ has been signed with it yet.
 - `tests/ctgrind.rs` runs key generation, key loading, encapsulation and decapsulation under Valgrind with the secrets
   marked as undefined, and the same for ML-DSA (signing a message and signing external mu) and SLH-DSA, X-Wing, the three RFC 10024 hybrids (with every secret drawn from a generator whose output is
   marked), P-256, P-384 and X25519 public keys and ECDH, PKCS #8 key
-  import, and ChaCha20-Poly1305 and XChaCha20-Poly1305 with the key and the plaintext marked
-  (encrypting, decrypting, and refusing a changed message). CI fails if the compiled code has a branch or a
+  import, ChaCha20-Poly1305 and XChaCha20-Poly1305 with the key and the plaintext marked
+  (encrypting, decrypting, and refusing a changed message), and HMAC and HKDF with the keys
+  and the input keying material marked (short and long keys, `verify_hmac`, and outputs of several
+  blocks). CI fails if the compiled code has a branch or a
   memory index that depends on them, on x86-64 at four optimization levels and on 64-bit ARM at two.
   Values that the algorithms reveal are marked in the source with `declassify`.
 

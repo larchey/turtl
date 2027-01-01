@@ -9,7 +9,7 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
-turtl = { path = "..", features = ["pkcs8", "ecdh", "ecdsa", "ssh", "xwing", "composite", "composite-kem", "aead"] }
+turtl = { path = "..", features = ["pkcs8", "ecdh", "ecdsa", "ssh", "xwing", "composite", "composite-kem", "aead", "kdf"] }
 # The reference for the pkcs8 target.
 pkcs8 = { version = "0.11.0", features = ["alloc", "pem"] }
 fips203 = "0.4"
@@ -27,6 +27,9 @@ sha2 = "0.11.3"
 sha3 = "0.10.9"
 # The reference for the aead target.
 chacha20poly1305 = "0.10.1"
+# The references for the kdf target.
+hmac = "0.13.0"
+hkdf = "0.13.0"
 
 # Not part of the parent workspace.
 [workspace]
@@ -157,6 +160,13 @@ bench = false
 [[bin]]
 name = "aead"
 path = "fuzz_targets/aead.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "kdf"
+path = "fuzz_targets/kdf.rs"
 test = false
 doc = false
 bench = false

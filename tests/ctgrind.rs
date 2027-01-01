@@ -460,6 +460,36 @@ ecdh_ctgrind!(
     "P-384"
 );
 
+#[cfg(feature = "kdf")]
+#[test]
+#[ignore = "run under valgrind"]
+fn kdf_has_no_secret_dependent_branch_or_index() {
+    use turtl::kdf::{hkdf, hkdf_expand, hmac, verify_hmac, Sha2};
+    // Keys on both sides of the block, where HMAC hashes the key first.
+    let short = [0x42u8; 32];
+    let long = [0x43u8; 200];
+    let message = [0x17u8; 150];
+    for hash in [Sha2::Sha256, Sha2::Sha384, Sha2::Sha512] {
+        let tag = hmac(hash, &short, &message);
+        let kdf = errors(|| {
+            secret(&short);
+            secret(&long);
+            secret(&message);
+            for key in [&short[..], &long[..]] {
+                black_box(hmac(hash, key, &message));
+                black_box(verify_hmac(hash, key, &message, &tag));
+                let okm = hkdf(hash, b"salt", key, b"info", 3 * hash.output_size() + 1).unwrap();
+                black_box(hkdf_expand(hash, &okm, b"more", 40).unwrap());
+                black_box(okm);
+            }
+            public(&short);
+            public(&long);
+            public(&message);
+        });
+        assert_eq!(kdf, 0, "HMAC and HKDF with {hash:?}");
+    }
+}
+
 #[cfg(feature = "aead")]
 #[test]
 #[ignore = "run under valgrind"]

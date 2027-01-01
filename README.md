@@ -40,6 +40,8 @@ A pure-Rust implementation of NIST's post-quantum standards: **ML-KEM** (FIPS 20
   5915 for P-384), DER and PEM, behind the `pkcs8` feature
 - Optional ChaCha20-Poly1305 (RFC 8439) and XChaCha20-Poly1305 authenticated encryption, to
   encrypt under a KEM's shared secret, written in turtl, behind the `aead` feature
+- Optional HMAC and HKDF (RFC 5869) with SHA-256, SHA-384 and SHA-512, to derive keys from a KEM's
+  shared secret, on turtl's own SHA-2, behind the `kdf` feature
 - Passes every NIST ACVP case its API can express (3,357 of the ACVP server's 4,926 for ML-KEM,
   ML-DSA and SLH-DSA, on every change); byte-for-byte agreement with the `fips203`/`fips204`/`fips205`
   reference crates (keygen, deterministic encapsulation and signing), plus two-way interoperability
@@ -114,7 +116,8 @@ Optional features: `xwing` (the X-Wing hybrid KEM), `ecdh` (classical P-256, P-3
 ECDH), `ecdsa` (classical ECDSA on P-384), `ssh` (OpenSSH's `ssh-mldsa87-p384`), `pkcs8`
 (PKCS #8 and SPKI key encodings), `composite` (composite ML-DSA with ECDSA P-384; it turns on
 `ecdsa` and `pkcs8`), `composite-kem` (composite ML-KEM with ECDH P-384; it turns on `ecdh`
-and `pkcs8`) and `aead` (ChaCha20-Poly1305 and XChaCha20-Poly1305).
+and `pkcs8`), `aead` (ChaCha20-Poly1305 and XChaCha20-Poly1305) and `kdf` (HMAC and
+HKDF).
 
 ### Without the standard library
 
@@ -285,6 +288,26 @@ assert_eq!(&cipher.decrypt(&nonce, b"header", &sealed)?[..], b"attack at dawn");
 # Ok(())
 # }
 # #[cfg(not(feature = "aead"))]
+# fn main() {}
+```
+
+### Deriving keys from a shared secret (`kdf` feature)
+
+```rust
+# #[cfg(feature = "kdf")]
+# fn main() -> turtl::Result<()> {
+use turtl::kdf::{hkdf, Sha2};
+use turtl::kem::{encapsulate, KeyPair, ParameterSet};
+
+let keypair = KeyPair::generate(ParameterSet::MlKem1024)?;
+let (_ciphertext, secret) = encapsulate(&keypair.public_key())?;
+// One key per purpose, each bound to its own label.
+let encryption_key = hkdf(Sha2::Sha384, b"salt", secret.as_bytes(), b"encryption", 32)?;
+let mac_key = hkdf(Sha2::Sha384, b"salt", secret.as_bytes(), b"authentication", 48)?;
+assert_ne!(encryption_key[..], mac_key[..32]);
+# Ok(())
+# }
+# #[cfg(not(feature = "kdf"))]
 # fn main() {}
 ```
 
@@ -563,6 +586,7 @@ src/
 ├── pkcs8.rs        PKCS #8 and SubjectPublicKeyInfo, DER and PEM (`pkcs8` feature)
 ├── ssh.rs          OpenSSH ssh-mldsa87-p384 keys and signatures (`ssh` feature)
 ├── aead.rs         ChaCha20-Poly1305 and XChaCha20-Poly1305 (`aead` feature)
+├── kdf.rs          HMAC and HKDF with SHA-2 (`kdf` feature)
 ├── self_test.rs    known-answer self-tests
 ├── common/         NTT, polynomial arithmetic, constant-time reduction, SHA-2, SHA-3/SHAKE
 └── security/       constant-time helpers
