@@ -42,6 +42,8 @@ ecdsa = []
 xwing = []
 # PKCS #8 and SubjectPublicKeyInfo key encodings (RFC 9881, 9909 and 9935).
 pkcs8 = []
+# Composite ML-DSA with ECDSA P-384 (RFC 10073), with its X.509 key encodings.
+composite = ["ecdsa", "pkcs8"]
 
 [dev-dependencies]
 criterion = "0.5"

@@ -307,7 +307,7 @@ pub(crate) fn encode_spki(algorithm: Algorithm, key: &[u8]) -> Vec<u8> {
 }
 
 /// A SubjectPublicKeyInfo with the AlgorithmIdentifier DER `identifier`.
-fn encode_spki_with(identifier: &[u8], key: &[u8]) -> Vec<u8> {
+pub(crate) fn encode_spki_with(identifier: &[u8], key: &[u8]) -> Vec<u8> {
     let bits = 1 + key.len();
     let body = identifier.len() + tlv_size(bits);
     let mut out = Vec::with_capacity(tlv_size(body));
@@ -327,7 +327,7 @@ pub(crate) fn decode_spki(der: &[u8]) -> Result<(Algorithm, &[u8])> {
 }
 
 /// The AlgorithmIdentifier contents and raw key of a SubjectPublicKeyInfo.
-fn split_spki(der: &[u8]) -> Result<(&[u8], &[u8])> {
+pub(crate) fn split_spki(der: &[u8]) -> Result<(&[u8], &[u8])> {
     let mut outer = Reader::new(der);
     let mut spki = Reader::new(outer.expect(SEQUENCE)?);
     outer.finish()?;
@@ -344,7 +344,7 @@ pub(crate) fn encode_pkcs8(algorithm: Algorithm, private_key: &[u8]) -> Zeroizin
 }
 
 /// As [`encode_pkcs8`], with the AlgorithmIdentifier DER `identifier`.
-fn encode_pkcs8_with(identifier: &[u8], private_key: &[u8]) -> Zeroizing<Vec<u8>> {
+pub(crate) fn encode_pkcs8_with(identifier: &[u8], private_key: &[u8]) -> Zeroizing<Vec<u8>> {
     let body = 3 + identifier.len() + tlv_size(private_key.len());
     let mut out = secret_buffer(tlv_size(body));
     push_header(&mut out, SEQUENCE, body);
@@ -379,7 +379,7 @@ pub(crate) fn decode_pkcs8(der: &[u8]) -> Result<PrivateKeyInfo<'_>> {
 /// The AlgorithmIdentifier contents, privateKey contents and raw publicKey, if
 /// any, of a OneAsymmetricKey.
 #[allow(clippy::type_complexity)]
-fn split_pkcs8(der: &[u8]) -> Result<(&[u8], &[u8], Option<&[u8]>)> {
+pub(crate) fn split_pkcs8(der: &[u8]) -> Result<(&[u8], &[u8], Option<&[u8]>)> {
     let mut outer = Reader::new(der);
     let mut info = Reader::new(outer.expect(SEQUENCE)?);
     outer.finish()?;
@@ -473,20 +473,41 @@ pub(crate) mod ec {
         /// `{ 1, scalar, [1] point }`, the form OpenSSL writes: the curve is
         /// in the AlgorithmIdentifier only.
         pub fn encode_pkcs8(&self, scalar: &[u8], point: &[u8]) -> Zeroizing<Vec<u8>> {
+            encode_pkcs8_with(
+                &self.identifier(),
+                &self.encode_private_key(scalar, false, Some(point)),
+            )
+        }
+
+        /// The ECPrivateKey `{ 1, scalar, [0] curve, [1] point }` of RFC 5915,
+        /// with the curve only if `named` and the point only if given.
+        pub fn encode_private_key(
+            &self,
+            scalar: &[u8],
+            named: bool,
+            point: Option<&[u8]>,
+        ) -> Zeroizing<Vec<u8>> {
             debug_assert_eq!(scalar.len(), self.scalar_size);
-            let bits = tlv_size(1 + point.len());
-            let body = 3 + tlv_size(scalar.len()) + tlv_size(bits);
+            let curve = if named { tlv_size(self.oid.len()) } else { 0 };
+            let bits = point.map_or(0, |point| tlv_size(tlv_size(1 + point.len())));
+            let body = 3 + tlv_size(scalar.len()) + curve + bits;
             let mut key = secret_buffer(tlv_size(body));
             push_header(&mut key, SEQUENCE, body);
             key.extend_from_slice(&[INTEGER, 1, 1]);
             push_header(&mut key, OCTET_STRING, scalar.len());
             key.extend_from_slice(scalar);
-            push_header(&mut key, PUBLIC, bits);
-            push_header(&mut key, BIT_STRING, 1 + point.len());
-            key.push(0);
-            key.extend_from_slice(point);
+            if named {
+                push_header(&mut key, PARAMETERS, self.oid.len());
+                key.extend_from_slice(self.oid);
+            }
+            if let Some(point) = point {
+                push_header(&mut key, PUBLIC, tlv_size(1 + point.len()));
+                push_header(&mut key, BIT_STRING, 1 + point.len());
+                key.push(0);
+                key.extend_from_slice(point);
+            }
             debug_assert_eq!(key.len(), key.capacity());
-            encode_pkcs8_with(&self.identifier(), &key)
+            key
         }
 
         /// The scalar and the SEC 1 points given with it, if any, of a PKCS #8
@@ -500,7 +521,19 @@ pub(crate) mod ec {
         pub fn decode_pkcs8<'a>(&self, der: &'a [u8]) -> Result<(&'a [u8], [Option<&'a [u8]>; 2])> {
             let (identifier, private_key, outer_point) = split_pkcs8(der)?;
             self.check(identifier)?;
-            let mut outer = Reader::new(private_key);
+            let (scalar, point) = self.decode_private_key(private_key)?;
+            Ok((scalar, [point, outer_point]))
+        }
+
+        /// The scalar and the SEC 1 point, if given, of an RFC 5915
+        /// ECPrivateKey for this curve, with the checks of
+        /// [`decode_pkcs8`](Self::decode_pkcs8).
+        #[allow(clippy::type_complexity)]
+        pub fn decode_private_key<'a>(
+            &self,
+            der: &'a [u8],
+        ) -> Result<(&'a [u8], Option<&'a [u8]>)> {
+            let mut outer = Reader::new(der);
             let mut key = Reader::new(outer.expect(SEQUENCE)?);
             outer.finish()?;
             if key.expect(INTEGER)? != [1] {
@@ -525,7 +558,7 @@ pub(crate) mod ec {
                 None => None,
             };
             key.finish()?;
-            Ok((scalar, [point, outer_point]))
+            Ok((scalar, point))
         }
     }
 }

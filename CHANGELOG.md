@@ -8,6 +8,12 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Added
 
+- `composite`: composite ML-DSA with ECDSA P-384 (RFC 10073), `id-MLDSA65-ECDSA-P384-SHA512` and
+  `id-MLDSA87-ECDSA-P384-SHA512`, behind the new off-by-default `composite` feature (which turns
+  on `ecdsa` and `pkcs8`). Keys and signatures in the RFC's raw forms, and keys in PKCS #8 and
+  SubjectPublicKeyInfo. Checked against the RFC's test vectors (keys, signatures with and without
+  a context, and the self-signed certificates), against `fips204` and RustCrypto's `p384` part by
+  part, and by a new fuzz target, `composite`.
 - `ecdsa::p384`: ECDSA on P-384 with SHA-384 (FIPS 186-5), behind the new off-by-default `ecdsa`
   feature, for signing beside ML-DSA-87. Written in turtl on its own P-384 and SHA-384, with no new
   dependency. Deterministic signing (RFC 6979) or signing with extra randomness, constant-time in

@@ -44,6 +44,12 @@ turtl is checked against the `fips203`, `fips204` and `fips205` reference implem
   784 of Wycheproof's ECDSA P-384 SHA-384 cases, DER and r ‖ s; byte-for-byte agreement with
   RustCrypto's `p384` on deterministic signatures, and each accepting the other's hedged ones; and
   OpenSSL 3.5, which verifies turtl's signatures and whose signatures turtl verifies.
+- **Composite ML-DSA** (`tests/composite.rs`, `composite` feature): the RFC 10073 test vectors
+  for both P-384 algorithms (raw and PKCS #8 keys written back byte for byte, signatures with and
+  without a context, and each self-signed certificate verified over its TBSCertificate), refused
+  when changed; turtl's own signatures verify part by part in `fips204` and RustCrypto's `p384`,
+  over an M' built from the RFC's text. The RFC authors' Python code also accepted turtl's keys
+  and signatures when the feature was added.
 - **X25519** (`tests/ecdh.rs`, `tests/wycheproof.rs`): RFC 7748's vectors, the iterated one to a
   million steps included; all 518 of Wycheproof's X25519 cases, checked exactly (the "acceptable"
   twist, low-order and non-canonical cases too); and agreement with `x25519-dalek` on random inputs

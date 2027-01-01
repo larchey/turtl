@@ -26,6 +26,8 @@ A pure-Rust implementation of NIST's post-quantum standards: **ML-KEM** (FIPS 20
   `xwing` feature
 - Optional classical ECDSA on P-384 with SHA-384, behind the `ecdsa` feature, for signing beside
   ML-DSA-87. **Not post-quantum safe on its own**
+- Optional composite ML-DSA with ECDSA P-384 (RFC 10073), ML-DSA-65 or ML-DSA-87 and ECDSA over
+  the same message, with its X.509 key encodings, behind the `composite` feature
 - Optional classical ECDH on P-256, P-384 and X25519, constant-time and written in turtl, behind the
   `ecdh` feature. **Not post-quantum safe on its own**: it is for hybrids with ML-KEM and for peers
   that offer nothing else
@@ -68,7 +70,8 @@ turtl = { git = "https://github.com/larchey/turtl", tag = "v3.0.0" }
 ```
 
 Optional features: `xwing` (the X-Wing hybrid KEM), `ecdh` (classical P-256, P-384 and X25519
-ECDH), `ecdsa` (classical ECDSA on P-384) and `pkcs8` (PKCS #8 and SPKI key encodings).
+ECDH), `ecdsa` (classical ECDSA on P-384), `pkcs8` (PKCS #8 and SPKI key encodings) and
+`composite` (composite ML-DSA with ECDSA P-384; it turns on `ecdsa` and `pkcs8`).
 
 ### Without the standard library
 
@@ -352,6 +355,27 @@ let signature = key.sign(b"message").to_der();
 let ok = VerifyingKey::from_sec1_bytes(&public)?.verify(b"message", &Signature::from_der(&signature)?);
 ```
 
+### Composite ML-DSA (`composite` feature)
+
+| Algorithm (RFC 10073)          | OID                  | Public Key | Secret Key | Signature    |
+|--------------------------------|----------------------|------------|------------|--------------|
+| `id-MLDSA65-ECDSA-P384-SHA512` | 1.3.6.1.5.5.7.6.46   | 2049 B     | 96 B       | up to 3413 B |
+| `id-MLDSA87-ECDSA-P384-SHA512` | 1.3.6.1.5.5.7.6.49   | 2689 B     | 96 B       | up to 4731 B |
+
+`turtl::composite` signs with ML-DSA and ECDSA P-384 over the same message representative, as RFC
+10073 defines for X.509: the signature holds only if both parts do, so a forger must break both.
+Keys and signatures use the RFC's raw forms, and the `pkcs8` traits put keys in PKCS #8 and
+SubjectPublicKeyInfo. turtl passes the RFC's test vectors, certificates included, and the RFC
+authors' own code accepts turtl's keys and signatures.
+
+```rust,ignore
+use turtl::composite::{Algorithm, SigningKey};
+
+let key = SigningKey::generate(Algorithm::MlDsa87EcdsaP384)?;
+let signature = key.sign(b"message", b"")?;
+assert!(key.public_key().verify(b"message", b"", &signature)?);
+```
+
 ## Key encodings (`pkcs8` feature)
 
 With the `pkcs8` feature, ML-KEM, ML-DSA and SLH-DSA keys read and write PKCS #8 and
@@ -393,6 +417,7 @@ src/
 ├── hybrid.rs       TLS 1.3 hybrid key exchange (RFC 10024)
 ├── xwing.rs        X-Wing hybrid KEM (`xwing` feature)
 ├── ecc/            P-256, P-384 and X25519
+├── composite.rs    composite ML-DSA with ECDSA P-384, RFC 10073 (`composite` feature)
 ├── pkcs8.rs        PKCS #8 and SubjectPublicKeyInfo, DER and PEM (`pkcs8` feature)
 ├── self_test.rs    known-answer self-tests
 ├── common/         NTT, polynomial arithmetic, constant-time reduction, SHA-2, SHA-3/SHAKE
