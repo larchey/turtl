@@ -72,7 +72,7 @@ use turtl::{dsa, kem};
 
 fn main() -> turtl::Result<()> {
     // Encrypt: ML-KEM agrees a secret with the holder of `receiver`; both sides derive the same
-    // 32-byte key for an AEAD such as AES-256-GCM (turtl has no cipher of its own).
+    // 32-byte key for an AEAD, such as turtl's own ChaCha20-Poly1305 (`aead` feature, below).
     let receiver = kem::KeyPair::generate(kem::ParameterSet::MlKem768)?;
     let (ciphertext, secret) = kem::encapsulate(&receiver.public_key())?; // send `ciphertext`
     let key = secret.derive_key::<32>(b"MyApp v1 file key", b"");
