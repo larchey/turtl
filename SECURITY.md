@@ -50,6 +50,12 @@ turtl is checked against the `fips203`, `fips204` and `fips205` reference implem
   when changed; turtl's own signatures verify part by part in `fips204` and RustCrypto's `p384`,
   over an M' built from the RFC's text. The RFC authors' Python code also accepted turtl's keys
   and signatures when the feature was added.
+- **Composite ML-KEM** (`tests/composite_kem.rs`, `composite-kem` feature): the
+  draft-ietf-lamps-pq-composite-kem-24 test vectors for both P-384 algorithms (decapsulation to
+  the draft's secret; raw and PKCS #8 keys written back byte for byte; the certificate's SPKI) and
+  the authors' worked combiner example; turtl's ciphertexts decapsulate part by part in `fips203`
+  and RustCrypto's `p384`, combined with the `sha3` crate, to turtl's secret. The draft authors'
+  Python code and turtl also each decapsulated the other's ciphertexts when the feature was added.
 - **X25519** (`tests/ecdh.rs`, `tests/wycheproof.rs`): RFC 7748's vectors, the iterated one to a
   million steps included; all 518 of Wycheproof's X25519 cases, checked exactly (the "acceptable"
   twist, low-order and non-canonical cases too); and agreement with `x25519-dalek` on random inputs

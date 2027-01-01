@@ -44,6 +44,9 @@ xwing = []
 pkcs8 = []
 # Composite ML-DSA with ECDSA P-384 (RFC 10073), with its X.509 key encodings.
 composite = ["ecdsa", "pkcs8"]
+# Composite ML-KEM with ECDH P-384 (draft-ietf-lamps-pq-composite-kem-24), with
+# its X.509 key encodings. Off by default until the draft is published.
+composite-kem = ["ecdh", "pkcs8"]
 
 [dev-dependencies]
 criterion = "0.5"

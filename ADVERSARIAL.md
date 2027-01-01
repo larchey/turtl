@@ -56,6 +56,11 @@ that must encode back to the same bytes, and signatures, hostile or the genuine 
 flipped, on which turtl must reach the verdict of `fips204` and RustCrypto's `p384` together. The
 corpus starts from the RFC 10073 vectors (`fuzz/seed_composite.py`).
 
+`fuzz/fuzz_targets/composite_kem.rs` feeds composite ML-KEM-1024 / ECDH P-384 raw and encoded
+keys that must encode back to the same bytes, and ciphertexts for the draft's vector key: turtl
+must refuse exactly the points RustCrypto refuses, and otherwise give the secret `fips203`,
+RustCrypto's `p384` and the `sha3` crate give together.
+
 `fuzz/fuzz_targets/hybrid.rs` feeds the RFC 10024 hybrids attacker-controlled key shares, the
 client's and the server's. turtl must accept exactly the shares that independent checks of each
 half accept (`fips203` for the ML-KEM key, RustCrypto for the points, `x25519-dalek` for the

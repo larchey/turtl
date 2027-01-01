@@ -28,6 +28,9 @@ A pure-Rust implementation of NIST's post-quantum standards: **ML-KEM** (FIPS 20
   ML-DSA-87. **Not post-quantum safe on its own**
 - Optional composite ML-DSA with ECDSA P-384 (RFC 10073), ML-DSA-65 or ML-DSA-87 and ECDSA over
   the same message, with its X.509 key encodings, behind the `composite` feature
+- Optional composite ML-KEM with ECDH P-384 (draft-ietf-lamps-pq-composite-kem-24, in the RFC
+  Editor's queue), ML-KEM-768 or ML-KEM-1024 and ECDH combined into one secret, with its X.509 key
+  encodings, behind the `composite-kem` feature
 - Optional classical ECDH on P-256, P-384 and X25519, constant-time and written in turtl, behind the
   `ecdh` feature. **Not post-quantum safe on its own**: it is for hybrids with ML-KEM and for peers
   that offer nothing else
@@ -71,7 +74,8 @@ turtl = { git = "https://github.com/larchey/turtl", tag = "v3.0.0" }
 
 Optional features: `xwing` (the X-Wing hybrid KEM), `ecdh` (classical P-256, P-384 and X25519
 ECDH), `ecdsa` (classical ECDSA on P-384), `pkcs8` (PKCS #8 and SPKI key encodings) and
-`composite` (composite ML-DSA with ECDSA P-384; it turns on `ecdsa` and `pkcs8`).
+`composite` (composite ML-DSA with ECDSA P-384; it turns on `ecdsa` and `pkcs8`) and
+`composite-kem` (composite ML-KEM with ECDH P-384; it turns on `ecdh` and `pkcs8`).
 
 ### Without the standard library
 
@@ -376,6 +380,27 @@ let signature = key.sign(b"message", b"")?;
 assert!(key.public_key().verify(b"message", b"", &signature)?);
 ```
 
+### Composite ML-KEM (`composite-kem` feature)
+
+| Algorithm (draft-24)              | OID                | Public Key | Secret Key | Ciphertext | Secret |
+|-----------------------------------|--------------------|------------|------------|------------|--------|
+| `id-MLKEM768-ECDH-P384-SHA3-256`  | 1.3.6.1.5.5.7.6.60 | 1281 B     | 128 B      | 1185 B     | 32 B   |
+| `id-MLKEM1024-ECDH-P384-SHA3-256` | 1.3.6.1.5.5.7.6.63 | 1665 B     | 128 B      | 1665 B     | 32 B   |
+
+`turtl::composite_kem` runs ML-KEM and an ephemeral-static ECDH on P-384 and combines them with
+SHA3-256, as draft-ietf-lamps-pq-composite-kem-24 defines for X.509: the secret stays secret while
+either part holds. The draft is in the RFC Editor's queue, so the feature is off by default until
+it is published, as X-Wing's is. turtl passes the draft's test vectors, and the draft authors' own
+code and turtl each decapsulate the other's ciphertexts to the same secret.
+
+```rust,ignore
+use turtl::composite_kem::{Algorithm, PrivateKey};
+
+let private = PrivateKey::generate(Algorithm::MlKem1024EcdhP384)?;
+let (ciphertext, sender) = private.public_key().encapsulate()?;
+assert_eq!(private.decapsulate(&ciphertext)?.as_bytes(), sender.as_bytes());
+```
+
 ## Key encodings (`pkcs8` feature)
 
 With the `pkcs8` feature, ML-KEM, ML-DSA and SLH-DSA keys read and write PKCS #8 and
@@ -418,6 +443,7 @@ src/
 ├── xwing.rs        X-Wing hybrid KEM (`xwing` feature)
 ├── ecc/            P-256, P-384 and X25519
 ├── composite.rs    composite ML-DSA with ECDSA P-384, RFC 10073 (`composite` feature)
+├── composite_kem.rs composite ML-KEM with ECDH P-384 (`composite-kem` feature)
 ├── pkcs8.rs        PKCS #8 and SubjectPublicKeyInfo, DER and PEM (`pkcs8` feature)
 ├── self_test.rs    known-answer self-tests
 ├── common/         NTT, polynomial arithmetic, constant-time reduction, SHA-2, SHA-3/SHAKE

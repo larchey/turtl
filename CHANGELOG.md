@@ -8,6 +8,13 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Added
 
+- `composite_kem`: composite ML-KEM with ECDH P-384 (draft-ietf-lamps-pq-composite-kem-24),
+  `id-MLKEM768-ECDH-P384-SHA3-256` and `id-MLKEM1024-ECDH-P384-SHA3-256`, behind the new
+  off-by-default `composite-kem` feature (which turns on `ecdh` and `pkcs8`), off by default until
+  the draft is published. Keys and ciphertexts in the draft's raw forms, and keys in PKCS #8 and
+  SubjectPublicKeyInfo. Checked against the draft's test vectors and its worked combiner example,
+  against `fips203`, RustCrypto's `p384` and `sha3` part by part, and by a new fuzz target,
+  `composite_kem`.
 - `composite`: composite ML-DSA with ECDSA P-384 (RFC 10073), `id-MLDSA65-ECDSA-P384-SHA512` and
   `id-MLDSA87-ECDSA-P384-SHA512`, behind the new off-by-default `composite` feature (which turns
   on `ecdsa` and `pkcs8`). Keys and signatures in the RFC's raw forms, and keys in PKCS #8 and
