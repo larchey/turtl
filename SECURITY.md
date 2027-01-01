@@ -98,6 +98,13 @@ turtl is checked against the `fips203`, `fips204` and `fips205` reference implem
   refused with SHA-1, AES-128, scrypt and PBES1, and a file turtl wrote that OpenSSL decrypts to
   the same key; and RustCrypto's `pkcs8`, which writes the same bytes for the same salt and IV.
   Every one-bit change to the header and last block, and every truncation, is refused.
+- **HPKE** (`src/hpke.rs`, `tests/hpke.rs`): draft-ietf-hpke-pq-05's test vectors (DeriveKeyPair
+  and `enc` for its six ML-KEM and X-Wing vectors; the contexts, all ten messages and the exports
+  for its ML-KEM-1024/HKDF-SHA384/AES-256-GCM and X-Wing/HKDF-SHA256/ChaCha20-Poly1305 vectors);
+  RFC 9180's 24 base-mode vectors for HKDF-SHA256 and -SHA512 with AES-256-GCM, ChaCha20-Poly1305
+  and export only, from the shared secret on, message 256 included; round trips of every suite;
+  and refusals (messages out of order, changed `info`, `enc` or key, wrong sizes, a public key
+  that fails FIPS 203's modulus check).
 - **RFC 10024 hybrids** (`tests/hybrid.rs`, `interop/`): in both roles against independent
   implementations (`fips203`, `x25519-dalek`, RustCrypto's `p256` and `p384`), with the wire layout
   written out from the RFC; every required check (ML-KEM key check, point validation, all-zero
@@ -220,11 +227,13 @@ has been signed with it yet.
 - `tests/ctgrind.rs` runs key generation, key loading, encapsulation and decapsulation under Valgrind with the secrets
   marked as undefined, and the same for ML-DSA (signing a message and signing external mu) and SLH-DSA, X-Wing, the three RFC 10024 hybrids (with every secret drawn from a generator whose output is
   marked), P-256, P-384 and X25519 public keys and ECDH, PKCS #8 key
-  import, ChaCha20-Poly1305, XChaCha20-Poly1305 and AES-256-GCM with the key and the plaintext marked
-  (encrypting, decrypting, and refusing a changed message), and HMAC and HKDF with the keys
+  import, ChaCha20-Poly1305, XChaCha20-Poly1305 and AES-256-GCM with the key and the plaintext
+  marked (encrypting, decrypting, and refusing a changed message), HMAC and HKDF with the keys
   and the input keying material marked (short and long keys, `verify_hmac`, and outputs of several
-  blocks), and encrypted private keys with the password, the key, the salt and the IV marked
-  (writing, reading, and refusing a wrong password). CI fails if the compiled code has a branch or a
+  blocks), encrypted private keys with the password, the key, the salt and the IV marked (writing,
+  reading, and refusing a wrong password), and a whole HPKE exchange for each KEM with the key
+  material, the encapsulation randomness and the plaintext marked. CI fails if the compiled code
+  has a branch or a
   memory index that depends on them, on x86-64 at four optimization levels and on 64-bit ARM at two.
   Values that the algorithms reveal are marked in the source with `declassify`.
 

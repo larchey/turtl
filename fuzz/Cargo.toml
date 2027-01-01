@@ -9,7 +9,7 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
-turtl = { path = "..", features = ["pkcs8", "ecdh", "ecdsa", "ssh", "xwing", "composite", "composite-kem", "aead", "kdf", "pkcs8-encryption"] }
+turtl = { path = "..", features = ["pkcs8", "ecdh", "ecdsa", "ssh", "xwing", "composite", "composite-kem", "aead", "kdf", "pkcs8-encryption", "hpke"] }
 # The reference for the pkcs8 and encrypted_pkcs8 targets.
 pkcs8 = { version = "0.11.0", features = ["alloc", "pem", "encryption"] }
 fips203 = "0.4"
@@ -185,3 +185,11 @@ name = "encrypted_pkcs8"
 path = "fuzz_targets/encrypted_pkcs8.rs"
 test = false
 doc = false
+bench = false
+
+[[bin]]
+name = "hpke"
+path = "fuzz_targets/hpke.rs"
+test = false
+doc = false
+bench = false

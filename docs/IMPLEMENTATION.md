@@ -232,6 +232,24 @@ inverse affine maps, so decryption has no tables either; InvShiftRows and InvMix
 forward ones applied three times. `cbc_decrypt` decrypts four blocks at a time, then checks the
 PKCS #7 padding with masks and makes public only whether it is valid, and its length.
 
+## HPKE (RFC 9180, draft-ietf-hpke-pq-05)
+
+| Specification                                  | Code                                          |
+|------------------------------------------------|-----------------------------------------------|
+| RFC 9180 §4 LabeledExtract, LabeledExpand       | `hpke.rs::Schedule::labeled_extract`, `labeled_expand` |
+| §5.1 KeySchedule (mode_base)                    | `Schedule::key_schedule`                      |
+| §5.1.1 SetupBaseS, SetupBaseR                   | `Suite::setup_sender_deterministic`, `setup_receiver` |
+| §5.2 ComputeNonce, Seal, Open                   | `Context::nonce`, `seal`, `open`              |
+| §5.3 Export                                     | `Context::export`                             |
+| hpke-pq §3 DeriveKeyPair, Encap, Decap (ML-KEM) | `Suite::derive_key_pair`, `PrivateKey::expand`; `kem` |
+| hpke-pq §4 MLKEM768-X25519                      | `xwing`                                       |
+| hpke-hpke §4.4 LabeledDerive with SHAKE256      | `Kem::labeled_derive`                         |
+
+The private key is stored as the seed (`d || z` for ML-KEM), and the key pair is expanded from it
+with `kem::KeyPair::from_seeds` when it is used. The sequence number is a `u64`, far below
+RFC 9180's limit of 2^96 - 1 for a 12-byte nonce, and the last one is refused rather than wrapped;
+a message that fails to open does not advance it.
+
 ## Self-tests
 
 `self_test.rs` runs known-answer tests of SHA-256, SHA-512, SHA3-256, SHAKE256, ML-KEM-1024,

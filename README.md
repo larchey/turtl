@@ -45,6 +45,8 @@ A pure-Rust implementation of NIST's post-quantum standards: **ML-KEM** (FIPS 20
   `aead` feature
 - Optional HMAC and HKDF (RFC 5869) with SHA-256, SHA-384 and SHA-512, to derive keys from a KEM's
   shared secret, on turtl's own SHA-2, behind the `kdf` feature
+- Optional HPKE (RFC 9180) base mode with ML-KEM and X-Wing (draft-ietf-hpke-pq), to encrypt to
+  a public key, behind the `hpke` feature
 - Passes every NIST ACVP case its API can express (3,357 of the ACVP server's 4,926 for ML-KEM,
   ML-DSA and SLH-DSA, on every change); byte-for-byte agreement with the `fips203`/`fips204`/`fips205`
   reference crates (keygen, deterministic encapsulation and signing), plus two-way interoperability
@@ -120,8 +122,8 @@ ECDH), `ecdsa` (classical ECDSA on P-384), `ssh` (OpenSSH's `ssh-mldsa87-p384`),
 (PKCS #8 and SPKI key encodings), `composite` (composite ML-DSA with ECDSA P-384; it turns on
 `ecdsa` and `pkcs8`), `composite-kem` (composite ML-KEM with ECDH P-384; it turns on `ecdh`
 and `pkcs8`), `aead` (ChaCha20-Poly1305, XChaCha20-Poly1305 and
-AES-256-GCM), `kdf` (HMAC, HKDF and PBKDF2) and `pkcs8-encryption` (password-encrypted private
-keys).
+AES-256-GCM), `kdf` (HMAC, HKDF and PBKDF2), `pkcs8-encryption` (password-encrypted private
+keys) and `hpke` (HPKE with ML-KEM, which turns on `aead` and `kdf`).
 
 ### Without the standard library
 
@@ -315,6 +317,27 @@ assert_ne!(encryption_key[..], mac_key[..32]);
 # fn main() {}
 ```
 
+### Encrypting to a public key with HPKE (`hpke` feature)
+
+```rust
+# #[cfg(feature = "hpke")]
+# fn main() -> turtl::Result<()> {
+use turtl::hpke::{Aead, Kdf, Kem, Suite};
+
+let suite = Suite::new(Kem::MlKem768, Kdf::HkdfSha256, Aead::ChaCha20Poly1305);
+let (private_key, public_key) = suite.generate_key_pair()?;
+
+// The sender needs only the public key; it sends enc and the ciphertext.
+let (enc, ciphertext) = suite.seal(&public_key, b"app v1", b"header", b"attack at dawn")?;
+
+let opened = suite.open(&enc, &private_key, b"app v1", b"header", &ciphertext)?;
+assert_eq!(&opened[..], b"attack at dawn");
+# Ok(())
+# }
+# #[cfg(not(feature = "hpke"))]
+# fn main() {}
+```
+
 More complete programs live in [`examples/`](examples/README.md).
 
 ## Parameter Sets
@@ -424,6 +447,22 @@ for it. It is in turtl too: AES is bitsliced (its S-box is a Boolean circuit, no
 GHASH multiplies without tables, so it is constant time without AES instructions, at the cost of
 speed. It takes 12-byte nonces and full 16-byte tags only, and is checked under Valgrind, against
 FIPS 197, NIST's CAVP GCM vectors, Wycheproof and RustCrypto's `aes-gcm`.
+
+### HPKE (`hpke` feature)
+
+| KEM              | `kem_id` | Public key | Private key (seed) | `enc`  |
+|------------------|----------|------------|--------------------|--------|
+| ML-KEM-512       | 0x0040   | 800 B      | 64 B               | 768 B  |
+| ML-KEM-768       | 0x0041   | 1184 B     | 64 B               | 1088 B |
+| ML-KEM-1024      | 0x0042   | 1568 B     | 64 B               | 1568 B |
+| MLKEM768-X25519  | 0x647a   | 1216 B     | 32 B               | 1120 B |
+
+`turtl::hpke` is RFC 9180's base mode with the KEMs of draft-ietf-hpke-pq-05 (MLKEM768-X25519,
+which is X-Wing, needs the `xwing` feature too); HKDF-SHA256, -SHA384 or -SHA512; and AES-256-GCM,
+ChaCha20-Poly1305 or export only. A context seals any number of messages, in order, and exports
+secrets. It is checked against the draft's test vectors, RFC 9180's for the key schedule, and
+under Valgrind. Left out: AES-128-GCM, the PSK and authenticated modes, the classical DHKEMs, the
+P-256 and P-384 hybrids, and the draft's SHAKE and TurboSHAKE KDFs.
 
 ### Classical ECDH (`ecdh` feature)
 
@@ -630,6 +669,7 @@ src/
 ├── aead.rs         ChaCha20-Poly1305, XChaCha20-Poly1305, AES-256-GCM (`aead` feature)
 ├── aead/           bitsliced AES-256 and GHASH
 ├── kdf.rs          HMAC, HKDF and PBKDF2 with SHA-2 (`kdf` feature)
+├── hpke.rs         HPKE with ML-KEM and X-Wing (`hpke` feature)
 ├── self_test.rs    known-answer self-tests
 ├── common/         NTT, polynomial arithmetic, constant-time reduction, SHA-2, SHA-3/SHAKE
 └── security/       constant-time helpers

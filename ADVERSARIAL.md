@@ -61,6 +61,10 @@ keys under arbitrary passwords, salts and IVs, which turtl, and RustCrypto for v
 back. Fuzzing builds (`cfg(fuzzing)`) cap the PBKDF2 count at 4096, so that a mutated count cannot
 stall the fuzzer; the real limit is checked by `tests/pkcs8_encrypted.rs`.
 
+`fuzz/fuzz_targets/hpke.rs` runs HPKE on an arbitrary suite, key material, encapsulation
+randomness, `info` and message: the sealed message must open, and with one bit flipped must not;
+the rest of the input, read as an `enc` and a ciphertext, must be refused without a panic.
+
 `fuzz/fuzz_targets/lms.rs` feeds LMS and HSS verification raw signatures, and sparse edits of the
 genuine signatures, keys and messages in `tests/data/lms.txt`. There is no Rust reference to
 compare with, so the oracle is that nothing panics and only the genuine input verifies.

@@ -94,6 +94,15 @@ All notable changes to this project are documented in this file. The format foll
   (`tests/data/openssl/encrypted/`), RustCrypto's `pkcs8` byte for byte, Wycheproof's 252 PBES2
   cases for AES-256 and 72 AES-256-CBC cases; under Valgrind; and by a new fuzz target,
   `encrypted_pkcs8`.
+- `hpke`: HPKE (RFC 9180) base mode with the post-quantum KEMs of draft-ietf-hpke-pq-05
+  (ML-KEM-512, ML-KEM-768, ML-KEM-1024, and MLKEM768-X25519 with `xwing`), HKDF-SHA256/384/512
+  and AES-256-GCM, ChaCha20-Poly1305 or export only, behind the new off-by-default `hpke`
+  feature (which turns on `aead` and `kdf`). `hpke::Suite` derives and generates key pairs, sets up
+  sender and receiver contexts that seal, open and export, and seals or opens a single message.
+  The private key is the KEM's seed. Checked against the draft's test vectors (the key pairs and
+  `enc` of all six of its ML-KEM and X-Wing vectors, and everything for the two whose suite turtl
+  has), RFC 9180's 24 base-mode vectors for the key schedule, round trips of all 36 suites, and
+  refusals; under Valgrind; and by a new fuzz target, `hpke`.
 - `lms`: LMS and HSS signature verification (RFC 8554, NIST SP 800-208), for every parameter set:
   SHA-256, SHA-256/192, SHAKE256/256 and SHAKE256/192, tree heights 5 to 25 and one-time widths
   1 to 8, in the HSS format and as single LMS keys. Verify only. Written in turtl on its own

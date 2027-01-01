@@ -58,6 +58,8 @@ aead = []
 kdf = []
 # Password-encrypted PKCS #8 private keys (RFC 5958, PBES2 with PBKDF2 and AES-256-CBC).
 pkcs8-encryption = ["pkcs8", "aead", "kdf"]
+# HPKE (RFC 9180) base mode with ML-KEM and X-Wing (draft-ietf-hpke-pq).
+hpke = ["aead", "kdf"]
 
 [dev-dependencies]
 criterion = "0.5"

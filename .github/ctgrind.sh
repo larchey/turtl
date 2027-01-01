@@ -18,7 +18,8 @@ for opt in "$@"; do
       composite_has_no_secret_dependent_branch_or_index composite_kem_has_no_secret_dependent_branch_or_index \
       aead_has_no_secret_dependent_branch_or_index kdf_has_no_secret_dependent_branch_or_index \
       aes_gcm_has_no_secret_dependent_branch_or_index \
-      encrypted_pkcs8_has_no_secret_dependent_branch_or_index; do
+      encrypted_pkcs8_has_no_secret_dependent_branch_or_index \
+      hpke_has_no_secret_dependent_branch_or_index; do
     grep -q "$t" <<<"$list" || { echo "missing test $t"; exit 1; }
   done
   valgrind "$bin" --ignored --test-threads=1
