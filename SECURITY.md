@@ -69,7 +69,10 @@ turtl is checked against the `fips203`, `fips204` and `fips205` reference implem
   OpenSSL's PEM keys for ML-DSA-44/65/87, ML-KEM-512/768/1024 and three SLH-DSA sets, in the seed,
   expanded and combined forms, and writes the same PKCS #8 bytes; verifies OpenSSL's deterministic
   and hedged signatures, with and without a context; produces the same deterministic signatures
-  byte for byte; and decapsulates OpenSSL's ML-KEM ciphertexts to the same secret.
+  byte for byte; and decapsulates OpenSSL's ML-KEM ciphertexts to the same secret. It reads
+  OpenSSL's P-384 keys, with and without the public point, and writes the same bytes; refuses a
+  P-256 key, explicit curve parameters and keys whose parts disagree; and OpenSSL checked a key
+  turtl generated and derived the same public key.
 - **Hashes** (`tests/hash_vectors.rs`): turtl's own SHA-256, SHA-384, SHA-512, SHA-512/256,
   SHA3-256/384/512 and SHAKE128/256 pass every NIST CAVP short-message, long-message, Monte Carlo
   and variable-output vector for them, and match the RustCrypto `sha2` and `sha3` crates
@@ -78,7 +81,8 @@ turtl is checked against the `fips203`, `fips204` and `fips205` reference implem
 - **Key encodings** (`tests/pkcs8.rs`, `pkcs8` feature): the RFC 9935, 9881 and 9909 example
   keys are read in every form and written back byte for byte. The RustCrypto `pkcs8` crate
   (dev-dependency) reads every document turtl writes as the same structure, and writes the same
-  PEM byte for byte. The `pkcs8` fuzz target checks that it also reads whatever turtl accepts.
+  PEM byte for byte. The `pkcs8` fuzz target checks that it also reads whatever turtl accepts,
+  and that RustCrypto's `p384` reads the same scalar and point from any P-384 key turtl accepts.
 - **Adversarial differential testing** (`tests/adversarial.rs`, `fuzz/`): attacker-controlled
   ciphertexts, keys and signatures must get the same result from turtl as from the reference.
   See [ADVERSARIAL.md](ADVERSARIAL.md).

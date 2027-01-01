@@ -6,6 +6,13 @@
 //! private key: ML-KEM and ML-DSA wrap it in a CHOICE of seed, expanded key or
 //! both, while SLH-DSA puts the raw key in the OCTET STRING.
 //!
+//! With the `ecdsa` feature, ECDSA P-384 keys use the forms OpenSSL reads and
+//! writes: the AlgorithmIdentifier `id-ecPublicKey` with the named curve
+//! secp384r1 as its parameters (RFC 5480), the uncompressed point in the BIT
+//! STRING, and an RFC 5915 ECPrivateKey `{ 1, d, [1] point }` in the PKCS #8
+//! OCTET STRING. Any public point given with a private key must be d·G, and
+//! other curves and explicit curve parameters are refused.
+//!
 //! ```rust
 //! # #[cfg(feature = "getrandom")]
 //! # fn main() -> turtl::Result<()> {
@@ -296,11 +303,16 @@ fn secret_buffer(capacity: usize) -> Zeroizing<Vec<u8>> {
 
 /// A SubjectPublicKeyInfo with absent parameters.
 pub(crate) fn encode_spki(algorithm: Algorithm, key: &[u8]) -> Vec<u8> {
+    encode_spki_with(&algorithm.identifier(), key)
+}
+
+/// A SubjectPublicKeyInfo with the AlgorithmIdentifier DER `identifier`.
+fn encode_spki_with(identifier: &[u8], key: &[u8]) -> Vec<u8> {
     let bits = 1 + key.len();
-    let body = 13 + tlv_size(bits);
+    let body = identifier.len() + tlv_size(bits);
     let mut out = Vec::with_capacity(tlv_size(body));
     push_header(&mut out, SEQUENCE, body);
-    out.extend_from_slice(&algorithm.identifier());
+    out.extend_from_slice(identifier);
     push_header(&mut out, BIT_STRING, bits);
     out.push(0);
     out.extend_from_slice(key);
@@ -310,23 +322,34 @@ pub(crate) fn encode_spki(algorithm: Algorithm, key: &[u8]) -> Vec<u8> {
 
 /// The algorithm and raw key of a SubjectPublicKeyInfo.
 pub(crate) fn decode_spki(der: &[u8]) -> Result<(Algorithm, &[u8])> {
+    let (identifier, key) = split_spki(der)?;
+    Ok((Algorithm::parse(identifier)?, key))
+}
+
+/// The AlgorithmIdentifier contents and raw key of a SubjectPublicKeyInfo.
+fn split_spki(der: &[u8]) -> Result<(&[u8], &[u8])> {
     let mut outer = Reader::new(der);
     let mut spki = Reader::new(outer.expect(SEQUENCE)?);
     outer.finish()?;
-    let algorithm = Algorithm::parse(spki.expect(SEQUENCE)?)?;
+    let identifier = spki.expect(SEQUENCE)?;
     let key = bit_string(spki.expect(BIT_STRING)?)?;
     spki.finish()?;
-    Ok((algorithm, key))
+    Ok((identifier, key))
 }
 
 /// A version 1 OneAsymmetricKey (no publicKey field) around `private_key`, the
 /// contents of the privateKey OCTET STRING.
 pub(crate) fn encode_pkcs8(algorithm: Algorithm, private_key: &[u8]) -> Zeroizing<Vec<u8>> {
-    let body = 3 + 13 + tlv_size(private_key.len());
+    encode_pkcs8_with(&algorithm.identifier(), private_key)
+}
+
+/// As [`encode_pkcs8`], with the AlgorithmIdentifier DER `identifier`.
+fn encode_pkcs8_with(identifier: &[u8], private_key: &[u8]) -> Zeroizing<Vec<u8>> {
+    let body = 3 + identifier.len() + tlv_size(private_key.len());
     let mut out = secret_buffer(tlv_size(body));
     push_header(&mut out, SEQUENCE, body);
     out.extend_from_slice(&[INTEGER, 1, 0]);
-    out.extend_from_slice(&algorithm.identifier());
+    out.extend_from_slice(identifier);
     push_header(&mut out, OCTET_STRING, private_key.len());
     out.extend_from_slice(private_key);
     debug_assert_eq!(out.len(), out.capacity());
@@ -345,6 +368,18 @@ pub(crate) struct PrivateKeyInfo<'a> {
 /// Parse a OneAsymmetricKey (RFC 5958): version 1 without, or version 2 with, the
 /// publicKey field. Attributes are skipped.
 pub(crate) fn decode_pkcs8(der: &[u8]) -> Result<PrivateKeyInfo<'_>> {
+    let (identifier, private_key, public_key) = split_pkcs8(der)?;
+    Ok(PrivateKeyInfo {
+        algorithm: Algorithm::parse(identifier)?,
+        private_key,
+        public_key,
+    })
+}
+
+/// The AlgorithmIdentifier contents, privateKey contents and raw publicKey, if
+/// any, of a OneAsymmetricKey.
+#[allow(clippy::type_complexity)]
+fn split_pkcs8(der: &[u8]) -> Result<(&[u8], &[u8], Option<&[u8]>)> {
     let mut outer = Reader::new(der);
     let mut info = Reader::new(outer.expect(SEQUENCE)?);
     outer.finish()?;
@@ -353,7 +388,7 @@ pub(crate) fn decode_pkcs8(der: &[u8]) -> Result<PrivateKeyInfo<'_>> {
         [1] => 2,
         _ => return Err(Error::InvalidEncoding),
     };
-    let algorithm = Algorithm::parse(info.expect(SEQUENCE)?)?;
+    let identifier = info.expect(SEQUENCE)?;
     let private_key = info.expect(OCTET_STRING)?;
     // RFC 5958 allows attributes; none of the three RFCs uses them.
     info.optional(ATTRIBUTES)?;
@@ -363,11 +398,136 @@ pub(crate) fn decode_pkcs8(der: &[u8]) -> Result<PrivateKeyInfo<'_>> {
     if public_key.is_some() != (version == 2) {
         return Err(Error::InvalidEncoding);
     }
-    Ok(PrivateKeyInfo {
-        algorithm,
-        private_key,
-        public_key,
-    })
+    Ok((identifier, private_key, public_key))
+}
+
+/// Elliptic-curve keys: SubjectPublicKeyInfo as RFC 5480 gives it, and PKCS #8
+/// around the ECPrivateKey of RFC 5915, as OpenSSL writes them.
+#[cfg(feature = "ecdsa")]
+pub(crate) mod ec {
+    use super::{
+        bit_string, encode_pkcs8_with, encode_spki_with, push_header, secret_buffer, split_pkcs8,
+        split_spki, tlv_size, Reader, BIT_STRING, INTEGER, OCTET_STRING, OID, SEQUENCE,
+    };
+    use crate::error::{Error, Result};
+    use alloc::vec::Vec;
+    use zeroize::Zeroizing;
+
+    /// `[0] EXPLICIT ECParameters` of an ECPrivateKey.
+    const PARAMETERS: u8 = 0xa0;
+    /// `[1] EXPLICIT BIT STRING`, the public key of an ECPrivateKey.
+    const PUBLIC: u8 = 0xa1;
+
+    /// A named curve: the DER of its OBJECT IDENTIFIER, and its scalar size.
+    pub(crate) struct Curve {
+        pub oid: &'static [u8],
+        pub scalar_size: usize,
+    }
+
+    /// secp384r1, `1.3.132.0.34` (RFC 5480).
+    pub(crate) const P384: Curve = Curve {
+        oid: &[OID, 5, 0x2b, 0x81, 0x04, 0x00, 0x22],
+        scalar_size: 48,
+    };
+
+    /// `id-ecPublicKey`, `1.2.840.10045.2.1` (RFC 5480).
+    const EC_PUBLIC_KEY: [u8; 9] = [OID, 7, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01];
+
+    impl Curve {
+        /// The AlgorithmIdentifier: `id-ecPublicKey` with the named curve as
+        /// its parameters. RFC 5480 allows no other form in certificates, and
+        /// neither does turtl.
+        fn identifier(&self) -> Vec<u8> {
+            let body = EC_PUBLIC_KEY.len() + self.oid.len();
+            let mut out = Vec::with_capacity(tlv_size(body));
+            push_header(&mut out, SEQUENCE, body);
+            out.extend_from_slice(&EC_PUBLIC_KEY);
+            out.extend_from_slice(self.oid);
+            out
+        }
+
+        /// Whether AlgorithmIdentifier contents name this curve. Anything
+        /// else (another curve, explicit parameters) is not this algorithm.
+        fn check(&self, identifier: &[u8]) -> Result<()> {
+            let ours = self.identifier();
+            if identifier == &ours[2..] {
+                Ok(())
+            } else {
+                Err(Error::InvalidParameterSet)
+            }
+        }
+
+        /// A SubjectPublicKeyInfo around a SEC 1 point.
+        pub fn encode_spki(&self, point: &[u8]) -> Vec<u8> {
+            encode_spki_with(&self.identifier(), point)
+        }
+
+        /// The SEC 1 point of a SubjectPublicKeyInfo for this curve.
+        pub fn decode_spki<'a>(&self, der: &'a [u8]) -> Result<&'a [u8]> {
+            let (identifier, point) = split_spki(der)?;
+            self.check(identifier)?;
+            Ok(point)
+        }
+
+        /// A version 1 PKCS #8 key around the ECPrivateKey
+        /// `{ 1, scalar, [1] point }`, the form OpenSSL writes: the curve is
+        /// in the AlgorithmIdentifier only.
+        pub fn encode_pkcs8(&self, scalar: &[u8], point: &[u8]) -> Zeroizing<Vec<u8>> {
+            debug_assert_eq!(scalar.len(), self.scalar_size);
+            let bits = tlv_size(1 + point.len());
+            let body = 3 + tlv_size(scalar.len()) + tlv_size(bits);
+            let mut key = secret_buffer(tlv_size(body));
+            push_header(&mut key, SEQUENCE, body);
+            key.extend_from_slice(&[INTEGER, 1, 1]);
+            push_header(&mut key, OCTET_STRING, scalar.len());
+            key.extend_from_slice(scalar);
+            push_header(&mut key, PUBLIC, bits);
+            push_header(&mut key, BIT_STRING, 1 + point.len());
+            key.push(0);
+            key.extend_from_slice(point);
+            debug_assert_eq!(key.len(), key.capacity());
+            encode_pkcs8_with(&self.identifier(), &key)
+        }
+
+        /// The scalar and the SEC 1 points given with it, if any, of a PKCS #8
+        /// key for this curve. The points are those of the ECPrivateKey and of
+        /// the OneAsymmetricKey; the caller checks they match the scalar.
+        ///
+        /// The scalar must be exactly `scalar_size` bytes, as RFC 5915
+        /// requires. ECParameters inside the ECPrivateKey, if there, must name
+        /// the same curve.
+        #[allow(clippy::type_complexity)]
+        pub fn decode_pkcs8<'a>(&self, der: &'a [u8]) -> Result<(&'a [u8], [Option<&'a [u8]>; 2])> {
+            let (identifier, private_key, outer_point) = split_pkcs8(der)?;
+            self.check(identifier)?;
+            let mut outer = Reader::new(private_key);
+            let mut key = Reader::new(outer.expect(SEQUENCE)?);
+            outer.finish()?;
+            if key.expect(INTEGER)? != [1] {
+                return Err(Error::InvalidEncoding);
+            }
+            let scalar = key.expect(OCTET_STRING)?;
+            if scalar.len() != self.scalar_size {
+                return Err(Error::InvalidPrivateKey);
+            }
+            if let Some(parameters) = key.optional(PARAMETERS)? {
+                if parameters != self.oid {
+                    return Err(Error::InvalidParameterSet);
+                }
+            }
+            let point = match key.optional(PUBLIC)? {
+                Some(public) => {
+                    let mut public = Reader::new(public);
+                    let bits = bit_string(public.expect(BIT_STRING)?)?;
+                    public.finish()?;
+                    Some(bits)
+                }
+                None => None,
+            };
+            key.finish()?;
+            Ok((scalar, [point, outer_point]))
+        }
+    }
 }
 
 /// The private key CHOICE of RFC 9881 and RFC 9935.

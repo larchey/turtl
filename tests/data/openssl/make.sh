@@ -50,3 +50,14 @@ for i in 1 2 3; do
   openssl dgst -sha384 -sign ecdsa-p384.key -out ecdsa-p384-openssl$i.sig ecdsa-msg$i
 done
 openssl pkey -in ecdsa-p384.key -pubout -out ecdsa-p384.pub
+
+# P-384 keys in PKCS #8 and SubjectPublicKeyInfo (tests/openssl.rs, ecdsa and
+# pkcs8 features): turtl reads the key above and writes it back byte for byte,
+# reads the same key without its public point, and refuses a P-256 key and a
+# P-384 key with explicit curve parameters.
+openssl ec -in ecdsa-p384.key -no_public -out ecdsa-p384-no-public.sec1
+openssl pkcs8 -topk8 -nocrypt -in ecdsa-p384-no-public.sec1 -out ecdsa-p384-no-public.key
+rm ecdsa-p384-no-public.sec1
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out ecdsa-p256.key
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-384 -pkeyopt ec_param_enc:explicit -out ecdsa-p384-explicit.key
+openssl pkey -in ecdsa-p384-explicit.key -pubout -out ecdsa-p384-explicit.pub

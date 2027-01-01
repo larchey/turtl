@@ -14,6 +14,11 @@ All notable changes to this project are documented in this file. The format foll
   the key and the nonce (checked under Valgrind), DER and r ‖ s encodings, and signing or
   verifying a precomputed digest. Checked against RFC 6979's vectors, NIST's CAVP vectors,
   Wycheproof's 784 cases, RustCrypto's `p384` and OpenSSL 3.5. Not post-quantum safe on its own.
+- With `pkcs8` and `ecdsa`, `ecdsa::p384::SigningKey` and `VerifyingKey` read and write PKCS #8
+  and SubjectPublicKeyInfo (RFC 5480 and RFC 5915, named curve secp384r1), DER and PEM. turtl
+  writes the same bytes as OpenSSL 3.5 for the same key and reads OpenSSL's keys with and without
+  the public point. A public point given with a private key must match it; another curve or
+  explicit curve parameters give `Error::InvalidParameterSet`.
 
 ### Added
 
