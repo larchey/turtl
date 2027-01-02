@@ -51,6 +51,8 @@
 //! - Messages must be opened in the order they were sealed: each uses the next
 //!   nonce. A message that fails to open does not advance the receiver.
 //! - `info` binds the context to its use; give each protocol its own.
+//! - [`Suite::derive_key_pair`] gives the same keys for the same `ikm`, so
+//!   `ikm` must be secret; one shorter than [`MIN_IKM_SIZE`] is refused.
 //! - Decapsulation, key derivation and the AEADs are turtl's own constant-time
 //!   code; `tests/ctgrind.rs` runs a whole exchange under Valgrind with the
 //!   secrets marked.
@@ -67,6 +69,11 @@ use zeroize::Zeroizing;
 
 #[cfg(feature = "xwing")]
 use crate::xwing;
+
+/// The shortest `ikm` that [`Suite::derive_key_pair`] takes, in bytes:
+/// draft-ietf-hpke-pq Section 4 asks for at least 32 for the hybrid KEM, and
+/// turtl asks the same of ML-KEM.
+pub const MIN_IKM_SIZE: usize = 32;
 
 /// A KEM (RFC 9180 Section 7.1, draft-ietf-hpke-pq Section 8).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -363,8 +370,18 @@ impl Suite {
     }
 
     /// The key pair derived from `ikm` (DeriveKeyPair): the same `ikm` always
-    /// gives the same keys. `ikm` should hold at least 32 bytes of entropy.
-    pub fn derive_key_pair(&self, ikm: &[u8]) -> (PrivateKey, Vec<u8>) {
+    /// gives the same keys, so it must be secret and should hold at least 32
+    /// bytes of entropy.
+    ///
+    /// # Errors
+    ///
+    /// `Error::InvalidParameterSet` if `ikm` is shorter than 32 bytes
+    /// ([`MIN_IKM_SIZE`]): an empty or short `ikm` gives a key pair anyone can
+    /// derive.
+    pub fn derive_key_pair(&self, ikm: &[u8]) -> Result<(PrivateKey, Vec<u8>)> {
+        if ikm.len() < MIN_IKM_SIZE {
+            return Err(Error::InvalidParameterSet);
+        }
         let mut seed = Zeroizing::new(alloc::vec![0u8; self.kem.private_key_size()]);
         self.kem
             .labeled_derive(ikm, b"DeriveKeyPair", b"", &mut seed);
@@ -373,7 +390,7 @@ impl Suite {
             seed,
         };
         let public = key.public_key();
-        (key, public)
+        Ok((key, public))
     }
 
     /// As [`setup_sender_with_rng`](Self::setup_sender_with_rng), with

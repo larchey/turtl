@@ -78,8 +78,10 @@ All notable changes to this project are documented in this file. The format foll
   `hkdf`; under Valgrind; and by a new fuzz target, `kdf`. The internal HMAC now hashes a key
   longer than the block, as RFC 2104 says, instead of refusing it.
 - `kdf`: PBKDF2 (RFC 8018, SP 800-132) with HMAC-SHA256, -SHA384 and -SHA512, `kdf::pbkdf2`, and
-  `kdf::PBKDF2_DEFAULT_ITERATIONS` (600,000, OWASP's figure for SHA-256). Checked against RFC 7914's
-  vectors, Wycheproof's 176 cases for the three hashes, and a direct reading of the definition.
+  `kdf::PBKDF2_DEFAULT_ITERATIONS` (600,000, OWASP's figure for SHA-256). Checked against RFC
+  7914's vectors, Wycheproof's 176 cases for the three hashes, and a direct reading of the
+  definition. A key longer than RFC 8018 allows (2^32 - 1 blocks) gives
+  `Error::InvalidParameterSet`.
 - `pkcs8-encryption`: password-encrypted private keys, behind the new off-by-default
   `pkcs8-encryption` feature: `EncodePrivateKey::to_encrypted_pkcs8_der` and `_pem`,
   `DecodePrivateKey::from_encrypted_pkcs8_der` and `_pem`, and `pkcs8::encrypt_private_key_der`,
@@ -95,14 +97,16 @@ All notable changes to this project are documented in this file. The format foll
   cases for AES-256 and 72 AES-256-CBC cases; under Valgrind; and by a new fuzz target,
   `encrypted_pkcs8`.
 - `hpke`: HPKE (RFC 9180) base mode with the post-quantum KEMs of draft-ietf-hpke-pq-05
-  (ML-KEM-512, ML-KEM-768, ML-KEM-1024, and MLKEM768-X25519 with `xwing`), HKDF-SHA256/384/512
-  and AES-256-GCM, ChaCha20-Poly1305 or export only, behind the new off-by-default `hpke`
-  feature (which turns on `aead` and `kdf`). `hpke::Suite` derives and generates key pairs, sets up
-  sender and receiver contexts that seal, open and export, and seals or opens a single message.
-  The private key is the KEM's seed. Checked against the draft's test vectors (the key pairs and
-  `enc` of all six of its ML-KEM and X-Wing vectors, and everything for the two whose suite turtl
-  has), RFC 9180's 24 base-mode vectors for the key schedule, round trips of all 36 suites, and
-  refusals; under Valgrind; and by a new fuzz target, `hpke`.
+  (ML-KEM-512, ML-KEM-768, ML-KEM-1024, and MLKEM768-X25519 with `xwing`), HKDF-SHA256/384/512 and
+  AES-256-GCM, ChaCha20-Poly1305 or export only, behind the new off-by-default `hpke` feature
+  (which turns on `aead` and `kdf`). `hpke::Suite` derives and generates key pairs, sets up sender
+  and receiver contexts that seal, open and export, and seals or opens a single message. The
+  private key is the KEM's seed. `derive_key_pair` refuses an `ikm` shorter than 32 bytes
+  (`hpke::MIN_IKM_SIZE`), which would give a key pair anyone can derive. Checked against the
+  draft's test vectors (the key pairs and `enc` of all six of its ML-KEM and X-Wing vectors, and
+  everything for the two whose suite turtl has), RFC 9180's 24 base-mode vectors for the key
+  schedule, round trips of all 36 suites, and refusals; under Valgrind; and by a new fuzz target,
+  `hpke`.
 - `ssh::mldsa87_p384::SigningKey` writes OpenSSH private key files (`to_openssh`), and with the
   new off-by-default `ssh-encryption` feature (which turns on `ssh` and `aead`) reads and writes
   them encrypted under a passphrase: `from_openssh_encrypted` and `to_openssh_encrypted`.

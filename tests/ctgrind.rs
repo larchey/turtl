@@ -923,7 +923,7 @@ fn hpke_has_no_secret_dependent_branch_or_index() {
                 secret(&ikm);
                 secret(&randomness);
                 secret(&message);
-                let (private_key, public_key) = suite.derive_key_pair(&ikm);
+                let (private_key, public_key) = suite.derive_key_pair(&ikm).unwrap();
                 // The public key is published.
                 public(&public_key);
                 let (enc, mut sender) = suite
