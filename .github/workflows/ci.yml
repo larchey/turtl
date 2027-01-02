@@ -173,6 +173,9 @@ jobs:
           # Users resolve turtl's version ranges themselves, so the lower ends
           # must really work: pin each direct dependency to its floor.
           cargo +nightly update -Z direct-minimal-versions
+          # aes 0.9.4 needs Rust 1.89. Only the pkcs8 dev-dependency's PBES2 pulls it
+          # in, to check turtl's encrypted keys against; keep Cargo.lock's 0.9.2.
+          cargo update aes@0.9.4 --precise 0.9.2
           cargo +1.88 test --release --all-features
           cargo +1.88 build --lib --no-default-features --features xwing,pkcs8,ecdh,ecdsa,ssh,composite,composite-kem,aead,kdf,pkcs8-encryption,hpke
 
