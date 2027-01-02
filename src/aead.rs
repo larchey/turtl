@@ -69,7 +69,7 @@
 //! - The keys, the subkey, the one-time Poly1305 key, the expanded AES key,
 //!   the GHASH key and the keystream are zeroized when dropped.
 
-mod aes;
+pub(crate) mod aes;
 mod ghash;
 
 use crate::security::constant_time::ct_eq;

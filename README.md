@@ -34,6 +34,8 @@ A pure-Rust implementation of NIST's post-quantum standards: **ML-KEM** (FIPS 20
   Editor's queue), ML-KEM-768 or ML-KEM-1024 and ECDH combined into one secret, with its X.509 key
   encodings, behind the `composite-kem` feature
 - Optional classical ECDH on P-256, P-384 and X25519, constant-time and written in turtl, behind the
+- Optional password-encrypted private key files (PKCS #8 with PBES2, PBKDF2-HMAC-SHA-2 and
+  AES-256-CBC), as OpenSSL reads and writes them, behind the `pkcs8-encryption` feature
   `ecdh` feature. **Not post-quantum safe on its own**: it is for hybrids with ML-KEM and for peers
   that offer nothing else
 - Optional PKCS #8 and SubjectPublicKeyInfo key encodings (RFC 9935, 9881, 9909, and RFC 5480 and
@@ -120,8 +122,8 @@ ECDH), `ecdsa` (classical ECDSA on P-384), `ssh` (OpenSSH's `ssh-mldsa87-p384`),
 (PKCS #8 and SPKI key encodings), `composite` (composite ML-DSA with ECDSA P-384; it turns on
 `ecdsa` and `pkcs8`), `composite-kem` (composite ML-KEM with ECDH P-384; it turns on `ecdh`
 and `pkcs8`), `aead` (ChaCha20-Poly1305, XChaCha20-Poly1305 and
-AES-256-GCM), `kdf` (HMAC and HKDF) and `hpke` (HPKE with ML-KEM, which turns on `aead` and
-`kdf`).
+AES-256-GCM), `kdf` (HMAC, HKDF and PBKDF2), `pkcs8-encryption` (password-encrypted private
+keys) and `hpke` (HPKE with ML-KEM, which turns on `aead` and `kdf`).
 
 ### Without the standard library
 
@@ -614,6 +616,36 @@ they agree. Keys do not keep their seed, so they write the expanded key; to writ
 which is much smaller, keep the seed and call `kem::encode_seed_pkcs8` or `dsa::encode_seed_pkcs8`
 (and `turtl::pkcs8::private_key_pem` for PEM).
 
+### Encrypted key files (`pkcs8-encryption` feature)
+
+With `pkcs8-encryption`, a private key can be stored under a password, in the format of
+`openssl pkcs8 -topk8 -v2 aes-256-cbc -v2prf hmacWithSHA256` (RFC 5958 and RFC 8018): PBES2 with
+600,000 iterations of PBKDF2-HMAC-SHA256, a random 16-byte salt, and AES-256-CBC. turtl reads
+such files with HMAC-SHA256, -SHA384 or -SHA512, and refuses HMAC-SHA1 (PBKDF2's default), other
+ciphers, scrypt and the older PBES1. OpenSSL 3.5 reads what turtl writes, and turtl reads what
+OpenSSL writes.
+
+```rust
+# #[cfg(all(feature = "pkcs8-encryption", feature = "getrandom"))]
+# fn main() -> turtl::Result<()> {
+use turtl::dsa;
+use turtl::pkcs8::{DecodePrivateKey, EncodePrivateKey};
+
+let pair = dsa::KeyPair::generate(dsa::ParameterSet::MlDsa65)?;
+let pem = pair.private_key().to_encrypted_pkcs8_pem(b"correct horse battery staple")?;
+assert!(pem.starts_with("-----BEGIN ENCRYPTED PRIVATE KEY-----"));
+let key = dsa::PrivateKey::from_encrypted_pkcs8_pem(&pem, b"correct horse battery staple")?;
+assert!(dsa::PrivateKey::from_encrypted_pkcs8_pem(&pem, b"wrong").is_err());
+# Ok(())
+# }
+# #[cfg(not(all(feature = "pkcs8-encryption", feature = "getrandom")))]
+# fn main() {}
+```
+
+CBC has no tag, so a wrong password is found by the padding and by the key's own encoding: it
+gives an error, almost always `Error::InvalidPrivateKey`. The file protects the key at rest; a
+weak password can still be guessed offline, and the iteration count only slows that down.
+
 ## Project Layout
 
 ```text
@@ -633,9 +665,10 @@ src/
 ├── composite_kem.rs composite ML-KEM with ECDH P-384 (`composite-kem` feature)
 ├── pkcs8.rs        PKCS #8 and SubjectPublicKeyInfo, DER and PEM (`pkcs8` feature)
 ├── ssh.rs          OpenSSH ssh-mldsa87-p384 keys and signatures (`ssh` feature)
+├── pkcs8/          password-encrypted keys (`pkcs8-encryption` feature)
 ├── aead.rs         ChaCha20-Poly1305, XChaCha20-Poly1305, AES-256-GCM (`aead` feature)
 ├── aead/           bitsliced AES-256 and GHASH
-├── kdf.rs          HMAC and HKDF with SHA-2 (`kdf` feature)
+├── kdf.rs          HMAC, HKDF and PBKDF2 with SHA-2 (`kdf` feature)
 ├── hpke.rs         HPKE with ML-KEM and X-Wing (`hpke` feature)
 ├── self_test.rs    known-answer self-tests
 ├── common/         NTT, polynomial arithmetic, constant-time reduction, SHA-2, SHA-3/SHAKE

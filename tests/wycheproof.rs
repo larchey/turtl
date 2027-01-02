@@ -458,3 +458,107 @@ fn ecdsa_p384() {
         check(g, t, true)
     });
 }
+
+/// PBKDF2 with HMAC-SHA256, -SHA384 and -SHA512: each case must derive the
+/// listed key.
+#[cfg(feature = "kdf")]
+#[test]
+#[ignore = "needs the Wycheproof vectors"]
+fn pbkdf2() {
+    use turtl::kdf::{pbkdf2, Sha2};
+    for (name, hash) in [
+        ("sha256", Sha2::Sha256),
+        ("sha384", Sha2::Sha384),
+        ("sha512", Sha2::Sha512),
+    ] {
+        run(&format!("pbkdf2_hmac{name}_test.json"), |_, t| {
+            let iterations = u32::try_from(t["iterationCount"].as_u64().unwrap()).ok()?;
+            let length = t["dkLen"].as_u64().unwrap() as usize;
+            let dk = pbkdf2(
+                hash,
+                &bytes(t, "password"),
+                &bytes(t, "salt"),
+                iterations,
+                length,
+            );
+            Some(dk.is_ok_and(|dk| dk[..] == bytes(t, "dk")[..]))
+        });
+    }
+}
+
+/// A DER element: tag, short or long-form length, contents.
+#[cfg(feature = "pkcs8-encryption")]
+fn der(tag: u8, parts: &[&[u8]]) -> Vec<u8> {
+    let body = parts.concat();
+    let mut out = vec![tag];
+    match body.len() {
+        n @ 0..0x80 => out.push(n as u8),
+        n @ 0x80..0x100 => out.extend([0x81, n as u8]),
+        n => out.extend([0x82, (n >> 8) as u8, n as u8]),
+    }
+    out.extend(body);
+    out
+}
+
+/// PBES2 with PBKDF2-HMAC-SHA256, -SHA384 or -SHA512 and AES-256-CBC. Each
+/// case is written here by hand as an EncryptedPrivateKeyInfo, so the test
+/// also checks turtl's parser against an independent encoding, and must
+/// decrypt to the listed message.
+#[cfg(feature = "pkcs8-encryption")]
+#[test]
+#[ignore = "needs the Wycheproof vectors"]
+fn pbes2_aes_256_cbc() {
+    use turtl::pkcs8::decrypt_private_key_der;
+    const OID: u8 = 0x06;
+    const SEQ: u8 = 0x30;
+    let oid = |arcs: &[u8]| der(OID, &[arcs]);
+    let pbes2 = oid(&[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x05, 0x0d]);
+    let pbkdf2 = oid(&[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x05, 0x0c]);
+    let aes = oid(&[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x01, 0x2a]);
+    for (name, prf) in [("sha256", 9u8), ("sha384", 10), ("sha512", 11)] {
+        let hmac = der(
+            SEQ,
+            &[
+                &oid(&[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x02, prf]),
+                &[0x05, 0x00],
+            ],
+        );
+        run(&format!("pbes2_hmac{name}_aes_256_test.json"), |_, t| {
+            let n = t["iterationCount"].as_u64().unwrap();
+            let count: Vec<u8> = n
+                .to_be_bytes()
+                .into_iter()
+                .skip_while(|&b| b == 0)
+                .collect();
+            let count = if count[0] & 0x80 != 0 {
+                [&[0][..], &count].concat()
+            } else {
+                count
+            };
+            let kdf_params = der(
+                SEQ,
+                &[
+                    &der(0x04, &[&bytes(t, "salt")]),
+                    &der(0x02, &[&count]),
+                    &hmac,
+                ],
+            );
+            let params = der(
+                SEQ,
+                &[
+                    &der(SEQ, &[&pbkdf2, &kdf_params]),
+                    &der(SEQ, &[&aes, &der(0x04, &[&bytes(t, "iv")])]),
+                ],
+            );
+            let file = der(
+                SEQ,
+                &[
+                    &der(SEQ, &[&pbes2, &params]),
+                    &der(0x04, &[&bytes(t, "ct")]),
+                ],
+            );
+            let opened = decrypt_private_key_der(&file, &bytes(t, "password"));
+            Some(opened.is_ok_and(|m| m[..] == bytes(t, "msg")[..]))
+        });
+    }
+}

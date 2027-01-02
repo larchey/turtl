@@ -44,6 +44,20 @@
 //! `PublicKey::new`, `PrivateKey::new` or `KeyPair::from_keys`, or whose forms
 //! disagree, [`Error::InvalidPublicKey`] or [`Error::InvalidPrivateKey`].
 //!
+//! # Encryption
+//!
+//! With the `pkcs8-encryption` feature, a private key can be written and read
+//! encrypted under a password: an EncryptedPrivateKeyInfo (RFC 5958) under
+//! PBES2 with PBKDF2-HMAC-SHA-2 and AES-256-CBC (RFC 8018), labelled
+//! `ENCRYPTED PRIVATE KEY` in PEM. This is the format of
+//! `openssl pkcs8 -topk8 -v2 aes-256-cbc -v2prf hmacWithSHA256`, and OpenSSL
+//! reads what turtl writes. See [`encrypt_private_key_der`] and
+//! [`decrypt_private_key_der`] for what is written and accepted.
+//!
+//! A wrong password gives [`Error::InvalidPrivateKey`] (or, about once in 256
+//! tries, a decoding error): CBC has no tag, so the padding and the DER of the
+//! key are all there is to check.
+//!
 //! # Secrets
 //!
 //! Private key encodings are returned in memory that is wiped on drop, and
@@ -55,6 +69,13 @@ use crate::common::base64::base64_char;
 use crate::error::{Error, Result};
 use alloc::{string::String, vec::Vec};
 use zeroize::Zeroizing;
+
+#[cfg(feature = "pkcs8-encryption")]
+mod encrypted;
+#[cfg(feature = "pkcs8-encryption")]
+pub use encrypted::MAX_ITERATIONS;
+#[cfg(feature = "pkcs8-encryption")]
+use rand_core::TryCryptoRng;
 
 /// Writes a key as a SubjectPublicKeyInfo.
 pub trait EncodePublicKey {
@@ -97,6 +118,44 @@ pub trait EncodePrivateKey {
     fn to_pkcs8_pem(&self) -> Zeroizing<String> {
         pem_encode(PRIVATE_LABEL, &self.to_pkcs8_der())
     }
+
+    /// The DER encoding encrypted under `password`, with
+    /// [`PBKDF2_DEFAULT_ITERATIONS`](crate::kdf::PBKDF2_DEFAULT_ITERATIONS)
+    /// and randomness from the operating system.
+    ///
+    /// # Errors
+    ///
+    /// `Error::RandomnessError` if the generator fails.
+    #[cfg(all(feature = "pkcs8-encryption", feature = "getrandom"))]
+    #[cfg_attr(
+        docsrs,
+        doc(cfg(all(feature = "pkcs8-encryption", feature = "getrandom")))
+    )]
+    fn to_encrypted_pkcs8_der(&self, password: &[u8]) -> Result<Vec<u8>> {
+        encrypt_private_key_der(
+            &self.to_pkcs8_der(),
+            password,
+            crate::kdf::PBKDF2_DEFAULT_ITERATIONS,
+            &mut getrandom::SysRng,
+        )
+    }
+
+    /// As [`to_encrypted_pkcs8_der`](Self::to_encrypted_pkcs8_der), in PEM
+    /// labelled `ENCRYPTED PRIVATE KEY`.
+    ///
+    /// # Errors
+    ///
+    /// As [`to_encrypted_pkcs8_der`](Self::to_encrypted_pkcs8_der).
+    #[cfg(all(feature = "pkcs8-encryption", feature = "getrandom"))]
+    #[cfg_attr(
+        docsrs,
+        doc(cfg(all(feature = "pkcs8-encryption", feature = "getrandom")))
+    )]
+    fn to_encrypted_pkcs8_pem(&self, password: &[u8]) -> Result<String> {
+        Ok(encrypted_private_key_pem(
+            &self.to_encrypted_pkcs8_der(password)?,
+        ))
+    }
 }
 
 /// Reads a private key from a PKCS #8 OneAsymmetricKey.
@@ -116,6 +175,93 @@ pub trait DecodePrivateKey: Sized {
     fn from_pkcs8_pem(pem: &str) -> Result<Self> {
         Self::from_pkcs8_der(&pem_decode(PRIVATE_LABEL, pem)?)
     }
+
+    /// Read the DER encoding of an EncryptedPrivateKeyInfo, decrypting it
+    /// with `password`.
+    ///
+    /// # Errors
+    ///
+    /// As [`decrypt_private_key_der`], then as
+    /// [`from_pkcs8_der`](Self::from_pkcs8_der).
+    #[cfg(feature = "pkcs8-encryption")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "pkcs8-encryption")))]
+    fn from_encrypted_pkcs8_der(der: &[u8], password: &[u8]) -> Result<Self> {
+        Self::from_pkcs8_der(&decrypt_private_key_der(der, password)?)
+    }
+
+    /// Read the PEM encoding, labelled `ENCRYPTED PRIVATE KEY`, decrypting it
+    /// with `password`.
+    ///
+    /// # Errors
+    ///
+    /// As [`from_encrypted_pkcs8_der`](Self::from_encrypted_pkcs8_der).
+    #[cfg(feature = "pkcs8-encryption")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "pkcs8-encryption")))]
+    fn from_encrypted_pkcs8_pem(pem: &str, password: &[u8]) -> Result<Self> {
+        Self::from_encrypted_pkcs8_der(&pem_decode(encrypted::LABEL, pem)?, password)
+    }
+}
+
+/// `der`, a PKCS #8 private key, encrypted under `password` as an
+/// EncryptedPrivateKeyInfo: PBES2 with `iterations` of PBKDF2-HMAC-SHA256
+/// over a 16-byte random salt, and AES-256-CBC with a random IV. Use
+/// [`PBKDF2_DEFAULT_ITERATIONS`](crate::kdf::PBKDF2_DEFAULT_ITERATIONS)
+/// unless there is a reason not to.
+///
+/// # Errors
+///
+/// `Error::InvalidParameterSet` if `iterations` is zero or more than
+/// [`MAX_ITERATIONS`]; `Error::RandomnessError` if `rng` fails.
+#[cfg(feature = "pkcs8-encryption")]
+#[cfg_attr(docsrs, doc(cfg(feature = "pkcs8-encryption")))]
+pub fn encrypt_private_key_der<R: TryCryptoRng + ?Sized>(
+    der: &[u8],
+    password: &[u8],
+    iterations: u32,
+    rng: &mut R,
+) -> Result<Vec<u8>> {
+    encrypted::encrypt(der, password, iterations, rng)
+}
+
+/// The PKCS #8 DER inside the EncryptedPrivateKeyInfo `der`, decrypted with
+/// `password`, wiped on drop. It is not checked further: pass it to a
+/// [`DecodePrivateKey`] type, or use
+/// [`from_encrypted_pkcs8_der`](DecodePrivateKey::from_encrypted_pkcs8_der).
+///
+/// Accepted: PBES2 with PBKDF2 over HMAC-SHA256, -SHA384 or -SHA512, a salt
+/// of at least 8 bytes, at most [`MAX_ITERATIONS`] iterations, and
+/// AES-256-CBC.
+///
+/// # Errors
+///
+/// `Error::InvalidEncoding` for malformed DER; `Error::HashTooWeak` for
+/// HMAC-SHA1 (PBKDF2's default) or -SHA224; `Error::InvalidParameterSet` for
+/// any other scheme, cipher or parameter outside those above; and
+/// `Error::InvalidPrivateKey` if the padding is wrong, as it almost always is
+/// with a wrong password.
+#[cfg(feature = "pkcs8-encryption")]
+#[cfg_attr(docsrs, doc(cfg(feature = "pkcs8-encryption")))]
+pub fn decrypt_private_key_der(der: &[u8], password: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
+    encrypted::decrypt(der, password)
+}
+
+/// The PEM encoding of an EncryptedPrivateKeyInfo, labelled
+/// `ENCRYPTED PRIVATE KEY`, with LF line endings.
+#[cfg(feature = "pkcs8-encryption")]
+#[cfg_attr(docsrs, doc(cfg(feature = "pkcs8-encryption")))]
+pub fn encrypted_private_key_pem(der: &[u8]) -> String {
+    String::clone(&pem_encode(encrypted::LABEL, der))
+}
+
+/// The DER inside an `ENCRYPTED PRIVATE KEY` PEM document.
+///
+/// # Errors
+///
+/// `Error::InvalidEncoding` if `pem` is not such a document.
+#[cfg(feature = "pkcs8-encryption")]
+#[cfg_attr(docsrs, doc(cfg(feature = "pkcs8-encryption")))]
+pub fn encrypted_private_key_der(pem: &str) -> Result<Vec<u8>> {
+    Ok(pem_decode(encrypted::LABEL, pem)?.to_vec())
 }
 
 /// The PEM encoding of a PKCS #8 DER document, such as the seed forms of
