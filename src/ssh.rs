@@ -57,7 +57,8 @@
 /// - [`SigningKey::from_openssh`](mldsa87_p384::SigningKey::from_openssh) reads unencrypted OpenSSH private key files
 ///   only; decrypt a key with `ssh-keygen -p` first.
 pub mod mldsa87_p384 {
-    use super::wire::{put_mpint, put_string, Reader};
+    use super::keyfile;
+    use super::wire::{put_mpint, put_secret_mpint, put_string, Reader};
     use crate::common::sha2::{digest, Sha512};
     use crate::dsa;
     use crate::ecdsa::p384 as ecdsa;
@@ -351,6 +352,101 @@ pub mod mldsa87_p384 {
             Ok(signature_blob(mldsa.as_bytes(), &self.ecdsa.sign(&m)))
         }
 
+        /// The unencrypted OpenSSH private key file
+        /// (`-----BEGIN OPENSSH PRIVATE KEY-----`, PROTOCOL.key) for this
+        /// key, as `ssh-keygen -t mldsa87-p384 -N ''` writes it, with
+        /// `comment`. Wiped on drop: it holds the key in the clear.
+        pub fn to_openssh(&self, comment: &str) -> Zeroizing<String> {
+            // The check value only guards against a wrong passphrase, so an
+            // unencrypted file needs no randomness for it.
+            let blob = self.public_key().to_blob();
+            let hash = digest::<Sha512>(&[&blob]);
+            let check = u32::from_be_bytes(hash[..4].try_into().expect("4 bytes"));
+            keyfile::encode(&blob, &self.private_fields(comment), check, None)
+                .expect("no encryption to refuse")
+        }
+
+        /// The OpenSSH private key file for this key, with `comment`,
+        /// encrypted under `passphrase` as `ssh-keygen` does by default:
+        /// `aes256-ctr` under a key from bcrypt_pbkdf with a random 16-byte
+        /// salt and [`DEFAULT_ROUNDS`](super::DEFAULT_ROUNDS) rounds.
+        ///
+        /// # Errors
+        ///
+        /// `Error::InvalidParameterSet` for an empty passphrase;
+        /// `Error::RandomnessError` if the generator fails.
+        #[cfg(all(feature = "ssh-encryption", feature = "getrandom"))]
+        #[cfg_attr(
+            docsrs,
+            doc(cfg(all(feature = "ssh-encryption", feature = "getrandom")))
+        )]
+        pub fn to_openssh_encrypted(&self, comment: &str, passphrase: &[u8]) -> Result<String> {
+            self.to_openssh_encrypted_with_rng(
+                comment,
+                passphrase,
+                super::DEFAULT_ROUNDS,
+                &mut getrandom::SysRng,
+            )
+        }
+
+        /// The OpenSSH private key file for this key, with `comment`,
+        /// encrypted under `passphrase` with `aes256-ctr` under a key from
+        /// `rounds` of bcrypt_pbkdf (`ssh-keygen -a`), with the salt and the
+        /// check value from `rng`.
+        ///
+        /// # Errors
+        ///
+        /// `Error::InvalidParameterSet` for an empty passphrase, or rounds of
+        /// 0 or above [`MAX_ROUNDS`](super::MAX_ROUNDS);
+        /// `Error::RandomnessError` if `rng` fails.
+        #[cfg(feature = "ssh-encryption")]
+        #[cfg_attr(docsrs, doc(cfg(feature = "ssh-encryption")))]
+        pub fn to_openssh_encrypted_with_rng<R: TryCryptoRng + ?Sized>(
+            &self,
+            comment: &str,
+            passphrase: &[u8],
+            rounds: u32,
+            rng: &mut R,
+        ) -> Result<String> {
+            let mut salt = [0u8; 16];
+            let mut check = [0u8; 4];
+            rng.try_fill_bytes(&mut salt)
+                .and_then(|()| rng.try_fill_bytes(&mut check))
+                .map_err(|_| Error::RandomnessError)?;
+            let encryption = keyfile::Encryption {
+                passphrase,
+                salt,
+                rounds,
+            };
+            let pem = keyfile::encode(
+                &self.public_key().to_blob(),
+                &self.private_fields(comment),
+                u32::from_be_bytes(check),
+                Some(encryption),
+            )?;
+            Ok(String::clone(&pem))
+        }
+
+        /// The private section of a key file after the check values: the
+        /// key type, the public key, the secret (the ML-DSA seed, then the
+        /// ECDSA scalar as an `mpint`) and the comment.
+        fn private_fields(&self, comment: &str) -> Zeroizing<Vec<u8>> {
+            let public = self.public_key().to_blob();
+            let mut secret = Zeroizing::new(Vec::with_capacity(32 + 4 + 49));
+            secret.extend_from_slice(self.seed.as_ref());
+            put_secret_mpint(&mut secret, self.ecdsa.as_bytes());
+            let mut out = Zeroizing::new(Vec::with_capacity(
+                public.len() + secret.len() + comment.len() + 16,
+            ));
+            put_string(&mut out, ALGORITHM.as_bytes());
+            // The public key blob without its type name, as `from_inner`
+            // reads it.
+            put_string(&mut out, &public[4 + ALGORITHM.len() + 4..]);
+            put_string(&mut out, &secret);
+            put_string(&mut out, comment.as_bytes());
+            out
+        }
+
         /// Read an unencrypted OpenSSH private key file
         /// (`-----BEGIN OPENSSH PRIVATE KEY-----`, PROTOCOL.key) holding one
         /// `ssh-mldsa87-p384` key, as `ssh-keygen -t mldsa87-p384 -N ''`
@@ -362,42 +458,41 @@ pub mod mldsa87_p384 {
         /// encrypted, or holds more than one key; `Error::InvalidPrivateKey`
         /// if the key inside is invalid or does not match its public key.
         pub fn from_openssh(pem: &str) -> Result<Self> {
-            let bad = || Error::InvalidEncoding;
-            let body = pem
-                .trim()
-                .strip_prefix("-----BEGIN OPENSSH PRIVATE KEY-----")
-                .and_then(|b| b.strip_suffix("-----END OPENSSH PRIVATE KEY-----"))
-                .ok_or_else(bad)?;
-            let text: Zeroizing<Vec<u8>> =
-                Zeroizing::new(body.bytes().filter(|c| !c.is_ascii_whitespace()).collect());
-            let file = crate::common::base64::decode(&text).ok_or_else(bad)?;
-            let mut r = Reader(&file);
-            if r.take(15).ok_or_else(bad)? != b"openssh-key-v1\0" {
-                return Err(bad());
-            }
-            // Cipher and KDF "none", empty KDF options, one key.
-            if r.string() != Some(b"none")
-                || r.string() != Some(b"none")
-                || r.string() != Some(b"")
-                || r.u32() != Some(1)
-            {
-                return Err(bad());
-            }
-            let public = PublicKey::from_blob(r.string().ok_or_else(bad)?).map_err(|_| bad())?;
-            let private = r.string().ok_or_else(bad)?;
-            r.end().ok_or_else(bad)?;
+            Self::from_decoded(&keyfile::decode(pem, None)?)
+        }
 
-            let mut r = Reader(private);
-            let (check1, check2) = (r.u32().ok_or_else(bad)?, r.u32().ok_or_else(bad)?);
-            if check1 != check2 || r.string() != Some(ALGORITHM.as_bytes()) {
+        /// Read an OpenSSH private key file encrypted under `passphrase`, as
+        /// `ssh-keygen -t mldsa87-p384` writes it when given one: bcrypt_pbkdf
+        /// with `aes256-ctr` (the default), `aes256-gcm@openssh.com` or
+        /// `chacha20-poly1305@openssh.com` (`ssh-keygen -Z`).
+        ///
+        /// # Errors
+        ///
+        /// `Error::InvalidPrivateKey` for a wrong passphrase, an invalid key,
+        /// or one that does not match its public key; `Error::InvalidEncoding`
+        /// if the file is not such a key, or is not encrypted (read it with
+        /// [`from_openssh`](Self::from_openssh));
+        /// `Error::InvalidParameterSet` for another cipher or KDF, or more
+        /// than [`MAX_ROUNDS`](super::MAX_ROUNDS) rounds.
+        #[cfg(feature = "ssh-encryption")]
+        #[cfg_attr(docsrs, doc(cfg(feature = "ssh-encryption")))]
+        pub fn from_openssh_encrypted(pem: &str, passphrase: &[u8]) -> Result<Self> {
+            Self::from_decoded(&keyfile::decode(pem, Some(passphrase))?)
+        }
+
+        fn from_decoded(file: &keyfile::Decoded) -> Result<Self> {
+            let bad = || Error::InvalidEncoding;
+            let public = PublicKey::from_blob(&file.public).map_err(|_| bad())?;
+            let mut r = Reader(&file.private);
+            if r.string() != Some(ALGORITHM.as_bytes()) {
                 return Err(bad());
             }
             let embedded = PublicKey::from_inner(r.string().ok_or_else(bad)?).ok_or_else(bad)?;
             let secret = r.string().ok_or_else(bad)?;
             let _comment = r.string().ok_or_else(bad)?;
-            // Padding 1, 2, 3, ... to the cipher's block size of 8.
+            // Padding 1, 2, 3, ... to the cipher's block size.
             let padding = r.0;
-            if padding.len() >= 8 || padding.iter().zip(1u8..).any(|(&b, i)| b != i) {
+            if padding.len() >= file.block_size || padding.iter().zip(1u8..).any(|(&b, i)| b != i) {
                 return Err(bad());
             }
 
@@ -982,8 +1077,16 @@ pub mod sshsig {
     }
 }
 
+#[cfg(feature = "ssh-encryption")]
+mod bcrypt;
+mod keyfile;
+#[cfg(feature = "ssh-encryption")]
+#[cfg_attr(docsrs, doc(cfg(feature = "ssh-encryption")))]
+pub use keyfile::{DEFAULT_ROUNDS, MAX_ROUNDS};
+
 /// SSH wire encoding (RFC 4251 Section 5), shared by the modules here.
 mod wire {
+    use crate::security::declassify::declassify;
     use alloc::vec::Vec;
     use zeroize::Zeroizing;
 
@@ -1003,6 +1106,28 @@ mod wire {
             out.push(0);
         }
         out.extend_from_slice(digits);
+    }
+
+    /// A secret non-negative integer as an SSH `mpint`, as `put_mpint`
+    /// writes it, without a branch on the value: its length, which the
+    /// encoding makes public anyway, is found in constant time and only
+    /// then declassified.
+    pub(super) fn put_secret_mpint(out: &mut Vec<u8>, value: &[u8; 48]) {
+        let (mut zeros, mut seen, mut top) = (0u32, 0u32, 0u32);
+        for &b in value {
+            let nonzero = u32::from(b).wrapping_neg() >> 31;
+            let first = nonzero & !seen & 1;
+            top |= first & u32::from(b >> 7);
+            seen |= nonzero;
+            zeros += 1 - seen;
+        }
+        let zeros = declassify(zeros) as usize;
+        let pad = declassify(top) as usize;
+        out.extend_from_slice(&((48 - zeros + pad) as u32).to_be_bytes());
+        if pad == 1 {
+            out.push(0);
+        }
+        out.extend_from_slice(&value[zeros..]);
     }
 
     /// A cursor over SSH wire data that fails, rather than panics, past the

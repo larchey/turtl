@@ -57,6 +57,14 @@ turtl is checked against the `fips203`, `fips204` and `fips205` reference implem
   server by its turtl host certificate. The tests check that turtl still makes those files byte for
   byte, and that they equal what the tests build by hand from PROTOCOL.certkeys and
   PROTOCOL.sshsig.
+- **OpenSSH key files** (`tests/ssh_keyfile.rs`, `src/ssh/bcrypt.rs`): bcrypt_pbkdf agrees with
+  OpenSSH 10.7p2's own `bcrypt_pbkdf.c` on nine vectors (the first also the published
+  `bcrypt.kdf` one), and the Blowfish constants, computed from pi, with its `blowfish.c`. turtl
+  reads the files `ssh-keygen` encrypted with `aes256-ctr` (its default, 32 rounds),
+  `aes256-gcm@openssh.com` and `chacha20-poly1305@openssh.com`, and refuses a wrong passphrase;
+  its unencrypted file is `ssh-keygen`'s byte for byte but for the random check value. Stock
+  `ssh-keygen` reads turtl's unencrypted and encrypted files, refuses the encrypted one under a
+  wrong passphrase, changes and removes its passphrase, and signs with it.
 - **Composite ML-DSA** (`tests/composite.rs`, `composite` feature): the RFC 10073 test vectors
   for both P-384 algorithms (raw and PKCS #8 keys written back byte for byte, signatures with and
   without a context, and each self-signed certificate verified over its TBSCertificate), refused
@@ -183,8 +191,14 @@ has been signed with it yet.
 - `ssh::mldsa87_p384`: public key blobs and lines must hold exactly a 2592-byte ML-DSA-87 key
   and a valid uncompressed P-384 point, with no trailing data; signature blobs exactly a 4627-byte
   ML-DSA-87 signature and r and s as minimal positive `mpint`s. Private key files must be
-  unencrypted `openssh-key-v1` with one key, correct padding and matching check words, and their
-  public key must match the private key.
+  `openssh-key-v1` with one key, correct padding and matching check words, and their public key
+  must match the private key. `from_openssh` reads only unencrypted files and
+  `from_openssh_encrypted` only encrypted ones. An encrypted file must use bcrypt_pbkdf with a
+  salt of 1 to 1024 bytes and 1 to `ssh::MAX_ROUNDS` (1024) rounds, so that a file from elsewhere
+  cannot stall the reader (OpenSSH allows 2^20), and `aes256-ctr`, `aes256-gcm@openssh.com` or
+  `chacha20-poly1305@openssh.com`, with nothing after the tag; anything else gives
+  `Error::InvalidParameterSet`. A wrong passphrase gives `Error::InvalidPrivateKey`: the AEAD
+  ciphers' tag is checked before decrypting, and `aes256-ctr`'s check words after.
 - `hybrid::PublicKey::new` (a client's key share): exact length, the ML-KEM check of FIPS 203
   §7.2, and full validation of a P-256 or P-384 point, which must be uncompressed.
   `hybrid::decapsulate` validates the server's point the same way (`Error::InvalidCiphertext`),
@@ -218,6 +232,13 @@ has been signed with it yet.
   borrows become masks. Scalar multiplication is a fixed 4-bit window with the complete
   Renes–Costello–Batina formulas, so there are no special cases, and each table entry is read by
   scanning all sixteen under a mask. Inversion and square roots use fixed public exponents.
+- **bcrypt_pbkdf is not constant time in the passphrase.** OpenSSH's key files derive their key
+  with it, and Blowfish indexes its S-boxes with key bytes, here from a SHA-512 of the
+  passphrase, so cache timing can reveal something about the passphrase to code on the same
+  machine while a key file is read or written. This is so in every implementation of the format;
+  use an unencrypted file on trusted storage, or PKCS #8 (`pkcs8-encryption`, constant time),
+  where that matters. The AES and ChaCha20-Poly1305 that decrypt the file, and the key once read,
+  are constant time as above; the SSH key file code is not yet in the Valgrind check.
 - `tests/timing_leakage.rs` runs dudect-style Welch t-tests on ML-KEM decapsulation (valid vs.
   invalid ciphertext, fixed vs. random ciphertext, different secrets under one public key) and on
   `ct_eq`, with a deliberately leaky

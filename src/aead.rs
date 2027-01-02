@@ -563,6 +563,46 @@ fn aead_tag(one_time_key: &[u8; 32], aad: &[u8], ciphertext: &[u8]) -> [u8; 16] 
     mac.finish()
 }
 
+/// OpenSSH's `chacha20-poly1305@openssh.com` as it protects a private key
+/// file (`cipher-chachapoly.c` at sequence number 0, with no length field):
+/// ChaCha20 under `key` with an all-zero nonce, Poly1305 keyed from block 0
+/// over the ciphertext alone, with no padding or lengths, and the data from
+/// block 1. Decrypts `buffer` in place if `tag` authenticates it.
+#[cfg(feature = "ssh-encryption")]
+pub(crate) fn openssh_chacha20_poly1305_open(
+    key: &[u8; 32],
+    buffer: &mut [u8],
+    tag: &[u8; 16],
+) -> Result<()> {
+    check_length(buffer.len(), Error::InvalidCiphertext)?;
+    let (key, nonce) = (Zeroizing::new(key_words(key)), [0u32; 3]);
+    let expected = poly1305(&one_time_key(&key, &nonce), buffer);
+    // As in `open`: only whether the tag matches is made public.
+    if !declassify(ct_eq(&expected, tag)) {
+        return Err(Error::InvalidCiphertext);
+    }
+    chacha20_xor(&key, 1, &nonce, buffer);
+    Ok(())
+}
+
+/// Poly1305 of a whole message, the last block padded with 1 then zeros.
+#[cfg(any(test, feature = "ssh-encryption"))]
+fn poly1305(key: &[u8; 32], message: &[u8]) -> [u8; 16] {
+    let mut mac = Poly1305::new(key);
+    for chunk in message.chunks(16) {
+        let mut block = [0u8; 16];
+        block[..chunk.len()].copy_from_slice(chunk);
+        if chunk.len() == 16 {
+            mac.block(&block, HIBIT);
+        } else {
+            block[chunk.len()] = 1;
+            mac.block(&block, 0);
+        }
+        block.zeroize();
+    }
+    mac.finish()
+}
+
 // XChaCha20 (draft-irtf-cfrg-xchacha-03 Section 2.3): HChaCha20 makes a subkey
 // from the key and the first 16 bytes of the nonce, and ChaCha20 runs under it
 // with the nonce 0x00000000 || the last 8 bytes.
@@ -831,22 +871,6 @@ mod tests {
 
     fn nonce(v: &Value) -> [u32; 3] {
         nonce_words(&bytes(v, "nonce").try_into().unwrap())
-    }
-
-    /// Poly1305 of a whole message, the last block padded with 1 then zeros.
-    fn poly1305(key: &[u8; 32], message: &[u8]) -> [u8; 16] {
-        let mut mac = Poly1305::new(key);
-        for chunk in message.chunks(16) {
-            let mut block = [0u8; 16];
-            block[..chunk.len()].copy_from_slice(chunk);
-            if chunk.len() == 16 {
-                mac.block(&block, HIBIT);
-            } else {
-                block[chunk.len()] = 1;
-                mac.block(&block, 0);
-            }
-        }
-        mac.finish()
     }
 
     #[test]

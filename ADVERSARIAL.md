@@ -77,6 +77,10 @@ bit-flipped signatures, and read any DER signature RustCrypto accepts to the sam
 must encode back to themselves), key lines, signature blobs, private key files, certificate lines
 and armored SSH signatures. None may panic,
 and a genuine signature with any one bit flipped must not verify.
+`fuzz/fuzz_targets/ssh_keyfile.rs` reads attacker key files with and without a passphrase,
+reads genuine encrypted files with bytes changed (each may read only to the original key), and
+writes files with any comment and passphrase that must read back. Under `cfg(fuzzing)`
+`ssh::MAX_ROUNDS` is 2, so a mutated round count cannot stall it.
 `fuzz/fuzz_targets/composite.rs` feeds composite ML-DSA-87 / ECDSA P-384 raw and encoded keys
 that must encode back to the same bytes, and signatures, hostile or the genuine one with a bit
 flipped, on which turtl must reach the verdict of `fips204` and RustCrypto's `p384` together. The
