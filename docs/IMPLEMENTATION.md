@@ -186,12 +186,69 @@ time; it fails rather than panics on any malformed input.
 matches, so a refused buffer is left unchanged. The length check keeps the 32-bit block counter
 from wrapping: 2^32 - 1 blocks of 64 bytes at most.
 
+## AES-256-GCM (FIPS 197, NIST SP 800-38D)
+
+| Specification                          | Code                                                   |
+|----------------------------------------|--------------------------------------------------------|
+| FIPS 197 §5.1 Cipher                   | `aead/aes.rs::Aes256::encrypt4`                        |
+| §5.1.1 SubBytes                        | `sbox` (Boyar–Peralta circuit, 64 bytes at once)       |
+| §5.1.2 ShiftRows, §5.1.3 MixColumns    | `shift_rows`, `mix_columns` (bitsliced)                |
+| §5.2 KeyExpansion                      | `Aes256::new`, `sub_word`                              |
+| SP 800-38D §6.3 multiplication, §6.4   | `aead/ghash.rs::Ghash::block`, `bmul64`                |
+| §6.5 GCTR                              | `aead.rs::Aes256Gcm::ctr` (counter from 2)             |
+| §7.1 GCM-AE, §7.2 GCM-AD               | `Aes256Gcm::encrypt_in_place`, `decrypt_in_place`, `tag` |
+
+The layout is BearSSL's `aes_ct64`: four blocks are spread over eight 64-bit words by `ortho`,
+one bit of every byte per word, so the S-box is a fixed sequence of 32 ANDs and 83 XORs and the
+round functions are shifts and rotations. The round keys are kept expanded in that layout. Only
+96-bit nonces are taken, so `J0` is the nonce followed by the counter 1 and the plaintext starts
+at counter 2; the length check keeps that 32-bit counter from wrapping (2^32 - 2 blocks).
+`decrypt_in_place` computes the tag over the ciphertext, compares it with `ct_eq` and decrypts
+only if it matches.
+
 ## HMAC and HKDF (RFC 2104, RFC 5869)
 
 `kdf.rs` runs HMAC and HKDF over `common/sha2.rs`, the SHA-2 that ML-DSA's pre-hash and SLH-DSA's
 SHA-2 sets use. `sha2::hmac` hashes a key longer than the block (RFC 2104 Section 2); HKDF-Extract
 passes an empty salt as the HMAC key, which HMAC's zero padding makes the same as HashLen zeros,
 and HKDF-Expand builds T(1), T(2), ... up to 255 blocks. `verify_hmac` compares with `ct_eq`.
+
+## PBKDF2 and encrypted private keys (RFC 8018, RFC 5958)
+
+| Specification                          | Code                                                   |
+|----------------------------------------|--------------------------------------------------------|
+| RFC 8018 §5.2 PBKDF2                   | `kdf.rs::pbkdf2`, `pbkdf2_with`                        |
+| §6.2 PBES2, §A.4 PBES2-params          | `pkcs8/encrypted.rs::encrypt_with`, `Params::parse`    |
+| §A.2 PBKDF2-params                     | `Params::parse` (salt, count, keyLength 32, prf)       |
+| §B.2.5 AES-CBC-Pad, §6.1.1 padding     | `cbc_encrypt`, `cbc_decrypt`, `check_padding`          |
+| FIPS 197 §5.3 InvCipher                | `aead/aes.rs::Aes256::decrypt4`                        |
+| §5.3.2 InvSubBytes                     | `inv_sbox` (affine inverse around the S-box circuit)   |
+| §5.3.1 InvShiftRows, §5.3.3 InvMixColumns | `inv_shift_rows`, `inv_mix_columns`                 |
+| RFC 5958 §3 EncryptedPrivateKeyInfo    | `pkcs8.rs::encrypt_private_key_der`, `decrypt_private_key_der` |
+
+PBKDF2 keys HMAC once: the inner and outer states after the padded password are computed once and
+cloned for each of the count's iterations. The inverse S-box is the forward circuit between two
+inverse affine maps, so decryption has no tables either; InvShiftRows and InvMixColumns are the
+forward ones applied three times. `cbc_decrypt` decrypts four blocks at a time, then checks the
+PKCS #7 padding with masks and makes public only whether it is valid, and its length.
+
+## HPKE (RFC 9180, draft-ietf-hpke-pq-05)
+
+| Specification                                  | Code                                          |
+|------------------------------------------------|-----------------------------------------------|
+| RFC 9180 §4 LabeledExtract, LabeledExpand       | `hpke.rs::Schedule::labeled_extract`, `labeled_expand` |
+| §5.1 KeySchedule (mode_base)                    | `Schedule::key_schedule`                      |
+| §5.1.1 SetupBaseS, SetupBaseR                   | `Suite::setup_sender_deterministic`, `setup_receiver` |
+| §5.2 ComputeNonce, Seal, Open                   | `Context::nonce`, `seal`, `open`              |
+| §5.3 Export                                     | `Context::export`                             |
+| hpke-pq §3 DeriveKeyPair, Encap, Decap (ML-KEM) | `Suite::derive_key_pair`, `PrivateKey::expand`; `kem` |
+| hpke-pq §4 MLKEM768-X25519                      | `xwing`                                       |
+| hpke-hpke §4.4 LabeledDerive with SHAKE256      | `Kem::labeled_derive`                         |
+
+The private key is stored as the seed (`d || z` for ML-KEM), and the key pair is expanded from it
+with `kem::KeyPair::from_seeds` when it is used. The sequence number is a `u64`, far below
+RFC 9180's limit of 2^96 - 1 for a 12-byte nonce, and the last one is refused rather than wrapped;
+a message that fails to open does not advance it.
 
 ## Self-tests
 

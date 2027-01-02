@@ -79,11 +79,32 @@ turtl is checked against the `fips203`, `fips204` and `fips205` reference implem
   Poly1305 with its edge cases, key generation, AEAD) and the XChaCha draft's; Wycheproof's 622
   cases with 12- and 24-byte nonces, among them changed tags and edge-case Poly1305 keys and sums;
   and RustCrypto's `chacha20poly1305` on lengths around every block boundary.
+- **AES-256-GCM** (`src/aead/`, `tests/aes_gcm.rs`, `tests/wycheproof.rs`): FIPS 197's AES-256
+  vector and key expansion; the S-box circuit against the S-box's definition for all 256 bytes;
+  GHASH against SP 800-38D's bit-by-bit multiplication; NIST's 750 CAVP GCM cases for AES-256 with
+  a 96-bit IV and a 128-bit tag, 191 of which must be refused; Wycheproof's 66 such cases; and
+  RustCrypto's `aes-gcm` on lengths around every block boundary.
 - **HMAC and HKDF** (`tests/kdf.rs`, `tests/wycheproof.rs`): RFC 4231's seven cases and RFC
   5869's three SHA-256 cases (the SHA-1 ones are left out: turtl has no SHA-1); all 774 of
   Wycheproof's HMAC and HKDF cases for SHA-256, SHA-384 and SHA-512, changed and truncated tags and
   the largest outputs among them; and RustCrypto's `hmac` and `hkdf` on keys around both block
   sizes.
+- **PBKDF2 and encrypted private keys** (`src/kdf.rs`, `src/pkcs8/encrypted.rs`,
+  `tests/pkcs8_encrypted.rs`, `tests/wycheproof.rs`): RFC 7914's PBKDF2-HMAC-SHA256 vectors and
+  Wycheproof's 176 PBKDF2 cases for SHA-256, SHA-384 and SHA-512; Wycheproof's 252 PBES2 cases with
+  AES-256, each written as an EncryptedPrivateKeyInfo by the test, and its 72 AES-256-CBC cases,
+  48 of them bad padding to be refused; the inverse S-box circuit for all 256 bytes and FIPS 197's
+  decryption vector; OpenSSL 3.5's encrypted files, read with SHA-256, SHA-384 and SHA-512 and
+  refused with SHA-1, AES-128, scrypt and PBES1, and a file turtl wrote that OpenSSL decrypts to
+  the same key; and RustCrypto's `pkcs8`, which writes the same bytes for the same salt and IV.
+  Every one-bit change to the header and last block, and every truncation, is refused.
+- **HPKE** (`src/hpke.rs`, `tests/hpke.rs`): draft-ietf-hpke-pq-05's test vectors (DeriveKeyPair
+  and `enc` for its six ML-KEM and X-Wing vectors; the contexts, all ten messages and the exports
+  for its ML-KEM-1024/HKDF-SHA384/AES-256-GCM and X-Wing/HKDF-SHA256/ChaCha20-Poly1305 vectors);
+  RFC 9180's 24 base-mode vectors for HKDF-SHA256 and -SHA512 with AES-256-GCM, ChaCha20-Poly1305
+  and export only, from the shared secret on, message 256 included; round trips of every suite;
+  and refusals (messages out of order, changed `info`, `enc` or key, wrong sizes, a public key
+  that fails FIPS 203's modulus check).
 - **RFC 10024 hybrids** (`tests/hybrid.rs`, `interop/`): in both roles against independent
   implementations (`fips203`, `x25519-dalek`, RustCrypto's `p256` and `p384`), with the wire layout
   written out from the RFC; every required check (ML-KEM key check, point validation, all-zero
@@ -185,7 +206,13 @@ has been signed with it yet.
 - Branch-free on secret data: the NTT, polynomial arithmetic, ML-KEM Compress and message
   encoding, implicit-rejection selection, ML-DSA `Decompose`, `Power2Round`, `MakeHint` and
   infinity norms, and ChaCha20 and Poly1305 (additions, rotations, XORs and 32x32-bit
-  multiplications; Poly1305's final reduction selects with a mask).
+  multiplications; Poly1305's final reduction selects with a mask), and AES-256-GCM: AES is
+  bitsliced (BearSSL's `aes_ct64` layout, the Boyar–Peralta S-box circuit, no tables), and GHASH
+  multiplies with 64-bit integer products on operands with every fourth bit kept, masking the
+  carries away. AES decryption for encrypted keys uses the same circuit for the inverse S-box, and
+  the CBC padding is checked with masks, only whether it is valid being made public. This relies
+  on 64-bit multiplication taking constant time, as it does on the x86-64 and 64-bit ARM cores CI
+  runs on.
 - P-256, P-384 and X25519 share one field implementation (`src/ecc/`), generic over the field
   size. X25519 is the RFC 7748 Montgomery ladder, with masked swaps. Field arithmetic is branch-free Montgomery arithmetic on 64-bit limbs; carries and
   borrows become masks. Scalar multiplication is a fixed 4-bit window with the complete
@@ -200,10 +227,13 @@ has been signed with it yet.
 - `tests/ctgrind.rs` runs key generation, key loading, encapsulation and decapsulation under Valgrind with the secrets
   marked as undefined, and the same for ML-DSA (signing a message and signing external mu) and SLH-DSA, X-Wing, the three RFC 10024 hybrids (with every secret drawn from a generator whose output is
   marked), P-256, P-384 and X25519 public keys and ECDH, PKCS #8 key
-  import, ChaCha20-Poly1305 and XChaCha20-Poly1305 with the key and the plaintext marked
-  (encrypting, decrypting, and refusing a changed message), and HMAC and HKDF with the keys
+  import, ChaCha20-Poly1305, XChaCha20-Poly1305 and AES-256-GCM with the key and the plaintext
+  marked (encrypting, decrypting, and refusing a changed message), HMAC and HKDF with the keys
   and the input keying material marked (short and long keys, `verify_hmac`, and outputs of several
-  blocks). CI fails if the compiled code has a branch or a
+  blocks), encrypted private keys with the password, the key, the salt and the IV marked (writing,
+  reading, and refusing a wrong password), and a whole HPKE exchange for each KEM with the key
+  material, the encapsulation randomness and the plaintext marked. CI fails if the compiled code
+  has a branch or a
   memory index that depends on them, on x86-64 at four optimization levels and on 64-bit ARM at two.
   Values that the algorithms reveal are marked in the source with `declassify`.
 

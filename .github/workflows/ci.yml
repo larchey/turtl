@@ -52,7 +52,9 @@ jobs:
       - name: Wycheproof
         env:
           TURTL_WYCHEPROOF_DIR: ${{ github.workspace }}/wycheproof/testvectors_v1
-        run: cargo test --release --all-features --test wycheproof -- --ignored --nocapture
+        run: |
+          cargo test --release --all-features --test wycheproof -- --ignored --nocapture
+          cargo test --release --all-features --lib -- --ignored --nocapture wycheproof
       - name: Fetch NIST's ACVP vectors for ML-KEM, ML-DSA and SLH-DSA
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -137,13 +139,13 @@ jobs:
       - name: Build for thumbv7em-none-eabihf
         run: |
           cargo build --release --no-default-features --target thumbv7em-none-eabihf
-          cargo build --release --no-default-features --features xwing,pkcs8,ecdh,ecdsa,ssh,composite,composite-kem,aead,kdf --target thumbv7em-none-eabihf
+          cargo build --release --no-default-features --features xwing,pkcs8,ecdh,ecdsa,ssh,composite,composite-kem,aead,kdf,pkcs8-encryption,hpke --target thumbv7em-none-eabihf
       - name: Clippy without default features
-        run: cargo clippy --lib --test rng --no-default-features --features xwing,pkcs8,ecdh,ecdsa,ssh,composite,composite-kem,aead,kdf -- -D warnings
+        run: cargo clippy --lib --test rng --no-default-features --features xwing,pkcs8,ecdh,ecdsa,ssh,composite,composite-kem,aead,kdf,pkcs8-encryption,hpke -- -D warnings
       - name: Tests without default features
-        run: cargo test --release --no-default-features --features xwing,pkcs8,ecdh,ecdsa,ssh,composite,composite-kem,aead,kdf --lib --test rng
+        run: cargo test --release --no-default-features --features xwing,pkcs8,ecdh,ecdsa,ssh,composite,composite-kem,aead,kdf,pkcs8-encryption,hpke --lib --test rng
       - name: Docs without default features
-        run: cargo doc --no-deps --no-default-features --features xwing,pkcs8,ecdh,ecdsa,ssh,composite,composite-kem,aead,kdf
+        run: cargo doc --no-deps --no-default-features --features xwing,pkcs8,ecdh,ecdsa,ssh,composite,composite-kem,aead,kdf,pkcs8-encryption,hpke
         env:
           RUSTDOCFLAGS: -D warnings
 
@@ -157,7 +159,7 @@ jobs:
       - name: Build and test on the minimum supported Rust version
         run: |
           cargo +1.88 test --release --all-features
-          cargo +1.88 build --lib --no-default-features --features xwing,pkcs8,ecdh,ecdsa,ssh,composite,composite-kem,aead,kdf
+          cargo +1.88 build --lib --no-default-features --features xwing,pkcs8,ecdh,ecdsa,ssh,composite,composite-kem,aead,kdf,pkcs8-encryption,hpke
 
   minimal-versions:
     runs-on: ubuntu-latest
@@ -171,8 +173,11 @@ jobs:
           # Users resolve turtl's version ranges themselves, so the lower ends
           # must really work: pin each direct dependency to its floor.
           cargo +nightly update -Z direct-minimal-versions
+          # aes 0.9.4 needs Rust 1.89. Only the pkcs8 dev-dependency's PBES2 pulls it
+          # in, to check turtl's encrypted keys against; keep Cargo.lock's 0.9.2.
+          cargo update aes@0.9.4 --precise 0.9.2
           cargo +1.88 test --release --all-features
-          cargo +1.88 build --lib --no-default-features --features xwing,pkcs8,ecdh,ecdsa,ssh,composite,composite-kem,aead,kdf
+          cargo +1.88 build --lib --no-default-features --features xwing,pkcs8,ecdh,ecdsa,ssh,composite,composite-kem,aead,kdf,pkcs8-encryption,hpke
 
   tls-interop:
     runs-on: ubuntu-latest

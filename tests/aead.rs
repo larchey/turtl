@@ -7,7 +7,7 @@
 
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use rand::{RngExt, SeedableRng};
-use turtl::aead::{ChaCha20Poly1305, XChaCha20Poly1305, MAX_PLAINTEXT_SIZE, TAG_SIZE};
+use turtl::aead::{ChaCha20Poly1305, XChaCha20Poly1305, TAG_SIZE};
 use turtl::Error;
 
 fn rng() -> rand::rngs::ChaCha20Rng {
@@ -180,7 +180,8 @@ fn nonces_and_constants() {
     assert_eq!(TAG_SIZE, 16);
     assert_eq!(ChaCha20Poly1305::NONCE_SIZE, 12);
     assert_eq!(XChaCha20Poly1305::NONCE_SIZE, 24);
-    assert_eq!(MAX_PLAINTEXT_SIZE, 274_877_906_880);
+    assert_eq!(ChaCha20Poly1305::MAX_PLAINTEXT_SIZE, 274_877_906_880);
+    assert_eq!(XChaCha20Poly1305::MAX_PLAINTEXT_SIZE, 274_877_906_880);
     let a = XChaCha20Poly1305::generate_nonce().unwrap();
     let b = XChaCha20Poly1305::generate_nonce().unwrap();
     assert_ne!(a, b);

@@ -9,9 +9,9 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
-turtl = { path = "..", features = ["pkcs8", "ecdh", "ecdsa", "ssh", "xwing", "composite", "composite-kem", "aead", "kdf"] }
-# The reference for the pkcs8 target.
-pkcs8 = { version = "0.11.0", features = ["alloc", "pem"] }
+turtl = { path = "..", features = ["pkcs8", "ecdh", "ecdsa", "ssh", "xwing", "composite", "composite-kem", "aead", "kdf", "pkcs8-encryption", "hpke"] }
+# The reference for the pkcs8 and encrypted_pkcs8 targets.
+pkcs8 = { version = "0.11.0", features = ["alloc", "pem", "encryption"] }
 fips203 = "0.4"
 fips204 = "0.5.2"
 fips205 = "0.5.0"
@@ -27,6 +27,8 @@ sha2 = "0.11.3"
 sha3 = "0.10.9"
 # The reference for the aead target.
 chacha20poly1305 = "0.10.1"
+# The reference for the aes_gcm target.
+aes-gcm = "0.10.3"
 # The references for the kdf target.
 hmac = "0.13.0"
 hkdf = "0.13.0"
@@ -165,8 +167,29 @@ doc = false
 bench = false
 
 [[bin]]
+name = "aes_gcm"
+path = "fuzz_targets/aes_gcm.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "kdf"
 path = "fuzz_targets/kdf.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "encrypted_pkcs8"
+path = "fuzz_targets/encrypted_pkcs8.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "hpke"
+path = "fuzz_targets/hpke.rs"
 test = false
 doc = false
 bench = false

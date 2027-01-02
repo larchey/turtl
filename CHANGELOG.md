@@ -60,7 +60,16 @@ All notable changes to this project are documented in this file. The format foll
   nothing decrypted unless the tag matches. Checked against RFC 8439's and the draft's vectors,
   Wycheproof's 622 cases for the two (the 18 with other nonce sizes cannot be expressed), and
   RustCrypto's `chacha20poly1305`; under Valgrind; and by a new fuzz target, `aead`. A new error,
-  `Error::MessageTooLong`, is returned for a plaintext longer than 2^38 - 64 bytes.
+  `Error::MessageTooLong`, is returned for a plaintext longer than the cipher's
+  `MAX_PLAINTEXT_SIZE`.
+- `aead`: AES-256-GCM (NIST SP 800-38D), `aead::Aes256Gcm`, with 12-byte nonces and 16-byte tags,
+  for protocols and file formats that call for it. Written in turtl with no new dependency: AES is
+  bitsliced, its S-box the Boyar–Peralta circuit rather than a table, and GHASH multiplies with
+  masked integer products rather than tables, so neither branches nor indexes memory on the key or
+  the data. Only AES-256: a 128-bit key keeps 64 bits against Grover's algorithm. Checked against
+  FIPS 197's AES-256 vector, every S-box value, a bit-by-bit GHASH, NIST's 750 CAVP cases for
+  AES-256 with a 96-bit IV and a 128-bit tag (191 of which must be refused), Wycheproof's 66 such
+  cases and RustCrypto's `aes-gcm`; under Valgrind; and by a new fuzz target, `aes_gcm`.
 - `kdf`: HMAC (RFC 2104, FIPS 198-1) and HKDF (RFC 5869, SP 800-56C) with SHA-256, SHA-384 and
   SHA-512, behind the new off-by-default `kdf` feature, to derive keys from a KEM's shared
   secret. `hmac`, `verify_hmac` (constant-time), `hkdf_extract`, `hkdf_expand` and `hkdf`, on
@@ -68,6 +77,32 @@ All notable changes to this project are documented in this file. The format foll
   all 774 of Wycheproof's HMAC and HKDF cases for the three hashes, and RustCrypto's `hmac` and
   `hkdf`; under Valgrind; and by a new fuzz target, `kdf`. The internal HMAC now hashes a key
   longer than the block, as RFC 2104 says, instead of refusing it.
+- `kdf`: PBKDF2 (RFC 8018, SP 800-132) with HMAC-SHA256, -SHA384 and -SHA512, `kdf::pbkdf2`, and
+  `kdf::PBKDF2_DEFAULT_ITERATIONS` (600,000, OWASP's figure for SHA-256). Checked against RFC 7914's
+  vectors, Wycheproof's 176 cases for the three hashes, and a direct reading of the definition.
+- `pkcs8-encryption`: password-encrypted private keys, behind the new off-by-default
+  `pkcs8-encryption` feature: `EncodePrivateKey::to_encrypted_pkcs8_der` and `_pem`,
+  `DecodePrivateKey::from_encrypted_pkcs8_der` and `_pem`, and `pkcs8::encrypt_private_key_der`,
+  `decrypt_private_key_der`, `encrypted_private_key_pem` and `encrypted_private_key_der`. The
+  format is RFC 5958's EncryptedPrivateKeyInfo under PBES2 (RFC 8018) with PBKDF2-HMAC-SHA-2 and
+  AES-256-CBC, as `openssl pkcs8 -topk8 -v2 aes-256-cbc` writes it. turtl writes PBKDF2-HMAC-SHA256
+  with a 16-byte random salt, and reads SHA-256, SHA-384 and SHA-512 with a salt of at least 8
+  bytes and at most `pkcs8::MAX_ITERATIONS` (10 million) iterations; HMAC-SHA1 is refused with
+  `Error::HashTooWeak`, and other ciphers, scrypt and PBES1 with `Error::InvalidParameterSet`.
+  AES decryption is added to the bitsliced AES for CBC, with the inverse S-box as a circuit, and
+  the padding is checked without branches. Checked against OpenSSL 3.5's files both ways
+  (`tests/data/openssl/encrypted/`), RustCrypto's `pkcs8` byte for byte, Wycheproof's 252 PBES2
+  cases for AES-256 and 72 AES-256-CBC cases; under Valgrind; and by a new fuzz target,
+  `encrypted_pkcs8`.
+- `hpke`: HPKE (RFC 9180) base mode with the post-quantum KEMs of draft-ietf-hpke-pq-05
+  (ML-KEM-512, ML-KEM-768, ML-KEM-1024, and MLKEM768-X25519 with `xwing`), HKDF-SHA256/384/512
+  and AES-256-GCM, ChaCha20-Poly1305 or export only, behind the new off-by-default `hpke`
+  feature (which turns on `aead` and `kdf`). `hpke::Suite` derives and generates key pairs, sets up
+  sender and receiver contexts that seal, open and export, and seals or opens a single message.
+  The private key is the KEM's seed. Checked against the draft's test vectors (the key pairs and
+  `enc` of all six of its ML-KEM and X-Wing vectors, and everything for the two whose suite turtl
+  has), RFC 9180's 24 base-mode vectors for the key schedule, round trips of all 36 suites, and
+  refusals; under Valgrind; and by a new fuzz target, `hpke`.
 - `lms`: LMS and HSS signature verification (RFC 8554, NIST SP 800-208), for every parameter set:
   SHA-256, SHA-256/192, SHAKE256/256 and SHAKE256/192, tree heights 5 to 25 and one-time widths
   1 to 8, in the HSS format and as single LMS keys. Verify only. Written in turtl on its own

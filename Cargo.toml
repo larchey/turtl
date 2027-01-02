@@ -50,10 +50,16 @@ composite = ["ecdsa", "pkcs8"]
 # Composite ML-KEM with ECDH P-384 (draft-ietf-lamps-pq-composite-kem-24), with
 # its X.509 key encodings. Off by default until the draft is published.
 composite-kem = ["ecdh", "pkcs8"]
-# ChaCha20-Poly1305 (RFC 8439) and XChaCha20-Poly1305 authenticated encryption, written in turtl.
+# ChaCha20-Poly1305 (RFC 8439), XChaCha20-Poly1305 and AES-256-GCM (SP 800-38D) authenticated
+# encryption, written in turtl.
 aead = []
-# HMAC and HKDF (RFC 5869) with SHA-256, SHA-384 and SHA-512, on turtl's own SHA-2.
+# HMAC, HKDF (RFC 5869) and PBKDF2 (RFC 8018) with SHA-256, SHA-384 and SHA-512, on turtl's
+# own SHA-2.
 kdf = []
+# Password-encrypted PKCS #8 private keys (RFC 5958, PBES2 with PBKDF2 and AES-256-CBC).
+pkcs8-encryption = ["pkcs8", "aead", "kdf"]
+# HPKE (RFC 9180) base mode with ML-KEM and X-Wing (draft-ietf-hpke-pq).
+hpke = ["aead", "kdf"]
 
 [dev-dependencies]
 criterion = "0.5"
@@ -76,10 +82,12 @@ num-bigint = "0.4.3"
 # Reference hashes for the differential tests of the in-house SHA-2 and SHA-3.
 sha2 = "0.11.3"
 sha3 = "0.10.9"
-# An independent PKCS #8 implementation, to check turtl's encodings against.
-pkcs8 = { version = "0.11.0", features = ["alloc", "pem"] }
+# An independent PKCS #8 implementation, with its PBES2, to check turtl's encodings against.
+pkcs8 = { version = "0.11.0", features = ["alloc", "pem", "encryption"] }
 # RustCrypto's ChaCha20-Poly1305 and XChaCha20-Poly1305, to check turtl's against.
 chacha20poly1305 = "0.10.1"
+# RustCrypto's AES-256-GCM, to check turtl's against.
+aes-gcm = "0.10.3"
 # RustCrypto's HMAC and HKDF, over its sha2 above, to check turtl's against.
 hmac = "0.13.0"
 hkdf = "0.13.0"
@@ -94,7 +102,7 @@ opt-level = 1
 opt-level = 3
 
 [lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = ["cfg(turtl_ctgrind)", "cfg(docsrs)"] }
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(turtl_ctgrind)", "cfg(docsrs)", "cfg(fuzzing)"] }
 
 [[bench]]
 name = "ntt_benchmark"

@@ -116,9 +116,10 @@ pub enum Error {
     /// A message is too long for the cipher.
     ///
     /// # When This Occurs
-    /// - When encrypting more than `aead::MAX_PLAINTEXT_SIZE` bytes (2^38 - 64)
-    ///   with ChaCha20-Poly1305 or XChaCha20-Poly1305, which is as far as their
-    ///   32-bit block counter goes
+    /// - When encrypting more than the cipher's `MAX_PLAINTEXT_SIZE` bytes with
+    ///   one of the `aead` ciphers, which is as far as its 32-bit block
+    ///   counter goes: 2^38 - 64 for ChaCha20-Poly1305 and XChaCha20-Poly1305,
+    ///   2^36 - 32 for AES-256-GCM
     MessageTooLong,
 }
 

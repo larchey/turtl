@@ -27,10 +27,14 @@
 //!   `composite_kem`, behind the `composite-kem` feature
 //! * PKCS #8 and SubjectPublicKeyInfo key encodings, DER and PEM (RFC 9935, 9881, 9909),
 //!   behind the `pkcs8` feature
-//! * ChaCha20-Poly1305 (RFC 8439) and XChaCha20-Poly1305 authenticated encryption, to
-//!   encrypt under a KEM's shared secret, behind the `aead` feature
-//! * HMAC and HKDF (RFC 5869) with SHA-256, SHA-384 and SHA-512, to derive keys from a KEM's
-//!   shared secret, behind the `kdf` feature
+//! * ChaCha20-Poly1305 (RFC 8439), XChaCha20-Poly1305 and AES-256-GCM (SP 800-38D)
+//!   authenticated encryption, to encrypt under a KEM's shared secret, behind the `aead` feature
+//! * HMAC, HKDF (RFC 5869) and PBKDF2 (RFC 8018) with SHA-256, SHA-384 and SHA-512, to derive
+//!   keys from a KEM's shared secret or a password, behind the `kdf` feature
+//! * Password-encrypted private keys (PKCS #8 with PBES2 and AES-256-CBC, as OpenSSL writes them),
+//!   behind the `pkcs8-encryption` feature
+//! * HPKE (RFC 9180) base mode with ML-KEM and X-Wing (draft-ietf-hpke-pq), to encrypt to a
+//!   public key, behind the `hpke` feature
 //! * FIPS 203/204/205 conformance is cross-checked against reference implementations:
 //!   interoperability and byte-for-byte keygen KATs pass for every parameter set
 //! * ML-DSA with external mu (FIPS 204 Section 6.2): hash a large message as a stream with
@@ -101,6 +105,9 @@ pub mod aead;
 pub mod dsa;
 mod ecc;
 pub mod error;
+#[cfg(feature = "hpke")]
+#[cfg_attr(docsrs, doc(cfg(feature = "hpke")))]
+pub mod hpke;
 pub mod hybrid;
 #[cfg(feature = "kdf")]
 #[cfg_attr(docsrs, doc(cfg(feature = "kdf")))]
