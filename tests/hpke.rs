@@ -35,7 +35,7 @@ fn draft_vectors() {
         };
         // The KEM alone: DeriveKeyPair and Encap do not depend on the KDF or AEAD.
         let any = Suite::new(kem, Kdf::HkdfSha256, Aead::ExportOnly);
-        let (sk, pk) = any.derive_key_pair(&hex(v, "ikmR"));
+        let (sk, pk) = any.derive_key_pair(&hex(v, "ikmR")).unwrap();
         assert_eq!(sk.as_bytes(), hex(v, "skRm"), "kem {kem:?}");
         assert_eq!(pk, hex(v, "pkRm"));
         assert_eq!(sk.public_key(), pk);
@@ -139,7 +139,7 @@ fn single_shot() {
 #[test]
 fn refusals() {
     let suite = Suite::new(Kem::MlKem768, Kdf::HkdfSha256, Aead::ChaCha20Poly1305);
-    let (sk, pk) = suite.derive_key_pair(&[1; 32]);
+    let (sk, pk) = suite.derive_key_pair(&[1; 32]).unwrap();
     let (enc, mut sender) = suite.setup_sender(&pk, b"info").unwrap();
     let first = sender.seal(b"", b"one").unwrap();
     let second = sender.seal(b"", b"two").unwrap();
@@ -156,7 +156,7 @@ fn refusals() {
     for mut other in [
         suite.setup_receiver(&enc, &sk, b"inf0").unwrap(),
         suite
-            .setup_receiver(&enc, &suite.derive_key_pair(&[2; 32]).0, b"info")
+            .setup_receiver(&enc, &suite.derive_key_pair(&[2; 32]).unwrap().0, b"info")
             .unwrap(),
         {
             let mut enc = enc.clone();
@@ -165,6 +165,14 @@ fn refusals() {
         },
     ] {
         assert_eq!(other.open(b"", &first), Err(Error::InvalidCiphertext));
+    }
+
+    // A short ikm would give a key pair anyone can derive.
+    for ikm in [&[][..], &[7; 31][..]] {
+        assert_eq!(
+            suite.derive_key_pair(ikm).unwrap_err(),
+            Error::InvalidParameterSet
+        );
     }
 
     // Wrong sizes and wrong KEMs.
@@ -211,7 +219,7 @@ fn refusals() {
 #[test]
 fn keys_stay_out_of_debug_output() {
     let suite = Suite::new(Kem::MlKem512, Kdf::HkdfSha256, Aead::Aes256Gcm);
-    let (sk, pk) = suite.derive_key_pair(&[3; 32]);
+    let (sk, pk) = suite.derive_key_pair(&[3; 32]).unwrap();
     assert_eq!(format!("{sk:?}"), "PrivateKey { kem: MlKem512, .. }");
     let (_, sender) = suite.setup_sender(&pk, b"").unwrap();
     assert_eq!(

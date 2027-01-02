@@ -22,7 +22,7 @@ libfuzzer_sys::fuzz_target!(|data: &[u8]| {
     let suite = Suite::new(kem, kdf, aead);
     let (info, message) = rest.split_at(usize::from(*info_len).min(rest.len()));
 
-    let (private_key, public_key) = suite.derive_key_pair(ikm);
+    let (private_key, public_key) = suite.derive_key_pair(ikm).unwrap();
     let randomness = &randomness[..if kem == Kem::MlKem768X25519 { 64 } else { 32 }];
     let (enc, mut sender) = suite
         .setup_sender_deterministic(&public_key, info, randomness)
