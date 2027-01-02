@@ -2,7 +2,8 @@
 # Test data for tests/ssh.rs, from stock OpenSSH 10.7p2. Test keys only.
 #
 #   OPENSSH=/prefix ./make.sh openssh   keys, and OpenSSH's signature and certificate
-#   TURTL_SSH_WRITE=1 cargo test --features ssh --test ssh   turtl's signatures and certificates
+#   TURTL_SSH_WRITE=1 cargo test --all-features --test ssh --test ssh_keyfile
+#                                       turtl's signatures, certificates and key files
 #   OPENSSH=/prefix ./make.sh check     stock OpenSSH checks turtl's files, and an sshd login
 #
 # `check` runs sshd on 127.0.0.1:2222 and adds a user "alice"; run it as root in a
@@ -25,6 +26,15 @@ openssh)
   cp user.pub ouser.pub
   $K -q -s ca -I openssh-cert -n alice -z 2 ouser.pub && mv ouser-cert.pub openssh-user-cert.pub
   rm -f ouser.pub
+  # The CA key encrypted by ssh-keygen, with each cipher turtl reads.
+  P="turtl test passphrase"
+  for c in aes256-gcm@openssh.com chacha20-poly1305@openssh.com; do
+    n=ca-${c%%@*}; rm -f $n; cp ca $n; chmod 600 $n
+    $K -q -p -f $n -P "" -N "$P" -Z $c -a 4
+  done
+  rm -f ca-aes256-ctr; cp ca ca-aes256-ctr; chmod 600 ca-aes256-ctr
+  $K -q -p -f ca-aes256-ctr -P "" -N "$P"   # the default cipher and rounds
+  chmod 644 ca-aes256-* ca-chacha20-*
   ;;
 check)
   pass=0 fail=0
@@ -46,6 +56,21 @@ check)
   desc="certificate signed by turtl parses"; ok sh -c "$K -L -f user-cert.pub | grep -q 'Signing CA: MLDSA87-P384'"
   awk '{ s = $2; c = substr(s, length(s) - 10, 1); $2 = substr(s, 1, length(s) - 11) (c == "A" ? "B" : "A") substr(s, length(s) - 9); print }' user-cert.pub > $T/bad-cert.pub
   desc="certificate signed by turtl, damaged"; no sh -c "$K -L -f $T/bad-cert.pub > /dev/null"
+
+  # turtl's key files: ssh-keygen reads them, decrypts the encrypted one
+  # only with the right passphrase, re-encrypts it, and signs with it.
+  P="turtl test passphrase"
+  pub() { $K -y "$@" | cut -d' ' -f1-2; }
+  want=$(cut -d' ' -f1-2 ca.pub)
+  cp ca.turtl $T/plain; cp ca.turtl-encrypted $T/enc; chmod 600 $T/plain $T/enc
+  desc="ssh-keygen reads turtl's unencrypted key file"; ok [ "$(pub -f $T/plain)" = "$want" ]
+  desc="ssh-keygen reads turtl's encrypted key file with the passphrase"; ok [ "$(pub -P "$P" -f $T/enc)" = "$want" ]
+  desc="ssh-keygen refuses turtl's encrypted key file with another passphrase"; no sh -c "$K -y -P 'not it' -f $T/enc > /dev/null 2>&1"
+  reencrypt() { $K -q -p -f $T/enc -P "$P" -N "new passphrase" && [ "$(pub -P "new passphrase" -f $T/enc)" = "$want" ]; }
+  desc="ssh-keygen re-encrypts turtl's key file under a new passphrase"; ok reencrypt
+  desc="ssh-keygen removes the passphrase from turtl's key file"; ok $K -q -p -f $T/enc -P "new passphrase" -N ""
+  $K -q -Y sign -f $T/enc -n file msg1 && mv msg1.sig $T/enc.sig
+  desc="a signature from turtl's key file, once decrypted, verifies"; ok verify $T/enc.sig msg1
 
   # A login through stock sshd with TrustedUserCAKeys set to the turtl CA.
   mkdir -p /var/empty /run/sshd

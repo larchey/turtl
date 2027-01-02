@@ -362,3 +362,64 @@ fn pkcs8_leaves_no_secrets_in_freed_memory() {
     });
     assert_eq!(hits, [0, 0], "SLH-DSA encode and decode [SK.seed, SK.prf]");
 }
+
+#[cfg(feature = "ssh")]
+#[test]
+fn ssh_key_files_leave_no_secrets_in_freed_memory() {
+    use turtl::ssh::mldsa87_p384::SigningKey;
+    let _guard = SERIAL.lock().unwrap();
+    let seed = pattern(29, 3);
+    // A scalar below the group order whose `mpint` is the bytes themselves.
+    let scalar: [u8; 48] = std::array::from_fn(|i| if i == 0 { 0x42 } else { (i as u8) ^ 0x5a });
+    let ecdsa = turtl::ecdsa::p384::SigningKey::from_bytes(&scalar).unwrap();
+    let key = SigningKey::from_parts(&seed, &ecdsa).unwrap();
+    let pem = key.to_openssh("heap");
+
+    let hits = leaks(&[&seed, &scalar], || {
+        drop(key.to_openssh("heap"));
+    });
+    assert_eq!(hits, [0, 0], "writing a key file [seed, scalar]");
+    let hits = leaks(&[&seed, &scalar], || {
+        drop(SigningKey::from_openssh(&pem).unwrap());
+    });
+    assert_eq!(hits, [0, 0], "reading a key file [seed, scalar]");
+
+    #[cfg(feature = "ssh-encryption")]
+    {
+        struct Fixed;
+        impl turtl::rand_core::TryRng for Fixed {
+            type Error = core::convert::Infallible;
+            fn try_next_u32(&mut self) -> Result<u32, Self::Error> {
+                Ok(7)
+            }
+            fn try_next_u64(&mut self) -> Result<u64, Self::Error> {
+                Ok(7)
+            }
+            fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), Self::Error> {
+                dest.fill(7);
+                Ok(())
+            }
+        }
+        impl turtl::rand_core::TryCryptoRng for Fixed {}
+        let passphrase = pattern(31, 9);
+        let mut encrypted = String::new();
+        let hits = leaks(&[&seed, &scalar, &passphrase], || {
+            encrypted = key
+                .to_openssh_encrypted_with_rng("heap", &passphrase, 1, &mut Fixed)
+                .unwrap();
+        });
+        assert_eq!(
+            hits,
+            [0, 0, 0],
+            "writing an encrypted key file [seed, scalar, passphrase]"
+        );
+        let hits = leaks(&[&seed, &scalar, &passphrase], || {
+            drop(SigningKey::from_openssh_encrypted(&encrypted, &passphrase).unwrap());
+        });
+        assert_eq!(
+            hits,
+            [0, 0, 0],
+            "reading an encrypted key file [seed, scalar, passphrase]"
+        );
+    }
+}

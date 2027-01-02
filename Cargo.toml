@@ -41,6 +41,9 @@ ecdsa = []
 # OpenSSH's composite ML-DSA-87 and ECDSA P-384 keys and signatures
 # (ssh-mldsa87-p384, OpenSSH 10.7). Brings in `ecdsa`.
 ssh = ["ecdsa"]
+# Passphrase-protected OpenSSH private key files: bcrypt_pbkdf with turtl's
+# own Blowfish, and AES-256-CTR, AES-256-GCM or ChaCha20-Poly1305.
+ssh-encryption = ["ssh", "aead"]
 # X-Wing hybrid KEM (draft-connolly-cfrg-xwing-kem-11). Off by default while the draft is open.
 xwing = []
 # PKCS #8 and SubjectPublicKeyInfo key encodings (RFC 9881, 9909 and 9935).

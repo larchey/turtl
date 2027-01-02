@@ -77,6 +77,7 @@ impl Aes256 {
         store(&mut q, blocks);
     }
 
+    #[cfg(any(test, feature = "pkcs8-encryption"))]
     /// Decrypts four blocks at once (FIPS 197 Section 5.3, the inverse
     /// cipher).
     pub(crate) fn decrypt4(&self, blocks: &mut [[u8; 16]; 4]) {
@@ -276,6 +277,7 @@ fn sbox(q: &mut [u64; 8]) {
     *q = [s7, s6, s5, s4, s3, s2, s1, s0];
 }
 
+#[cfg(any(test, feature = "pkcs8-encryption"))]
 /// The inverse of the S-box's affine map (FIPS 197 Section 5.3.2):
 /// `b = (y <<< 1) ^ (y <<< 3) ^ (y <<< 6) ^ 0x05`, bit `i` of each byte in
 /// `q[i]`.
@@ -288,6 +290,7 @@ fn inv_affine(q: &mut [u64; 8]) {
     q[2] = !q[2];
 }
 
+#[cfg(any(test, feature = "pkcs8-encryption"))]
 /// The inverse S-box: `S^-1 = A^-1 . S . A^-1`, since `S = A . inv`.
 fn inv_sbox(q: &mut [u64; 8]) {
     inv_affine(q);
@@ -295,12 +298,14 @@ fn inv_sbox(q: &mut [u64; 8]) {
     inv_affine(q);
 }
 
+#[cfg(any(test, feature = "pkcs8-encryption"))]
 fn inv_shift_rows(q: &mut [u64; 8]) {
     for _ in 0..3 {
         shift_rows(q);
     }
 }
 
+#[cfg(any(test, feature = "pkcs8-encryption"))]
 fn inv_mix_columns(q: &mut [u64; 8]) {
     for _ in 0..3 {
         mix_columns(q);

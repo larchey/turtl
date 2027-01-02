@@ -127,6 +127,22 @@ signature and r and s as `mpint`s; the private part of the key file is the 32-by
 and the scalar as an `mpint`. ML-DSA signs hedged unless `sign_deterministic` is used; ECDSA is
 RFC 6979, with extra randomness in `sign_with_rng`.
 
+The private key file (`ssh/keyfile.rs`) follows `sshkey.c`: the magic, the cipher and KDF names
+and options, one public key, then the private section — two equal check words, the key, the
+comment, and padding 1, 2, 3, … to the cipher's block size (8 unencrypted, 16 for AES, 8 for
+ChaCha20) — encrypted in place, with an AEAD cipher's 16-byte tag after it, outside its length.
+bcrypt_pbkdf (`ssh/bcrypt.rs`) is OpenBSD's: SHA-512 of the passphrase, and for each 32-byte
+block SHA-512 of the salt and a block counter, fed to bcrypt_hash, a Blowfish keyed in 64 rounds
+of the expensive key schedule that encrypts "OxychromaticBlowfishSwatDynamite" 64 times; later
+rounds hash the previous output, XOR-ed together, and the blocks are interleaved byte by byte
+into the key. The Blowfish constants are the hexadecimal digits of pi, computed and checked
+against OpenSSH's table. `aes256-ctr` counts on the whole 16-byte IV as one big-endian number;
+`aes256-gcm@openssh.com` uses the 12 bytes after the key as the nonce, with no additional data;
+`chacha20-poly1305@openssh.com` at sequence number 0 is ChaCha20 under the first 32 key bytes
+with a zero nonce, Poly1305 keyed from block 0 over the ciphertext alone, and the data from
+block 1. turtl writes the unencrypted check word from a hash of the public key, and the
+encrypted one, like the salt, from the generator.
+
 ## PKCS #8 and SubjectPublicKeyInfo (RFC 9935, 9881, 9909)
 
 `pkcs8.rs` holds what the three have in common, with turtl's own DER and PEM: the

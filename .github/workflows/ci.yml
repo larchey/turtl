@@ -139,13 +139,13 @@ jobs:
       - name: Build for thumbv7em-none-eabihf
         run: |
           cargo build --release --no-default-features --target thumbv7em-none-eabihf
-          cargo build --release --no-default-features --features xwing,pkcs8,ecdh,ecdsa,ssh,composite,composite-kem,aead,kdf,pkcs8-encryption,hpke --target thumbv7em-none-eabihf
+          cargo build --release --no-default-features --features xwing,pkcs8,ecdh,ecdsa,ssh,composite,composite-kem,aead,kdf,pkcs8-encryption,hpke,ssh-encryption --target thumbv7em-none-eabihf
       - name: Clippy without default features
-        run: cargo clippy --lib --test rng --no-default-features --features xwing,pkcs8,ecdh,ecdsa,ssh,composite,composite-kem,aead,kdf,pkcs8-encryption,hpke -- -D warnings
+        run: cargo clippy --lib --test rng --no-default-features --features xwing,pkcs8,ecdh,ecdsa,ssh,composite,composite-kem,aead,kdf,pkcs8-encryption,hpke,ssh-encryption -- -D warnings
       - name: Tests without default features
-        run: cargo test --release --no-default-features --features xwing,pkcs8,ecdh,ecdsa,ssh,composite,composite-kem,aead,kdf,pkcs8-encryption,hpke --lib --test rng
+        run: cargo test --release --no-default-features --features xwing,pkcs8,ecdh,ecdsa,ssh,composite,composite-kem,aead,kdf,pkcs8-encryption,hpke,ssh-encryption --lib --test rng
       - name: Docs without default features
-        run: cargo doc --no-deps --no-default-features --features xwing,pkcs8,ecdh,ecdsa,ssh,composite,composite-kem,aead,kdf,pkcs8-encryption,hpke
+        run: cargo doc --no-deps --no-default-features --features xwing,pkcs8,ecdh,ecdsa,ssh,composite,composite-kem,aead,kdf,pkcs8-encryption,hpke,ssh-encryption
         env:
           RUSTDOCFLAGS: -D warnings
 
@@ -159,7 +159,7 @@ jobs:
       - name: Build and test on the minimum supported Rust version
         run: |
           cargo +1.88 test --release --all-features
-          cargo +1.88 build --lib --no-default-features --features xwing,pkcs8,ecdh,ecdsa,ssh,composite,composite-kem,aead,kdf,pkcs8-encryption,hpke
+          cargo +1.88 build --lib --no-default-features --features xwing,pkcs8,ecdh,ecdsa,ssh,composite,composite-kem,aead,kdf,pkcs8-encryption,hpke,ssh-encryption
 
   minimal-versions:
     runs-on: ubuntu-latest
@@ -177,7 +177,7 @@ jobs:
           # in, to check turtl's encrypted keys against; keep Cargo.lock's 0.9.2.
           cargo update aes@0.9.4 --precise 0.9.2
           cargo +1.88 test --release --all-features
-          cargo +1.88 build --lib --no-default-features --features xwing,pkcs8,ecdh,ecdsa,ssh,composite,composite-kem,aead,kdf,pkcs8-encryption,hpke
+          cargo +1.88 build --lib --no-default-features --features xwing,pkcs8,ecdh,ecdsa,ssh,composite,composite-kem,aead,kdf,pkcs8-encryption,hpke,ssh-encryption
 
   tls-interop:
     runs-on: ubuntu-latest

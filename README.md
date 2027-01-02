@@ -123,7 +123,8 @@ ECDH), `ecdsa` (classical ECDSA on P-384), `ssh` (OpenSSH's `ssh-mldsa87-p384`),
 `ecdsa` and `pkcs8`), `composite-kem` (composite ML-KEM with ECDH P-384; it turns on `ecdh`
 and `pkcs8`), `aead` (ChaCha20-Poly1305, XChaCha20-Poly1305 and
 AES-256-GCM), `kdf` (HMAC, HKDF and PBKDF2), `pkcs8-encryption` (password-encrypted private
-keys) and `hpke` (HPKE with ML-KEM, which turns on `aead` and `kdf`).
+keys), `hpke` (HPKE with ML-KEM, which turns on `aead` and `kdf`) and `ssh-encryption`
+(passphrase-protected OpenSSH key files, which turns on `ssh` and `aead`).
 
 ### Without the standard library
 
@@ -515,8 +516,9 @@ let ok = VerifyingKey::from_sec1_bytes(&public)?.verify(b"message", &Signature::
 draft-ietf-sshm-composite-sigs-01): an ML-DSA-87 and an ECDSA P-384 signature over the same
 message, valid only if both are. It stays secure while either algorithm does. turtl reads and
 writes the SSH public key blob and the `authorized_keys` line, signs and verifies SSH signature
-blobs, and reads unencrypted OpenSSH private key files (`ssh-keygen -t mldsa87-p384 -N ''`).
-Use it to sign SSH certificates or `ssh-keygen -Y` signatures, and to check them.
+blobs, and reads and writes OpenSSH private key files (`ssh-keygen -t mldsa87-p384`); with the
+`ssh-encryption` feature, also those encrypted under a passphrase. Use it to sign SSH
+certificates or `ssh-keygen -Y` signatures, and to check them.
 
 ```rust,ignore
 use turtl::ssh::mldsa87_p384::{PublicKey, SigningKey};
@@ -525,6 +527,11 @@ let ca = SigningKey::from_openssh(&std::fs::read_to_string("ca")?)?;
 let line = ca.public_key().to_openssh("ca@example"); // for TrustedUserCAKeys
 let signature = ca.sign(&certificate_body)?;         // the SSH signature blob
 assert!(PublicKey::from_openssh(&line)?.verify(&certificate_body, &signature));
+
+// With `ssh-encryption`: a key file under a passphrase, as ssh-keygen writes and reads it.
+let key = SigningKey::generate()?;
+std::fs::write("id_mldsa87", key.to_openssh_encrypted("alice@example", passphrase)?)?;
+let again = SigningKey::from_openssh_encrypted(&std::fs::read_to_string("id_mldsa87")?, passphrase)?;
 ```
 
 `turtl::ssh::certificate` signs OpenSSH user and host certificates with such a CA key, for a key
@@ -546,7 +553,9 @@ std::fs::write("id_ed25519-cert.pub", certificate.to_openssh("alice"))?;
 Stock OpenSSH 10.7p2 accepts turtl's signatures (`ssh-keygen -Y verify`) and a user certificate
 turtl signed as a CA (an `sshd` login with `TrustedUserCAKeys`, one that forces a command, and a
 client that knows the server only by its turtl host certificate), and refuses them damaged; turtl
-verifies OpenSSH's. `tests/data/ssh/make.sh` repeats the check.
+verifies OpenSSH's. turtl reads the key files `ssh-keygen` writes, encrypted or not, and
+`ssh-keygen` reads, re-encrypts and signs with turtl's. `tests/data/ssh/make.sh` repeats the
+check.
 
 ### Composite ML-DSA (`composite` feature)
 
@@ -665,6 +674,7 @@ src/
 ├── composite_kem.rs composite ML-KEM with ECDH P-384 (`composite-kem` feature)
 ├── pkcs8.rs        PKCS #8 and SubjectPublicKeyInfo, DER and PEM (`pkcs8` feature)
 ├── ssh.rs          OpenSSH ssh-mldsa87-p384 keys and signatures (`ssh` feature)
+├── ssh/            key files and bcrypt_pbkdf (`ssh-encryption` feature)
 ├── pkcs8/          password-encrypted keys (`pkcs8-encryption` feature)
 ├── aead.rs         ChaCha20-Poly1305, XChaCha20-Poly1305, AES-256-GCM (`aead` feature)
 ├── aead/           bitsliced AES-256 and GHASH

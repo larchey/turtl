@@ -65,7 +65,6 @@
 //! a copy behind. Base64 is encoded and decoded without branches or table
 //! lookups that depend on the data.
 
-use crate::common::base64::base64_char;
 use crate::error::{Error, Result};
 use alloc::{string::String, vec::Vec};
 use zeroize::Zeroizing;
@@ -778,41 +777,7 @@ impl<'a> Choice<'a> {
 
 /// PEM (RFC 7468) with 64-character lines and LF line endings.
 fn pem_encode(label: &str, der: &[u8]) -> Zeroizing<String> {
-    let chars = der.len().div_ceil(3) * 4;
-    let lines = chars.div_ceil(64);
-    // "-----BEGIN " label "-----\n", the body, "-----END " label "-----\n".
-    let size = (17 + label.len()) + chars + lines + (15 + label.len());
-    let mut out = Zeroizing::new(String::with_capacity(size));
-    out.push_str("-----BEGIN ");
-    out.push_str(label);
-    out.push_str("-----\n");
-    let mut written = 0;
-    for group in der.chunks(3) {
-        let mut b = [0u8; 3];
-        b[..group.len()].copy_from_slice(group);
-        let n = u32::from(b[0]) << 16 | u32::from(b[1]) << 8 | u32::from(b[2]);
-        let mut quad = [b'='; 4];
-        for (i, q) in quad.iter_mut().enumerate().take(group.len() + 1) {
-            *q = base64_char((n >> (18 - 6 * i)) as u8 & 0x3f);
-        }
-        for q in quad {
-            // Every character is ASCII; the mask says so to the compiler, so
-            // that `push` does not branch on the UTF-8 length of a secret.
-            out.push(char::from(q & 0x7f));
-            written += 1;
-            if written % 64 == 0 {
-                out.push('\n');
-            }
-        }
-    }
-    if written % 64 != 0 {
-        out.push('\n');
-    }
-    out.push_str("-----END ");
-    out.push_str(label);
-    out.push_str("-----\n");
-    debug_assert_eq!(out.len(), size);
-    out
+    crate::common::base64::pem_encode(label, der, 64)
 }
 
 /// The DER inside a PEM document with label `label`, wiped on drop.

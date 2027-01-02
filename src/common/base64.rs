@@ -52,6 +52,49 @@ pub fn encode(data: &[u8]) -> String {
     out
 }
 
+/// `data` in base64 between `-----BEGIN label-----` and `-----END
+/// label-----` lines, in lines of `width` characters with LF endings, wiped
+/// on drop: PEM (RFC 7468) with a width of 64, OpenSSH's private key files
+/// with 70.
+#[cfg(any(feature = "pkcs8", feature = "ssh"))]
+pub(crate) fn pem_encode(label: &str, data: &[u8], width: usize) -> Zeroizing<String> {
+    let chars = data.len().div_ceil(3) * 4;
+    let lines = chars.div_ceil(width);
+    // "-----BEGIN " label "-----\n", the body, "-----END " label "-----\n".
+    let size = (17 + label.len()) + chars + lines + (15 + label.len());
+    let mut out = Zeroizing::new(String::with_capacity(size));
+    out.push_str("-----BEGIN ");
+    out.push_str(label);
+    out.push_str("-----\n");
+    let mut written = 0;
+    for group in data.chunks(3) {
+        let mut b = [0u8; 3];
+        b[..group.len()].copy_from_slice(group);
+        let n = u32::from(b[0]) << 16 | u32::from(b[1]) << 8 | u32::from(b[2]);
+        let mut quad = [b'='; 4];
+        for (i, q) in quad.iter_mut().enumerate().take(group.len() + 1) {
+            *q = base64_char((n >> (18 - 6 * i)) as u8 & 0x3f);
+        }
+        for q in quad {
+            // Every character is ASCII; the mask says so to the compiler, so
+            // that `push` does not branch on the UTF-8 length of a secret.
+            out.push(char::from(q & 0x7f));
+            written += 1;
+            if written % width == 0 {
+                out.push('\n');
+            }
+        }
+    }
+    if written % width != 0 {
+        out.push('\n');
+    }
+    out.push_str("-----END ");
+    out.push_str(label);
+    out.push_str("-----\n");
+    debug_assert_eq!(out.len(), size);
+    out
+}
+
 /// The bytes that the base64 `text` encodes, wiped on drop, or None unless
 /// `text` is canonical base64 with padding: a multiple of four characters,
 /// at most two `=` at the end, and zero bits after the data. Only whether

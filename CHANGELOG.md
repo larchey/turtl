@@ -103,6 +103,18 @@ All notable changes to this project are documented in this file. The format foll
   `enc` of all six of its ML-KEM and X-Wing vectors, and everything for the two whose suite turtl
   has), RFC 9180's 24 base-mode vectors for the key schedule, round trips of all 36 suites, and
   refusals; under Valgrind; and by a new fuzz target, `hpke`.
+- `ssh::mldsa87_p384::SigningKey` writes OpenSSH private key files (`to_openssh`), and with the
+  new off-by-default `ssh-encryption` feature (which turns on `ssh` and `aead`) reads and writes
+  them encrypted under a passphrase: `from_openssh_encrypted` and `to_openssh_encrypted`.
+  bcrypt_pbkdf is written in turtl on its own Blowfish and SHA-512; the file is written with
+  `aes256-ctr` and 32 rounds, as `ssh-keygen` does, and read with `aes256-ctr`,
+  `aes256-gcm@openssh.com` or `chacha20-poly1305@openssh.com`, at most `ssh::MAX_ROUNDS` (1024)
+  rounds. bcrypt_pbkdf is not constant time in the passphrase (SECURITY.md). Checked against
+  OpenSSH 10.7p2's own `bcrypt_pbkdf.c`; turtl reads the files `ssh-keygen` encrypted with each
+  of the three ciphers, its unencrypted file is byte for byte `ssh-keygen`'s but for the random
+  check value, and stock `ssh-keygen` reads turtl's files, refuses a wrong passphrase, changes the
+  passphrase and signs with the key (`tests/data/ssh/make.sh check`). A new fuzz target,
+  `ssh_keyfile`.
 - `lms`: LMS and HSS signature verification (RFC 8554, NIST SP 800-208), for every parameter set:
   SHA-256, SHA-256/192, SHAKE256/256 and SHAKE256/192, tree heights 5 to 25 and one-time widths
   1 to 8, in the HSS format and as single LMS keys. Verify only. Written in turtl on its own
@@ -132,6 +144,14 @@ All notable changes to this project are documented in this file. The format foll
 - README examples for signing a large file with external mu, verifying LMS and HSS signatures,
   and the self-tests, compiled and run as doctests. `docs/IMPLEMENTATION.md` maps LMS, HSS,
   external mu and the self-tests to the code, and `ADVERSARIAL.md` describes the `lms` fuzz target.
+
+### Fixed
+
+- Reading an unencrypted OpenSSH private key file no longer leaves copies of its base64 text, the
+  key in the clear, in memory it frees: the buffer is sized before it is filled. The heap hygiene
+  test now covers SSH key files.
+- The `aead` feature on its own no longer builds AES decryption, which only encrypted PKCS #8
+  uses, so it builds without dead-code warnings.
 
 ## [3.0.0] - 2026-12-25
 
