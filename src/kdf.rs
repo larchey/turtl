@@ -172,7 +172,8 @@ pub const PBKDF2_DEFAULT_ITERATIONS: u32 = 600_000;
 ///
 /// # Errors
 ///
-/// `Error::InvalidParameterSet` if `iterations` is zero.
+/// `Error::InvalidParameterSet` if `iterations` is zero, or `length` is more
+/// than 2^32 - 1 blocks of the hash's output (RFC 8018 Section 5.2 step 1).
 pub fn pbkdf2(
     hash: Sha2,
     password: &[u8],
@@ -180,7 +181,8 @@ pub fn pbkdf2(
     iterations: u32,
     length: usize,
 ) -> Result<Zeroizing<Vec<u8>>> {
-    if iterations == 0 {
+    let max_length = u64::from(u32::MAX) * hash.output_size() as u64;
+    if iterations == 0 || length as u64 > max_length {
         return Err(Error::InvalidParameterSet);
     }
     let mut out = Zeroizing::new(alloc::vec![0u8; length]);
@@ -273,6 +275,24 @@ mod tests {
 
     /// The optimized loop agrees with PBKDF2 written out with plain HMAC, for
     /// each hash, passwords on both sides of the block and partial blocks.
+    /// Past 2^32 - 1 blocks, RFC 8018 says "derived key too long": refused
+    /// before anything is allocated.
+    #[test]
+    #[cfg(target_pointer_width = "64")]
+    fn pbkdf2_refuses_a_key_too_long() {
+        for hash in [Sha2::Sha256, Sha2::Sha384, Sha2::Sha512] {
+            let too_long = (u32::MAX as usize) * hash.output_size() + 1;
+            assert_eq!(
+                pbkdf2(hash, b"p", b"salt", 1, too_long).unwrap_err(),
+                Error::InvalidParameterSet
+            );
+        }
+        assert_eq!(
+            pbkdf2(Sha2::Sha256, b"p", b"salt", 0, 32).unwrap_err(),
+            Error::InvalidParameterSet
+        );
+    }
+
     #[test]
     fn pbkdf2_matches_the_definition() {
         for hash in [Sha2::Sha256, Sha2::Sha384, Sha2::Sha512] {
