@@ -25,11 +25,21 @@ for f in SHA256SUMS SHA256SUMS.sig release-key.pub.pem; do [ -f "$f" ] && [ ! -L
 [ -z "$(find . -type l)" ] || bad "symbolic link in the folder"
 
 # 1. The key. The fingerprint is computed here, from the PEM, without a crypto library.
+# The file must be exactly one PUBLIC KEY block, in the form turtl and OpenSSL
+# write (64-character lines): the verifiers below read the file themselves, so
+# the bytes fingerprinted must be the only key in it.
 have=$(python3 -I -c '
-import base64,hashlib,sys
-t=open("release-key.pub.pem").read().split()
-b="".join(t[t.index("KEY-----")+1:t.index("-----END")])
-print(hashlib.sha256(base64.b64decode(b,validate=True)).hexdigest())')
+import base64, hashlib, re
+s = open("release-key.pub.pem", "rb").read()
+m = re.fullmatch(rb"-----BEGIN PUBLIC KEY-----\n((?:[A-Za-z0-9+/=]+\n)+)-----END PUBLIC KEY-----\n", s)
+if not m:
+    raise SystemExit(1)
+der = base64.b64decode(m.group(1).replace(b"\n", b""), validate=True)
+b = base64.b64encode(der)
+pem = b"".join(b[i:i + 64] + b"\n" for i in range(0, len(b), 64))
+if s != b"-----BEGIN PUBLIC KEY-----\n" + pem + b"-----END PUBLIC KEY-----\n":
+    raise SystemExit(1)
+print(hashlib.sha256(der).hexdigest())') || bad "release-key.pub.pem is not one PUBLIC KEY block in standard PEM"
 [ "$have" = "$want" ] || bad "release key fingerprint $have is not $want"
 
 # 2. The signature.

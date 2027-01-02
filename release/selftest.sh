@@ -71,6 +71,10 @@ refuse "a changed crate, SHA256SUMS rewritten to match" sh -c "printf x >> $crat
 refuse "a damaged signature" python3 -c "
 b = bytearray(open('SHA256SUMS.sig', 'rb').read()); b[100] ^= 1; open('SHA256SUMS.sig', 'wb').write(b)"
 refuse "everything signed by another key" sh -c "'$tool' public '$keys/other.pem' release-key.pub.pem && $work/resign '$keys/other.pem'"
+# The pinned key in a block of another type, then a PUBLIC KEY block with
+# another key, which signs: a parser that fingerprints one block while the
+# verifier reads the other would accept it.
+refuse "the pinned key in a decoy block before another key's, signed by that key" sh -c "{ echo '-----BEGIN DECOY KEY-----'; sed '1d;\$d' '$keys/key.pub.pem'; echo '-----END DECOY KEY-----'; cat '$keys/other.pub.pem'; } > release-key.pub.pem && $work/resign '$keys/other.pem'"
 refuse "an SBOM naming another crate hash, signed" sh -c "python3 -c \"
 import json; f='$name.cdx.json'; b=json.load(open(f)); b['metadata']['component']['hashes'][0]['content']='0'*64; json.dump(b, open(f,'w'))\" && $work/resign '$keys/key.pem'"
 refuse "an SBOM with a dependency not in Cargo.lock, signed" sh -c "python3 -c \"

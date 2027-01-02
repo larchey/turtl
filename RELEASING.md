@@ -44,12 +44,13 @@ release/verify.sh FOLDER FINGERPRINT
 ```
 
 with no network. `FINGERPRINT` is the SHA-256 of the release key's DER public key, taken from
-somewhere other than the release (see below). `verify.sh` checks that the key in the folder has
-that fingerprint, that the signature is valid, that every file matches `SHA256SUMS` with none
-added, removed or linked, and that the SBOM names the crate in the folder by its hash and lists
-exactly crates from the `Cargo.lock` packaged inside it. It verifies the signature with OpenSSL
-3.5 or later when that is installed, and with `turtl-release` when `TURTL_RELEASE_BIN` names it;
-every verifier present must agree. By hand, with OpenSSL 3.5:
+somewhere other than the release (see below). `verify.sh` checks that the key file in the folder
+is exactly one `PUBLIC KEY` block in standard PEM (so the key it fingerprints is the only key a
+verifier can read from it) and has that fingerprint, that the signature is valid, that every file
+matches `SHA256SUMS` with none added, removed or linked, and that the SBOM names the crate in the
+folder by its hash and lists exactly crates from the `Cargo.lock` packaged inside it. It verifies
+the signature with OpenSSL 3.5 or later when that is installed, and with `turtl-release` when
+`TURTL_RELEASE_BIN` names it; every verifier present must agree. By hand, with OpenSSL 3.5:
 
 ```sh
 openssl pkey -pubin -in release-key.pub.pem -outform DER | sha256sum     # the fingerprint
@@ -68,10 +69,11 @@ makes a throwaway ML-DSA-87 key in memory (`/dev/shm`), packs the commit checked
 (skipping the test run), checks the folder with `verify.sh` with the network cut off (`unshare`),
 and then checks that `verify.sh` refuses a changed crate, source archive or test log, an added,
 removed or linked file, rewritten sums, a damaged signature, everything re-signed by another key,
-the wrong fingerprint, and an SBOM that names another crate hash or a dependency missing from
-Cargo.lock even when signed again with the right key. The key is deleted at the end. CI runs it
-on every change. OpenSSL 3.5.10 was also checked by hand against a test folder: the same
-fingerprint, `Signature Verified Successfully`, and a failure on a changed `SHA256SUMS`.
+the wrong fingerprint, the pinned key in a decoy block ahead of another key that signed, and an
+SBOM that names another crate hash or a dependency missing from Cargo.lock even when signed again
+with the right key. The key is deleted at the end. CI runs it on every change. OpenSSL 3.5.10 was
+also checked by hand against a test folder: the same fingerprint, `Signature Verified
+Successfully`, and a failure on a changed `SHA256SUMS`.
 
 ## The signing key
 
